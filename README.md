@@ -4,7 +4,12 @@ A third-person stealth-survival game in six short acts, made in Unreal Engine C+
 
 **Status: not yet compiled in Unreal.** The code was compiled against stand-in Unreal headers. In an automated test all six acts could be played from start to finish, along with menus, saving, enemies and partners. The first real compile may still show errors. The material script has not been run in Unreal either. Nobody has judged the final look, sound levels, difficulty or speed yet.
 
-## Run it
+## Play it in a browser
+`Web/` is a lighter version of the same game for phones and laptops that cannot run Unreal. It has the same levels, rules and dialogue. Open `Web/index.html` in a browser (it needs internet for the 3D library).
+
+After changing `Source/Blame/CityActs.h`, run `python Tools/export_web.py` to copy the levels into it. Enemy and player numbers are separate, in `Web/game.js`.
+
+## Run the Unreal version
 1. Install **Unreal Engine 5.8** from the Epic Games Launcher.
 2. Install **Visual Studio** with the *Game development with C++* workload. Check Epic's release notes for the version 5.8 needs.
 3. Double-click `BuildAndPlay.bat`. If Unreal is not on C:, run it with the folder: `BuildAndPlay.bat "D:\Epic\UE_5.8"`.

@@ -1,0 +1,532 @@
+// The game: player, enemies, partners, acts, menus, controls and camera.
+// Rules and numbers follow the Unreal version (Source/Blame). Distances are in centimetres.
+'use strict';
+{
+const $ = id => document.getElementById(id);
+const TOUCH = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
+const fwd = yaw => V(Math.cos(yaw * D2R), Math.sin(yaw * D2R));
+const yawTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x) / D2R;
+const turnTo = (from, to, t) => from + ((((to - from) % 360) + 540) % 360 - 180) * clamp(t, 0, 1);
+
+// ------------------------------------------------------------ saved progress and settings
+const KEY = 'blame-save-1';
+const save = Object.assign({ has: false, act: 0, rest: false, high: 0, volume: 8, look: 5, bright: 5, invert: false, detail: TOUCH ? 1 : 2 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
+save.act = clamp(save.act | 0, 0, ACTS.length - 1); save.high = clamp(save.high | 0, 0, ACTS.length - 1);
+const write = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* private window: play on without saving */ } };
+
+// ------------------------------------------------------------ scene
+const FOG = 0x59636c;
+const gl = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !TOUCH, powerPreference: 'high-performance' });
+gl.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(FOG); scene.fog = new THREE.FogExp2(FOG, (TOUCH ? .00017 : .00015));
+const cam = new THREE.PerspectiveCamera(56, 1, 12, 60000);
+scene.add(new THREE.HemisphereLight(0xc4d2de, 0x2a2f34, 1.5));
+const sky = new THREE.DirectionalLight(0xd2e0ec, 1.8); sky.position.set(.45, 1, .5); scene.add(sky);
+const LAMP = 4300, pool = Array.from({ length: 4 }, () => { const l = new THREE.PointLight(0xdcebf8, 0, 2600, 1.15); scene.add(l); return l; });
+const flash = new THREE.PointLight(0xffffff, 0, 7000, 1); scene.add(flash);
+const beam = new THREE.Group(); for (const [w, o] of [[14, 1], [44, .35], [120, .12]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(w / 2, w / 2, 1, 10, 1, true).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide })); m.userData.o = o; beam.add(m); }
+beam.visible = false; scene.add(beam);
+const glowBar = (w, h) => { const m = new THREE.Mesh(SHAPES.cube, new THREE.MeshBasicMaterial({ color: 0xffffff, fog: true })); m.scale.set(w, h, h); return m; };
+
+let scaleNow = 1;
+function resize() {
+  const w = innerWidth, h = innerHeight; gl.setPixelRatio(Math.min(devicePixelRatio || 1, [1, 1.5, 2][save.detail]) * scaleNow);
+  gl.setSize(w, h, false); cam.aspect = w / h; cam.fov = w < h ? 74 : 56; cam.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+const sound = new Sound();
+function applySettings() { sound.setVolume(save.volume / 10); gl.toneMappingExposure = 1.6 * 2 ** ((save.bright - 5) * .3); resize(); }
+
+// ------------------------------------------------------------ state
+let city, units = [], people = [], partner = null, actNo = 0;
+let phase = 'title', page = 'main', parent = 'main', pick = 0;
+let line = '', lineT = 0, phaseT = 0, cardT = 0, fade = 1, blink = 0, impactT = 12, reinforceT = 0, fallenT = 0;
+let atRest = false, partnerSaved = false, hunterOut = false, toldIntro = false, prompt = '', lastBlast = V();
+let startSpot, restSpot, edgeSpot, camPos = null;
+const act = () => ACTS[actNo], playing = () => phase === 'playing' && page === '';
+const say = (t, s) => { line = t; lineT = s; };
+
+// ------------------------------------------------------------ player
+const P = {
+  p: V(), v: V(), z: 0, yaw: 0, look: { yaw: 0, pitch: -6 }, sneak: false, ground: true, charges: 3, charge: 0, strain: 0, out: 0, trickle: 0, step: 0, scan: 0, beamT: 0,
+  a: V(), b: V(), fig: new Figure({ cloth: .035, skin: .3, pack: true }), gun: new THREE.Group(), bars: [], arm: 430,
+};
+{
+  scene.add(P.fig.root.node, P.gun);
+  const body = new THREE.Mesh(SHAPES.cube, metalMat(.09)); body.scale.set(6, 11, 44); P.gun.add(body);
+  for (let i = 0; i < 3; i++) { const b = glowBar(7.5, 2.2); b.position.set(0, 7, 13 - 11 * i); P.gun.add(b); P.bars.push(b); }
+}
+const eyeOf = () => add(P.p, V(0, 0, P.sneak ? 85 : 160)), midOf = () => add(P.p, V(0, 0, P.sneak ? 50 : 90));
+const canAct = () => playing() && P.out <= 0;
+function refill() { P.charges = 3; P.strain = 0; P.trickle = 0; }
+function revive(at) { refill(); Object.assign(P, { p: V(at.x, at.y, 0), v: V(), z: 0, yaw: 0, sneak: false, ground: true, charge: 0, out: 0, beamT: 0 }); P.look = { yaw: 0, pitch: -6 }; keys.fire = false; camPos = null; }
+function noise(at, r) { if (city.isPocket(at) && r < 3000) return; units.forEach(u => u.hear(at, r)); }
+
+function tickPlayer(dt) {
+  P.scan -= dt; P.strain = Math.max(0, P.strain - .01 * dt); if (P.out > 0) P.out -= dt;
+  if (!P.charges && playing() && (P.trickle += dt) >= 45) { P.trickle = 0; P.charges = 1; }
+  let mx = 0, my = 0, run = keys.run;
+  if (canAct()) {
+    mx = (keys.up ? 1 : 0) - (keys.down ? 1 : 0); my = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    if (stick.on) { mx = -stick.y; my = stick.x; run = run || (stick.far && !P.sneak); }
+    const L = Math.hypot(mx, my); if (L > 1) { mx /= L; my /= L; }
+  }
+  if (run && P.sneak && keys.run) P.sneak = false;
+  const charging = keys.fire && canAct() && P.charges > 0 && P.beamT <= 0;
+  const top = charging ? 120 : P.sneak ? 160 : run ? 600 : 300, f = fwd(P.look.yaw), r = V(-f.y, f.x), grip = P.ground ? 9 : 1.6;
+  P.v.x = ease(P.v.x, (f.x * mx + r.x * my) * top, dt, grip); P.v.y = ease(P.v.y, (f.y * mx + r.y * my) * top, dt, grip);
+  const speed = Math.hypot(P.v.x, P.v.y);
+  P.p.x += P.v.x * dt; P.p.y += P.v.y * dt;
+  P.z -= 980 * dt; P.p.z += P.z * dt;
+  const was = P.ground; P.ground = false;
+  if (P.p.z <= 0 && P.p.z > -45 && P.z <= 0 && city.ground(P.p)) {
+    if (!was && P.z < -260) { sound.at('step', P.p, .8, 1800); noise(P.p, 1000); }
+    P.p.z = 0; P.z = 0; P.ground = true;
+  }
+  city.collide(P.p, 34);
+  if (P.beamT > 0) P.yaw = turnTo(P.yaw, P.look.yaw, dt * 14); else if (speed > 20 && !charging) P.yaw = turnTo(P.yaw, Math.atan2(P.v.y, P.v.x) / D2R, dt * 11);
+  if (P.ground && speed > 25 && playing()) {
+    P.step += speed * dt; const fast = speed > 400;
+    if (P.step > (P.sneak ? 95 : fast ? 190 : 135)) { P.step = 0; sound.play('step', P.sneak ? .07 : fast ? .55 : .22); noise(P.p, P.sneak ? 120 : fast ? 1500 : 550); }
+  }
+  if (charging) {
+    if (!P.charge) sound.play('charge', .7);
+    P.yaw = turnTo(P.yaw, P.look.yaw, dt * 14); if ((P.charge += dt) >= 1.4) shoot();
+  } else P.charge = 0;
+  if (P.p.z < -1200) lose('fell');
+}
+function shoot() {
+  P.charge = 0; keys.fire = false; P.charges--; P.trickle = 0;
+  const y = P.look.yaw * D2R, q = P.look.pitch * D2R, look = V(Math.cos(y) * Math.cos(q), Math.sin(y) * Math.cos(q), Math.sin(q)), from = camUE;
+  let aim = add(from, look, 9000); for (let d = 60; d < 9000; d += 25) { const p = add(from, look, d); if (city.solid(p)) { aim = p; break; } }
+  P.a = gunAt(); let d = V(aim.x - P.a.x, aim.y - P.a.y, aim.z - P.a.z); const L = Math.hypot(d.x, d.y, d.z) || 1; d = V(d.x / L, d.y / L, d.z / L);
+  if (d.x * look.x + d.y * look.y + d.z * look.z < .3) d = look;
+  P.b = fireBeam(P.a, d); P.beamT = .9; P.v.x -= d.x * 280; P.v.y -= d.y * 280;
+  if ((P.strain += .6) >= 1) { P.strain = .4; P.out = 5; say('...', 5); }
+}
+const tmpV = new THREE.Vector3(); let camUE = V();
+function gunAt() { P.gun.getWorldPosition(tmpV); return V(-tmpV.z, tmpV.x, tmpV.y); }
+function fireBeam(a, d) {
+  const b = city.carve(a, d, 9000); sound.play('blast', 1);
+  units = units.filter(u => {
+    const c = add(u.p, V(0, 0, 140)), ab = V(b.x - a.x, b.y - a.y, b.z - a.z), t = clamp(((c.x - a.x) * ab.x + (c.y - a.y) * ab.y + (c.z - a.z) * ab.z) / (ab.x ** 2 + ab.y ** 2 + ab.z ** 2 || 1), 0, 1);
+    return dist3(c, add(a, ab, t)) >= 170 || u.hit();
+  });
+  lastBlast = V(a.x, a.y); noise(lastBlast, 7000); reinforceT = 20; return b;
+}
+
+// ------------------------------------------------------------ enemies
+class Unit {
+  constructor(kind, a, b = a) {
+    Object.assign(this, { kind, a, b, p: V(a.x, a.y), yaw: kind === 'silicon' ? rand(0, 360) : 0, state: 'patrol', last: a, path: [], alert: 0, t: 0, unseen: 0, repath: 0, pause: 0, click: rand(.5, 3), stride: 0, toB: true, stun: 0, rise: 0, limbs: [], knees: [], clock: rand(0, 9) });
+    if (kind === 'hunter') { this.fig = new Figure({ cloth: .75, scale: 1.28, hood: false, coat: false, armour: true }); this.node = this.fig.root.node; this.set('chase'); }
+    else this.build();
+    this.eye = glowBar(kind === 'safeguard' ? 18 : 12, 2.6); this.eye.material.fog = false; scene.add(this.node, this.eye);
+  }
+  build() {
+    const si = this.kind === 'silicon', M = Unit[this.kind] ||= metalMat(si ? .12 : .62), root = new Joint(null), T = this.trunk = new Joint(root); this.node = root.node;
+    if (si) {
+      T.shape('ball', M, [0, 0, 74], [120, 74, 58]).shape('ball', M, [58, 0, 82], [48, 36, 30]);
+      for (let i = 0; i < 7; i++) T.shape('cone', M, [-46 + 14 * i, 12 * Math.sin(i * 2.1), 106], [12, 12, 40 + 22 * Math.abs(Math.sin(i * 1.7))], [26, 0, 14 * Math.sin(i * 2.6)]);
+      for (let i = 0; i < 6; i++) { const h = new Joint(T, 40 - 38 * (i >> 1), (i % 2 ? 1 : -1) * 30, 78).shape('cyl', M, [0, 0, 32], [9, 9, 64]), k = new Joint(h, 0, 0, 64).shape('cone', M, [0, 0, 62], [9, 9, 124]); this.limbs.push(h); this.knees.push(k); }
+    } else {
+      T.shape('cube', M, [0, 0, 212], [24, 50, 84]).shape('cube', M, [13, 0, 222], [8, 34, 48], [-8, 0, 0]).shape('cyl', M, [8, 0, 262], [32, 32, 15]).shape('cone', M, [-18, 0, 246], [16, 16, 120], [12, 0, 0]);
+      for (const [x, y] of [[12, 30], [12, -30], [-12, 26], [-12, -26]]) { const h = new Joint(T, x, y, 180).shape('ball', M, [0, 0, 0], [17, 17, 17]).shape('cyl', M, [0, 0, -46], [9, 9, 92]), k = new Joint(h, 0, 0, -92).shape('ball', M, [0, 0, 0], [12, 12, 12]).shape('cone', M, [0, 0, -46], [10, 10, 92], [180, 0, 0]); this.limbs.push(h); this.knees.push(k); }
+    }
+    root.bake();
+  }
+  gone() { this.node.removeFromParent(); this.eye.removeFromParent(); this.node.traverse(o => o.isMesh && o.geometry.dispose()); this.eye.material.dispose(); }
+  get asleep() { return this.kind === 'silicon' && this.state === 'patrol'; }
+  set(s) {
+    if (s === this.state) return;
+    if (s === 'wary' && this.kind === 'silicon') sound.at('scrape', this.p, 1, 3500);
+    if (s === 'chase' && this.kind !== 'silicon') sound.at('shriek', this.p, 1, 5000);
+    this.state = s; this.t = this.unseen = this.repath = 0; this.pause = s === 'wary' ? .7 : 0; this.path = [];
+  }
+  hear(at, r) {
+    const d = dist2(at, this.p); if (this.kind === 'hunter') return;
+    if (this.kind === 'silicon') { if (this.state === 'patrol' && d < Math.min(r * 1.4, 2600)) { this.last = at; this.set('wary'); } return; }
+    if (this.state !== 'chase' && d < r) this.look(at);
+  }
+  look(at) { this.last = V(at.x, at.y); this.alert = Math.max(this.alert, .4); if (this.state === 'wary') { this.t = 0; this.go(at); } else this.set('wary'); }
+  hit() { if (this.kind === 'hunter') { this.stun = 8; sound.at('down', this.p, 1, 4000); return true; } this.destroy(); return false; }
+  destroy() { sound.at('down', this.p, 1, 4000); city.burst(add(this.p, V(0, 0, 150)), 30, 700); this.gone(); }
+  sees(at, low, top) {
+    if (city.isPocket(at)) return false;
+    const e = add(this.p, V(0, 0, 262)), d = dist3(e, at); if (d > (low ? 1500 : 2600)) return false;
+    const f = fwd(this.yaw), L = dist2(at, this.p) || 1;
+    if (this.state !== 'chase' && ((at.x - this.p.x) * f.x + (at.y - this.p.y) * f.y) / L < .35 && d > 300) return false;
+    return !city.blocked(e, at) || !city.blocked(e, add(at, V(0, 0, top)));
+  }
+  go(to) { this.path = city.path(this.p, to) || []; }
+  move(speed, dt) {
+    if (!this.path.length) return true;
+    const n = this.path[0], L = dist2(this.p, n), y = yawTo(this.p, n);
+    if (L > .1) this.yaw = turnTo(this.yaw, y, dt * 6);
+    const mine = city.cellAt(this.p), next = city.cellAt(add(this.p, fwd(y), 160));
+    if (!city.walkable(...next) && (next[0] !== mine[0] || next[1] !== mine[1])) {
+      const c = city.pos(...mine); dist2(this.p, c) > 10 && dist2(n, c) > 1 ? this.path.unshift(c) : this.path = []; return false;
+    }
+    const s = Math.min(L, speed * dt); if (L > 0) { this.p.x += (n.x - this.p.x) / L * s; this.p.y += (n.y - this.p.y) / L * s; }
+    if (dist2(this.p, n) < 5) this.path.shift();
+    return !this.path.length;
+  }
+  rush(at, speed, dt) { const L = dist2(this.p, at), s = Math.min(L, speed * dt); if (L > 1) { this.yaw = yawTo(this.p, at); this.p.x += (at.x - this.p.x) / L * s; this.p.y += (at.y - this.p.y) / L * s; } this.path = []; this.repath = 0; }
+  tick(dt) {
+    const x = this.p.x, y = this.p.y;
+    if (playing()) {
+      this.t += dt; this.repath -= dt; this.pause -= dt; this[this.kind](dt);
+      if (this.state === 'chase' && this.stun <= 0) {
+        const touch = q => dist2(q, this.p) < 130 && Math.abs(q.z) < 200 && !city.isPocket(q);
+        if (touch(P.p)) lose('caught'); else if (partner?.kind === 'Child' && partner.with && touch(partner.p)) lose('child');
+      }
+      if ((this.click -= dt) <= 0 && !this.asleep) { this.click = { patrol: 2.6, wary: 1.1, chase: .28, search: .8 }[this.state] * rand(.85, 1.15) * (this.kind === 'hunter' ? 2 : 1); sound.at('click', this.p, this.state === 'chase' ? .9 : .6, 3400); }
+    }
+    this.pose(Math.hypot(this.p.x - x, this.p.y - y) / dt, dt);
+  }
+  safeguard(dt) {
+    const seeP = this.sees(midOf(), P.sneak, P.sneak ? 35 : 70), kid = partner?.kind === 'Child' && partner.with ? partner : null, seeC = !seeP && kid && this.sees(add(kid.p, V(0, 0, 60)), true, 30);
+    const sees = seeP || seeC, prey = seeC ? kid.p : P.p, d = dist2(prey, this.p), low = seeC || P.sneak;
+    if (sees) { this.alert = Math.min(1, this.alert + mix(2.4, .4, clamp(d / (low ? 1500 : 2600), 0, 1)) * (low ? .6 : 1) * dt); this.last = V(prey.x, prey.y); this.unseen = 0; }
+    else { this.alert = Math.max(0, this.alert - .2 * dt); this.unseen += dt; }
+    if (this.state !== 'chase' && sees && this.alert >= 1) this.set('chase');
+    else if ((this.state === 'patrol' || this.state === 'search') && sees && this.alert > .35) this.set('wary');
+    if (this.state === 'patrol') {
+      const g = this.toB ? this.b : this.a;
+      if (this.pause > 0) this.yaw += 40 * Math.sin(this.t * 1.6) * dt;
+      else if (!this.path.length && dist2(this.p, g) < 60) { this.toB = !this.toB; this.pause = 2.5; }
+      else { if (!this.path.length && this.repath <= 0) { this.repath = 1; this.go(g); } this.move(170, dt); }
+    } else if (this.state === 'wary') {
+      if (this.pause > 0) this.yaw = turnTo(this.yaw, yawTo(this.p, this.last), dt * 4);
+      else { if (this.repath <= 0) { this.repath = 1; this.go(this.last); } if ((this.move(300, dt) && this.t > 1.5) || this.t > 30) this.set('search'); }
+    } else if (this.state === 'chase') {
+      if (this.repath <= 0) { this.repath = .25; this.go(this.last); }
+      if (sees && d < 420) this.rush(this.last, 640, dt);
+      else if ((this.move(640, dt) && this.unseen > 1) || this.unseen > 8) this.set('search');
+    } else if (this.t > 10) { this.alert = 0; this.set('patrol'); }
+    else if (this.move(300, dt) && this.repath <= 0) { this.repath = 1.6; this.go(add(this.last, V(rand(-1100, 1100), rand(-1100, 1100)))); }
+  }
+  silicon(dt) {
+    const d = dist2(P.p, this.p), open = !city.isPocket(P.p);
+    this.rise = ease(this.rise, this.state === 'patrol' && !this.path.length ? 0 : 1, dt, 4);
+    if (this.state === 'patrol') {
+      if (open && d < (P.sneak ? 170 : 330)) { this.last = V(P.p.x, P.p.y); this.set('wary'); }
+      else if (dist2(this.p, this.a) > 60) { if (!this.path.length && this.repath <= 0) { this.repath = 1; this.go(this.a); } this.move(140, dt); }
+    } else if (this.state === 'wary') { if (this.t > .9) this.set('chase'); }
+    else if (this.state === 'chase') {
+      const s = d < 1100 && this.sees(midOf(), false, 40); if (s) this.last = V(P.p.x, P.p.y);
+      if (s && d < 420) this.rush(P.p, 720, dt); else { if (this.repath <= 0) { this.repath = .3; this.go(this.last); } this.move(720, dt); }
+      if (this.t > 4.5) this.set('search');
+    } else if (this.t > 4) this.set('patrol');
+  }
+  hunter(dt) {
+    this.state = 'chase'; if (this.stun > 0) { this.stun -= dt; return; }
+    if (dist2(P.p, this.p) < 420 && this.sees(midOf(), P.sneak, 40)) return this.rush(P.p, 520, dt);
+    if (this.repath <= 0) { this.repath = .5; this.go(P.p); } this.move(520, dt);
+  }
+  pose(speed, dt) {
+    this.clock += dt; const t = this.clock, near = dist2(this.p, P.p) < 14000; this.node.visible = this.eye.visible = near; if (!near) return;
+    let z = 262, x = 27, glow = this.state === 'chase' ? 1 : .22 + .6 * this.alert;
+    if (this.fig) { this.fig.animate(speed, this.stun > 0 ? 1 : 0, 0, 0, false, dt); z = this.stun > 0 ? 150 : 212; x = 24; glow = this.stun > 0 ? .08 : 1; }
+    else if (this.kind === 'silicon') {
+      const R = this.rise; this.stride += speed * dt * .035; this.trunk.at(0, 0, mix(-44, 6, R) + 2 * Math.sin(t * 1.3)); z = 90 * R; x = 84; glow = R > .2 ? R : 0;
+      this.limbs.forEach((l, i) => { const o = i % 2 ? 1 : -1, s = Math.sin(this.stride + (i % 3) * 2.1 + (i % 2) * Math.PI) * Math.min(1, speed / 200); l.turn(0, 26 * s, o * mix(84, 46 - 10 * s, R)); this.knees[i].turn(0, 0, o * mix(25, 116, R)); });
+    } else {
+      this.stride += speed * dt * .022; const sw = Math.min(26, speed * .09);
+      this.limbs.forEach((l, i) => { const o = i === 0 || i === 3 ? 0 : Math.PI, up = Math.max(0, Math.cos(this.stride + o)); l.turn(sw * Math.sin(this.stride + o) + sw * .5 * up, 0, i % 2 ? -5 : 5); this.knees[i].turn(-sw * 1.5 * up); });
+      this.trunk.at(0, 0, 2.5 * Math.sin(this.stride * 2) + 1.2 * Math.sin(t * .9)).turn(-Math.min(9, speed * .014), this.state === 'search' ? 24 * Math.sin(t * 1.9) : 0);
+    }
+    this.node.position.copy(toThree(this.p)); this.node.rotation.set(0, -this.yaw * D2R, 0);
+    this.eye.position.copy(toThree(add(add(this.p, fwd(this.yaw), x), V(0, 0, z)))); this.eye.rotation.y = -this.yaw * D2R; this.eye.material.color.setScalar(glow); this.eye.visible = glow > 0;
+  }
+}
+
+// ------------------------------------------------------------ partner
+const LOOKS = { Scientist: { cloth: .5, hood: false }, Guardian: { cloth: .8, scale: 1.1, hood: false, armour: true }, Child: { cloth: .36, scale: .66, coat: false } };
+class Partner {
+  constructor(kind) { this.kind = kind; this.fig = new Figure(LOOKS[kind]); scene.add(this.fig.root.node); this.put(startSpot, false); }
+  put(at, joined) { Object.assign(this, { p: V(at.x, at.y), yaw: 180, joined, dead: false, skill: 0, trail: [], speed: 0 }); }
+  get with() { return this.joined && !this.dead; }
+  die() { this.dead = true; this.fig.fall(); }
+  gone() { this.fig.root.node.removeFromParent(); }
+  tick(dt) {
+    this.speed = 0;
+    if (!this.joined) this.fig.sit(dt);
+    else if (!this.dead) {
+      if (playing()) { this.follow(dt); this.help(dt); }
+      this.fig.animate(this.speed, P.sneak ? 1 : 0, 0, 0, false, dt);
+    }
+    this.fig.place(this.p, this.yaw);
+  }
+  /** Walks exactly where the player walked, which is always safe ground. */
+  follow(dt) {
+    const T = this.trail; if (P.ground && (!T.length || dist2(T[T.length - 1], P.p) > 60)) T.push(V(P.p.x, P.p.y));
+    const gap = dist2(this.p, P.p); if (gap < 210 || !T.length) return;
+    this.speed = clamp(gap * 1.1, 150, this.kind === 'Child' ? 430 : 620);
+    const n = T[0], L = dist2(this.p, n), s = Math.min(L, this.speed * dt); if (L > .1) { this.yaw = turnTo(this.yaw, yawTo(this.p, n), dt * 8); this.p.x += (n.x - this.p.x) / L * s; this.p.y += (n.y - this.p.y) / L * s; }
+    if (dist2(this.p, n) < 10) T.shift();
+  }
+  help(dt) {
+    this.skill += dt;
+    if (this.kind === 'Scientist') {
+      if (!city.lockedNear(this.p, 800)) this.skill = 0;
+      else if (this.skill > 3) { this.skill = 0; city.openDoors(this.p, 800); say('Open. Quickly.', 3); }
+    } else if (this.kind === 'Guardian' && this.skill > 25) {
+      const i = units.findIndex(u => u.kind !== 'hunter' && u.state === 'chase' && dist2(u.p, this.p) < 1000);
+      if (i >= 0) { units[i].destroy(); units.splice(i, 1); this.skill = 0; }
+    }
+  }
+}
+
+// ------------------------------------------------------------ acts
+function buildAct(i) {
+  units.forEach(u => u.gone()); units = []; people.forEach(q => q.fig.root.node.removeFromParent()); people = []; partner?.gone(); partner = null; city?.dispose();
+  actNo = clamp(i, 0, ACTS.length - 1); city = new City(act(), scene, sound);
+  startSpot = city.point('S', V()); restSpot = city.point('H', startSpot); edgeSpot = city.point('E', startSpot);
+  let n = 0; act().map.forEach((row, r) => [...row].forEach((m, c) => {
+    if ((m !== 'n' && m !== 'N') || n >= act().people.length) return;
+    const p = city.pos(r, c), [greeting, scan] = act().people[n++], fig = new Figure({ cloth: .2, scale: rand(.9, 1.02), pack: Math.random() < .4 });
+    fig.place(p, dist2(p, restSpot) > 1 ? yawTo(p, restSpot) : 0); scene.add(fig.root.node); people.push({ p, fig, greeting, scan, met: false });
+  }));
+  if (act().partner !== 'None') partner = new Partner(act().partner);
+}
+function startAct(i, rest) {
+  buildAct(i); phase = 'playing'; phaseT = 0; cardT = 5; atRest = rest; toldIntro = rest; partnerSaved = act().fromStart || (rest && !!partner);
+  open(''); line = ''; toCheckpoint(); fade = 1; Object.assign(save, { has: true, act: actNo, rest, high: Math.max(save.high, actNo) }); write();
+}
+function finishAct() {
+  if (phase !== 'playing') return;
+  phase = actNo + 1 < ACTS.length ? 'done' : 'ended'; phaseT = 0; sound.play('rest', .7);
+  if (phase === 'ended') save.has = false; else Object.assign(save, { act: actNo + 1, rest: false, high: Math.max(save.high, actNo + 1) });
+  write();
+}
+function toCheckpoint() {
+  city.restore(); units.forEach(u => u.gone()); units = []; reinforceT = fallenT = 0; hunterOut = false;
+  for (const [a, b] of ['12', '34', '56', '78']) { const x = city.find(a)[0], y = city.find(b)[0]; if (x && y) units.push(new Unit('safeguard', city.pos(...x), city.pos(...y))); }
+  for (const c of city.find('s')) units.push(new Unit('silicon', city.pos(...c)));
+  const at = atRest ? restSpot : startSpot; partner?.put(partnerSaved ? add(at, V(0, 130)) : city.point('C', startSpot), partnerSaved); revive(at);
+}
+function lose(why) {
+  if (phase !== 'playing') return; phase = 'lost'; phaseT = 0; keys.fire = false;
+  say({ fell: 'There is no bottom.', child: 'They took the child.', caught: 'Unregistered human removed.' }[why], 3); sound.play(why === 'fell' ? 'impact' : 'shriek', .8);
+}
+function scan() {
+  if (!canAct() || P.scan > 0) return; P.scan = 2; sound.play('scan', .4);
+  const q = people.map(o => [dist2(o.p, P.p), o]).filter(o => o[0] < 900).sort((a, b) => a[0] - b[0])[0]?.[1];
+  if (!q) return say('NO HUMAN IN RANGE', 2);
+  say(q.scan, 4); if (act().scan && dist2(q.p, edgeSpot) < 1500) finishAct();
+}
+function rest() {
+  if (!canAct() || dist2(P.p, restSpot) >= 350) return;
+  atRest = true; partnerSaved = !!partner?.with; refill(); Object.assign(save, { act: actNo, rest: act().fromStart || !partner || partnerSaved }); write();
+  blink = 2.5; say('You sleep. The City keeps building.', 4); sound.play('rest', .6);
+}
+function tickAct(dt) {
+  const at = P.p; city.at(at) && mark(at);
+  for (const [r] of city.find('T')) if (at.x > r * TILE) city.begin();
+  for (const [r] of city.find('R')) if (!hunterOut && at.x > r * TILE) {
+    hunterOut = true; units.push(new Unit('hunter', city.point('X', edgeSpot))); say('It was wearing her face.', 4); if (act().dies && partner?.with) { partner.die(); fallenT = 4.5; }
+  }
+  if (fallenT > 0 && (fallenT -= dt) <= 0) say('Take my notes. Go.', 4);
+  if (!toldIntro && cardT <= 0) { toldIntro = true; say(act().intro, 5); }
+  for (const q of people) if (!q.met && lineT <= 0 && dist2(q.p, at) < 520) { q.met = true; say(q.greeting, 5); }
+  if (partner && !partner.joined && dist2(partner.p, at) < 300) { partner.joined = true; say(act().partnerLine, 5); }
+  // Safeguard and Silicon Life are enemies too. Lure one into the other.
+  units = units.filter(s => {
+    if (s.kind !== 'silicon' || s.asleep) return true;
+    const g = units.find(u => u.kind === 'safeguard' && dist2(u.p, s.p) < 220); if (!g) return true;
+    g.look(s.p); s.destroy(); return false;
+  });
+  const edge = dist2(at, edgeSpot);
+  if (dist2(at, restSpot) < 350) prompt = 'rest';
+  else if (act().scan && edge < 900) prompt = TOUCH ? 'Scan' : 'Q  scan';
+  else if (!act().scan && edge < 300) { if (partner && !partner.dead && (!partner.joined || dist2(partner.p, at) > 1000)) prompt = 'Not alone.'; else finishAct(); }
+  if (reinforceT > 0 && (reinforceT -= dt) <= 0 && units.length < 12) {
+    const spots = [...'P12345678'].flatMap(m => city.find(m)).map(c => city.pos(...c)).filter(p => dist2(p, at) > 2000 && city.path(p, lastBlast));
+    if (spots.length) { const u = new Unit('safeguard', spots[Math.random() * spots.length | 0], lastBlast); u.look(lastBlast); units.push(u); }
+  }
+}
+function mark(p) { const [r, c] = city.cellAt(p); for (let x = -2; x <= 2; x++) for (let y = -2; y <= 2; y++) { const d = city.get(r + x, c + y); if (d) d.seen = true; } }
+
+// ------------------------------------------------------------ menus
+const pct = v => v + ' / 10', DETAIL = ['Low', 'Medium', 'High'];
+const step = (k, a, b) => d => { save[k] = clamp(save[k] + d, a, b); applySettings(); write(); };
+const PAGES = {
+  main: () => [save.has && ['Continue', () => startAct(save.act, save.rest), 'Act ' + (save.act + 1)], ['New game', () => startAct(0, false)], ['Acts', () => open('acts')], ['Settings', () => open('settings')], ['Controls', () => open('controls')]],
+  pause: () => [['Resume', pause], ['Return to checkpoint', () => { pause(); toCheckpoint(); fade = 1; }], ['Settings', () => open('settings')], ['Controls', () => open('controls')], ['Title screen', toTitle]],
+  settings: () => [['Volume', null, pct(save.volume), step('volume', 0, 10)], ['Look speed', null, pct(save.look), step('look', 0, 10)], ['Invert look', null, save.invert ? 'On' : 'Off', () => { save.invert = !save.invert; write(); }], ['Brightness', null, pct(save.bright), step('bright', 0, 10)], ['Detail', null, DETAIL[save.detail], step('detail', 0, 2)], ['Back', back]],
+  acts: () => [...ACTS.slice(0, save.high + 1).map((a, i) => [a.name, () => startAct(i, false), 'Act ' + (i + 1)]), ['Back', back]],
+  controls: () => [['Back', back]],
+};
+const HELP = TOUCH
+  ? [['Left side', 'Drag to move. Drag far to run, which is loud'], ['Right side', 'Drag to look'], ['Sneak', 'Quiet. Hides you behind low blocks'], ['Fire', 'Hold to charge the emitter'], ['Scan', 'Read the nearest human'], ['Rest', 'Appears in safe rooms. Saves and recharges']]
+  : [['W A S D', 'Move'], ['Mouse', 'Look. If the cursor stays visible, drag'], ['Shift', 'Run, which is loud'], ['C', 'Sneak, quiet. Hides you behind low blocks'], ['Space', 'Jump'], ['Left mouse or F', 'Hold to charge the emitter'], ['Q', 'Scan the nearest human'], ['E', 'Rest and save, in safe rooms'], ['Tab or M', 'Map'], ['Esc or P', 'Pause']];
+let items = [];
+function open(p) { if (p === 'main' || p === 'pause') parent = p; page = p; pick = 0; drawMenu(); sound.hush(p !== '' && phase !== 'title'); }
+function back() { open(parent); }
+function toTitle() { phase = 'title'; line = ''; lineT = 0; open('main'); title(); }
+function pause() {
+  if (page === '' && phase === 'playing') { open('pause'); document.exitPointerLock?.(); clearKeys(); } else if (page === 'pause') { open(''); grab(); } else if (page && page !== 'main') back();
+}
+function drawMenu() {
+  const m = $('menu'); m.hidden = page === ''; $('touch').hidden = !TOUCH || page !== ''; if (page === '') return;
+  m.classList.toggle('solid', page !== 'main'); items = PAGES[page]().filter(Boolean); m.replaceChildren();
+  const el = (t, text) => { const e = document.createElement(t); if (text) e.textContent = text; return e; };
+  if (page === 'main') m.append(el('h1', 'BLAME!'), el('p', 'an adaptation')); else m.append(el('h2', { pause: 'Paused', settings: 'Settings', acts: 'Acts', controls: 'Controls' }[page]));
+  if (page === 'controls') { const d = el('dl'); HELP.forEach(([k, v]) => d.append(el('dt', k), el('dd', v))); m.append(d); }
+  items.forEach(([name, , value], i) => {
+    const b = el('button'); b.id = 'item-' + i; b.append(el('b', name)); if (value) b.append(el('span', value)); b.className = i === pick ? 'on' : '';
+    b.onpointerenter = () => { pick = i; m.querySelectorAll('button').forEach((o, j) => o.classList.toggle('on', j === i)); }; b.onclick = () => { pick = i; accept(1); }; m.append(b);
+  });
+}
+function accept(d = 1) {
+  sound.wake(); const it = items[pick]; if (!it) return;
+  if (it[3]) { const k = pick, v = save[{ Volume: 'volume', 'Look speed': 'look', Brightness: 'bright', Detail: 'detail' }[it[0]]]; it[3](d === 2 ? (v >= (it[0] === 'Detail' ? 2 : 10) ? -99 : 1) : d); pick = k; drawMenu(); }
+  else { it[1](); if (page === '') grab(); }
+}
+// A tap on a setting raises it, and starts again from the lowest after the highest.
+$('menu').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || page !== 'settings') return; const it = items[+b.id.slice(5)]; if (it?.[3]) { e.stopPropagation(); pick = +b.id.slice(5); accept(2); } }, true);
+
+// ------------------------------------------------------------ controls
+const keys = {}, stick = { on: false, x: 0, y: 0, far: false, id: null, ox: 0, oy: 0 };
+const clearKeys = () => { for (const k in keys) keys[k] = false; stick.on = false; stick.id = null; $('stick').hidden = true; looks.clear(); };
+const HOLD = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'run', ShiftRight: 'run', KeyF: 'fire', Tab: 'map', KeyM: 'map' };
+const jump = () => { if (!canAct()) return; if (P.sneak) P.sneak = false; else if (P.ground) { P.z = 520; P.ground = false; P.p.z = 1; } };
+const sneak = () => { if (canAct()) P.sneak = !P.sneak; };
+addEventListener('keydown', e => {
+  if (['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); if (e.repeat) return; sound.wake();
+  if (page) {
+    if (page && items.length) {
+      const move = { ArrowUp: -1, KeyW: -1, ArrowDown: 1, KeyS: 1 }[e.code]; if (move) { pick = (pick + move + items.length) % items.length; drawMenu(); }
+      const adj = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 }[e.code]; if (adj && items[pick][3]) accept(adj);
+      if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); accept(1); return; }
+    }
+    if (e.code === 'Escape' || e.code === 'KeyP') pause(); return;
+  }
+  if (phase === 'ended' && phaseT > 5) return endToTitle();
+  if (HOLD[e.code]) keys[HOLD[e.code]] = true;
+  ({ Space: jump, KeyC: sneak, ControlLeft: sneak, KeyQ: scan, KeyE: rest, Escape: pause, KeyP: pause })[e.code]?.();
+});
+addEventListener('keyup', e => { if (HOLD[e.code]) keys[HOLD[e.code]] = false; });
+addEventListener('blur', () => { if (playing()) pause(); clearKeys(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && playing()) pause(); });
+let locked = false; const view = $('view');
+function grab() { if (!TOUCH) try { view.requestPointerLock()?.catch?.(() => {}); } catch { /* the frame refuses it: dragging still looks around */ } }
+document.addEventListener('pointerlockchange', () => { const now = document.pointerLockElement === view; if (locked && !now && playing()) pause(); locked = now; });
+function lookBy(dx, dy, k) { if (!canAct()) return; const s = k * (.2 + .16 * save.look); P.look.yaw += dx * s; P.look.pitch = clamp(P.look.pitch - dy * s * (save.invert ? -1 : 1), -72, 62); }
+const looks = new Map();
+view.addEventListener('pointerdown', e => {
+  sound.wake(); if (phase === 'ended' && phaseT > 5) return endToTitle(); if (page) return;
+  if (e.pointerType === 'mouse') { if (locked) { if (e.button === 0) keys.fire = true; } else { grab(); looks.set(e.pointerId, [e.clientX, e.clientY]); } return; }
+  looks.set(e.pointerId, [e.clientX, e.clientY]);
+});
+addEventListener('pointermove', e => {
+  if (locked) return lookBy(e.movementX, e.movementY, .11);
+  if (e.pointerId === stick.id) {
+    let x = (e.clientX - stick.ox) / 62, y = (e.clientY - stick.oy) / 62; const L = Math.hypot(x, y); stick.far = L > 1.12; if (L > 1) { x /= L; y /= L; } stick.x = x; stick.y = y;
+    $('stick').classList.toggle('run', stick.far); $('stick').firstElementChild.style.transform = `translate(${x * 46}px,${y * 46}px)`; return;
+  }
+  const o = looks.get(e.pointerId); if (o) { lookBy(e.clientX - o[0], e.clientY - o[1], e.pointerType === 'mouse' ? .2 : .26); looks.set(e.pointerId, [e.clientX, e.clientY]); }
+});
+const lift = e => { looks.delete(e.pointerId); if (e.pointerType === 'mouse') keys.fire = false; if (e.pointerId === stick.id) { stick.id = null; stick.on = stick.far = false; stick.x = stick.y = 0; $('stick').hidden = true; } };
+addEventListener('pointerup', lift); addEventListener('pointercancel', lift); addEventListener('contextmenu', e => e.preventDefault());
+$('touch').addEventListener('pointerdown', e => {
+  sound.wake(); if (phase === 'ended' && phaseT > 5) return endToTitle(); if (e.target.closest('button')) return;
+  if (e.clientX < innerWidth * .45 && stick.id === null) {
+    Object.assign(stick, { on: true, id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 }); const s = $('stick'); s.hidden = false; s.style.left = e.clientX + 'px'; s.style.top = e.clientY + 'px'; s.firstElementChild.style.transform = '';
+  } else looks.set(e.pointerId, [e.clientX, e.clientY]);
+});
+const press = (id, down, up) => { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); sound.wake(); down(); }); if (up) for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, up); };
+press('fire', () => { keys.fire = true; }, () => { keys.fire = false; }); press('jump', jump); press('sneak', sneak); press('scan', scan); press('rest', rest); press('pause', pause); press('mapb', () => { keys.map = !keys.map; });
+// The thumb that holds Fire can also aim.
+$('fire').addEventListener('pointerdown', e => { e.target.releasePointerCapture?.(e.pointerId); looks.set(e.pointerId, [e.clientX, e.clientY]); });
+addEventListener('pointerup', () => { if (TOUCH && !looks.size) keys.fire = false; });
+
+function endToTitle() { title(); phase = 'title'; open('main'); }
+/** The title screen shows the first bridge, with the wanderer standing on it. */
+function title() { if (actNo) buildAct(0); else if (!city) buildAct(0); city.restore(); units.forEach(u => u.gone()); units = []; revive(add(city.pos(9, 13), V(0, 0))); P.yaw = 62; line = ''; fade = 1; }
+
+// ------------------------------------------------------------ drawing
+function tickCamera(dt) {
+  const t = performance.now() / 1000; let from, aim;
+  if (phase === 'title') {
+    const s = innerWidth < innerHeight ? 0 : 230; from = add(P.p, V(-330 + 25 * Math.sin(t * .11), -430, 70 + 14 * Math.sin(t * .17))); aim = add(from, V(700, 1000 - s, 300));
+    cam.position.copy(toThree(from)); cam.lookAt(toThree(aim)); camUE = from; return;
+  }
+  const y = P.look.yaw * D2R, q = P.look.pitch * D2R, d = V(Math.cos(y) * Math.cos(q), Math.sin(y) * Math.cos(q), Math.sin(q)), side = V(-Math.sin(y), Math.cos(y));
+  const pivot = add(P.p, V(0, 0, P.sneak ? 105 : 158)); camPos = camPos ? V(ease(camPos.x, pivot.x, dt, 14), ease(camPos.y, pivot.y, dt, 14), ease(camPos.z, pivot.z, dt, 9)) : pivot;
+  P.arm = ease(P.arm, P.charge ? 230 : 430, dt, 5); let len = P.arm; const off = V(side.x * 50, side.y * 50, 18);
+  let k = 1; for (let i = 1; i <= 5; i++) if (city.solid(add(camPos, off, i / 5 * 1.4))) { k = (i - 1) / 5; break; }
+  const base = add(camPos, off, k); for (let s = 15; s <= P.arm + 20; s += 15) if (city.solid(add(base, d, -s))) { len = Math.max(20, s - 30); break; }
+  from = add(base, d, -len); const shake = 7 * city.tremor + 22 * Math.max(0, P.beamT);
+  camUE = from; cam.position.copy(toThree(add(from, V(rand(-1, 1), rand(-1, 1), rand(-1, 1)), shake * .6))); cam.lookAt(toThree(add(from, d, 1000)));
+  P.fig.root.node.visible = P.gun.visible = len > 75;
+}
+const quat = new THREE.Quaternion(), hand = new THREE.Vector3(), FWD = new THREE.Vector3(0, 0, -1);
+function drawPlayer(dt) {
+  const aim = P.charge > 0 || P.beamT > 0 ? 1 : 0, speed = phase === 'title' ? 0 : Math.hypot(P.v.x, P.v.y);
+  P.fig.place(P.p, P.yaw); P.fig.animate(speed, P.sneak ? 1 : 0, aim, P.look.pitch, !P.ground, dt); P.fig.root.node.updateMatrixWorld(true);
+  const el = P.fig.el[1].node; hand.set(0, -30, 0).applyMatrix4(el.matrixWorld);
+  const dir = aim ? toThree(V(Math.cos(P.look.yaw * D2R) * Math.cos(P.look.pitch * D2R), Math.sin(P.look.yaw * D2R) * Math.cos(P.look.pitch * D2R), Math.sin(P.look.pitch * D2R)))
+    : new THREE.Vector3(0, -1, 0).transformDirection(el.matrixWorld).lerp(toThree(fwd(P.yaw)), .35).normalize();
+  P.gun.position.copy(hand).addScaledVector(dir, 14); P.gun.quaternion.copy(quat.setFromUnitVectors(FWD, dir));
+  const heat = clamp(P.charge / 1.4, 0, 1); P.bars.forEach((b, i) => { b.visible = i < P.charges; b.material.color.setScalar(.6 + .4 * heat); });
+  let light = 900 * heat * heat; flash.position.copy(P.gun.position); beam.visible = P.beamT > 0;
+  if (P.beamT > 0) {
+    P.beamT -= dt; const f = clamp(P.beamT / .9, 0, 1), a = toThree(P.a), b = toThree(P.b); light = 26000 * f * f; flash.position.lerpVectors(a, b, .25);
+    beam.position.lerpVectors(a, b, .5); beam.lookAt(b); beam.scale.set(.3 + f, .3 + f, a.distanceTo(b)); beam.children.forEach(m => { m.material.opacity = m.userData.o * f; });
+  }
+  flash.intensity = light;
+}
+function drawLamps() {
+  const near = [...city.lamps].sort((a, b) => dist2(a, P.p) - dist2(b, P.p));
+  pool.forEach((l, i) => { const p = near[i], d = p ? dist2(p, P.p) : 1e9; l.intensity = p ? LAMP * clamp((7500 - d) / 2500, 0, 1) : 0; if (p) l.position.copy(toThree(p)); });
+}
+function drawMap() {
+  const c = $('map'), on = keys.map && playing(); c.hidden = !on; if (!on) return;
+  const s = Math.floor(clamp((innerHeight - 60) / city.rows, 6, 16)), W = COLS * s + 48, H = city.rows * s + 40, k = Math.min(devicePixelRatio, 2);
+  if (c.width !== W * k || c.height !== H * k) { c.width = W * k; c.height = H * k; c.style.width = W + 'px'; c.style.height = H + 'px'; }
+  const x = c.getContext('2d'); x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, W, H); x.fillStyle = '#0b0d0fe0'; x.fillRect(0, 0, W, H); x.strokeStyle = '#ccd3da'; x.lineWidth = 1.1; x.beginPath();
+  const line = (a, b, e, f, seed) => { const r = seeded(seed), j = () => (r(), (r() - .5) * 3); for (let i = 0; i < 2; i++) { x.moveTo(a + j(), b + j()); x.lineTo(e + j(), f + j()); } };
+  const openAt = (r, q) => { const d = city.get(r, q); return d && d.floor && d.m !== '#'; };
+  for (const d of city.cells) {
+    if (!d.seen || !openAt(d.r, d.c)) continue; const X = 24 + d.c * s, Y = H - 20 - (d.r + 1) * s, z = d.r * 100 + d.c;
+    if (!openAt(d.r + 1, d.c)) line(X, Y, X + s, Y, z); if (!openAt(d.r - 1, d.c)) line(X, Y + s, X + s, Y + s, z + 1); if (!openAt(d.r, d.c - 1)) line(X, Y, X, Y + s, z + 2); if (!openAt(d.r, d.c + 1)) line(X + s, Y, X + s, Y + s, z + 3);
+    if (d.m === 'H') line(X + 2, Y + s / 2, X + s - 2, Y + s / 2, z + 4);
+  }
+  x.stroke(); const mx = 24 + (P.p.y / TILE + MID + .5) * s, my = H - 20 - (P.p.x / TILE + .5) * s; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); line(mx - 5, my - 5, mx + 5, my + 5, 7); line(mx - 5, my + 5, mx + 5, my - 5, 8); x.stroke();
+}
+const put = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
+function drawText() {
+  $('fade').style.opacity = fade; const end = (phase === 'done' || phase === 'ended') && fade > .9, card = phase === 'playing' && page === '' ? clamp(cardT, 0, 1) : end ? 1 : 0;
+  $('card').hidden = !card; $('card').style.opacity = card; if (card) { put('cardn', end ? '' : 'Act ' + (actNo + 1)); put('cardt', end ? act().outro : act().name); }
+  put('line', page ? '' : line); put('prompt', page ? '' : phase === 'ended' && phaseT > 5 ? (TOUCH ? 'Tap for the title screen' : 'Press any key') : prompt === 'rest' ? (TOUCH ? '' : 'E  rest and save') : prompt);
+  $('rest').hidden = !(playing() && prompt === 'rest'); $('dot').hidden = !(P.charge > 0 && playing()); $('sneak').classList.toggle('on', P.sneak); $('fire').classList.toggle('on', P.charge > 0);
+}
+
+function tick(dt) {
+  if (page && phase !== 'title') return;      // paused
+  phaseT += dt; blink -= dt; prompt = ''; if (lineT > 0 && (lineT -= dt) <= 0) line = '';
+  if ((impactT -= dt) <= 0) { impactT = rand(18, 50); sound.play('impact', rand(.12, .35), rand(-.8, .8)); }
+  let want = 0;
+  if (phase === 'playing') { cardT -= dt; tickAct(dt); want = blink > .8 || P.out > 0 ? 1 : 0; }
+  else if (phase === 'lost') { want = 1; if (phaseT > 2.6) { toCheckpoint(); phase = 'playing'; phaseT = 0; } }
+  else if (phase === 'done') { want = phaseT > 2 ? 1 : 0; if (phaseT > 7) startAct(actNo + 1, false); }
+  else if (phase === 'ended') want = phaseT > 4 ? 1 : 0;
+  fade += clamp(want - fade, -1.1 * dt, 1.1 * dt);
+  if (phase !== 'title') tickPlayer(dt);
+  city.tick(dt, [P.p, ...units.map(u => u.p)]); units.slice().forEach(u => units.includes(u) && u.tick(dt)); partner?.tick(dt); people.forEach(q => q.fig.sit(dt));
+}
+let last = 0, slow = 0, frames = 0;
+function frame(now) {
+  requestAnimationFrame(frame); const real = (now - last) / 1000, dt = clamp(real, .001, .05); last = now;
+  tick(dt); tickCamera(dt); drawPlayer(dt); drawLamps(); drawMap(); drawText();
+  sound.ear.p = midOf(); sound.ear.yaw = P.look.yaw; gl.render(scene, cam);
+  // Lower the resolution if this device cannot keep up.
+  if (real < .3) { slow += real; if (++frames === 90) { const avg = slow / 90; if (avg > 1 / 32 && scaleNow > .55) { scaleNow -= .15; resize(); } else if (avg < 1 / 55 && scaleNow < 1) { scaleNow = Math.min(1, scaleNow + .05); resize(); } slow = frames = 0; } }
+}
+title(); applySettings(); drawMenu(); requestAnimationFrame(t => { last = t; frame(t); });
+
+// For testing from the browser console.
+window.blame = { P, keys, save, startAct, tick, draw(dt) { tickCamera(dt); drawPlayer(dt); }, lose, fireBeam, scan, rest, open, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, restSpot, edgeSpot }; } };
+}

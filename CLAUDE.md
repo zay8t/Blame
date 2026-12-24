@@ -20,7 +20,7 @@ The Wanderer, The Capitol, The Electro-Fishers, The Safeguard Revealed, Transfor
 Out of scope for now: cutscenes, voices, multiplayer.
 
 ## Current state
-The six acts, enemies, partners, menus, settings and saving exist in Source/Blame. Read README.md first. Nothing has been compiled in Unreal yet, so compile before adding anything. Levels and dialogue are text in CityActs.h; run Tools/check_levels.py after editing them. Textures and materials are made by Tools/make_textures.py and Tools/Unreal/make_materials.py. An empty GBE regains one charge in 45 seconds, so nobody gets stuck.
+The six acts, enemies, partners, menus, settings and saving exist in Source/Blame. Read README.md first. Nothing has been compiled in Unreal yet, so compile before adding anything. Levels and dialogue are text in CityActs.h; run Tools/check_levels.py after editing them. Textures and materials are made by Tools/make_textures.py and Tools/Unreal/make_materials.py. Web/ is a browser version for testing: city.js is the world, game.js the rules. Keep its numbers matched to Source/Blame, and run Tools/export_web.py after editing CityActs.h. An empty GBE regains one charge in 45 seconds, so nobody gets stuck.
 
 ## Open decisions (ask the team, do not decide alone)
 - Target PC and frame rate. The project targets Unreal 5.8.

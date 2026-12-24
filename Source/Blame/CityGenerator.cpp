@@ -19,6 +19,7 @@
 namespace
 {
 	constexpr float FloorThickness = 100.f;
+	constexpr float FoundationDepth = 1600.f;   // outer walls reach down to the solid mass below
 	constexpr float DoorHeight = 420.f;     // height of the hole the GBE leaves
 	constexpr float GateHeight = 900.f;
 	constexpr float CoverHeight = 150.f;
@@ -81,7 +82,9 @@ void ACityGenerator::Build(const CityActs::FAct& Act)
 			const FVector Base = CellToWorld(FIntPoint(Row, Col));
 			if (Cell.bFloor)
 			{
-				Cell.Floor = AddBlock(Base - FVector(0.f, 0.f, FloorThickness * 0.5f), FVector(TileSize, TileSize, FloorThickness), (Row + Col) % 7 == 0 ? 1 : 2, true);
+				// Rooms sit on solid mass. Bridges have nothing under them.
+				const float Depth = Line.Contains(TEXT("@")) ? FoundationDepth : FloorThickness;
+				Cell.Floor = AddBlock(Base - FVector(0.f, 0.f, Depth * 0.5f), FVector(TileSize, TileSize, Depth), (Row + Col) % 7 == 0 ? 1 : 2, true);
 			}
 			if (Cell.bUnbreakable || Cell.Mark == TEXT('#') || Cell.IsGate())
 			{
@@ -473,7 +476,7 @@ void ACityGenerator::PlaceWall(const FIntPoint& Cell, FCityCell& Data)
 	}
 	const FVector Base = CellToWorld(Cell);
 	const bool bGone = Data.bCarved && Data.IsGate();
-	const float Bottom = Data.bCarved ? DoorHeight : (Data.IsGate() ? 0.f : -FloorThickness);
+	const float Bottom = Data.bCarved ? DoorHeight : (Data.IsGate() ? 0.f : (Data.bUnbreakable ? -FoundationDepth : -FloorThickness));
 	const float Height = Data.WallHeight - Bottom;
 	// An open gate waits under the floor.
 	const float Drop = Data.IsGate() && !Data.bWall ? GateHeight + FloorThickness + 10.f : 0.f;

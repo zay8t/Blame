@@ -1,0 +1,7 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.8",
+	"Category": "",
+	"Description": "Stealth-survival vertical slice. Non-commercial student fan adaptation.",
+	"Modules": [ { "Name": "Blame", "Type": "Runtime", "LoadingPhase": "Default" } ]
+}

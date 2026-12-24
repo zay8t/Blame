@@ -1,0 +1,95 @@
+// The player: moves, hides, scans, and carries the Gravitational Beam Emitter.
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "Wanderer.generated.h"
+
+class ACityGameMode;
+class UCameraComponent;
+class ULineBatchComponent;
+class UPointLightComponent;
+class USpringArmComponent;
+class UStaticMesh;
+class UStaticMeshComponent;
+
+UCLASS()
+class BLAME_API AWanderer : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	AWanderer();
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
+	virtual void Landed(const FHitResult& Hit) override;
+	virtual void OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
+	virtual void OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
+
+	/** Moves the player to a checkpoint with a full weapon. */
+	void Revive(const FVector& At, float Yaw);
+	void Refill();
+	bool IsSneaking() const { return bSneaking; }
+	bool IsMapHeld() const { return bMapHeld; }
+	bool IsBlackedOut() const { return BlackoutTime > 0.f; }
+
+	UPROPERTY(EditAnywhere, Category = "Movement") float WalkSpeed = 300.f;
+	UPROPERTY(EditAnywhere, Category = "Movement") float SprintSpeed = 600.f;
+	UPROPERTY(EditAnywhere, Category = "Movement") float SneakSpeed = 160.f;
+	UPROPERTY(EditAnywhere, Category = "GBE") int32 MaxCharges = 3;
+	UPROPERTY(EditAnywhere, Category = "GBE") float ChargeSeconds = 1.4f;
+	UPROPERTY(EditAnywhere, Category = "GBE") float BeamLength = 9000.f;
+	UPROPERTY(EditAnywhere, Category = "GBE") float StrainPerShot = 0.6f;
+	UPROPERTY(EditAnywhere, Category = "GBE") float StrainRecovery = 0.01f;
+	UPROPERTY(EditAnywhere, Category = "GBE") float BlackoutSeconds = 5.f;
+	/** An empty weapon slowly regains one charge, so nobody gets stuck. */
+	UPROPERTY(EditAnywhere, Category = "GBE") float TrickleSeconds = 45.f;
+
+private:
+	void MoveForward(float Value);
+	void MoveRight(float Value);
+	void Turn(float Value);
+	void LookUp(float Value);
+	void StartHop();
+	void StartSprint();
+	void StopSprint();
+	void ToggleSneak();
+	void StartFire();
+	void StopFire();
+	void Scan();
+	void Rest();
+	void ShowMap();
+	void HideMap();
+	void RestartSlice();
+
+	bool CanAct() const;
+	void Shoot();
+	void TickSteps(float DeltaSeconds);
+	void TickWeapon(float DeltaSeconds);
+	void DrawGlow(float DeltaSeconds);
+	UStaticMeshComponent* AddPart(const TCHAR* PartName, UStaticMesh* Shape, const FVector& At, const FVector& Size);
+
+	UPROPERTY() TObjectPtr<USceneComponent> BodyRoot;
+	UPROPERTY() TObjectPtr<USpringArmComponent> Boom;
+	UPROPERTY() TObjectPtr<UCameraComponent> Eye;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Weapon;
+	UPROPERTY() TObjectPtr<ULineBatchComponent> Glow;
+	UPROPERTY() TObjectPtr<UPointLightComponent> MuzzleLight;
+	UPROPERTY() TObjectPtr<ACityGameMode> Mode;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Parts;
+
+	int32 Charges = 3;
+	float ChargeTime = 0.f;
+	float Strain = 0.f;
+	float BlackoutTime = 0.f;
+	float TrickleTime = 0.f;
+	float StepDistance = 0.f;
+	float ScanCooldown = 0.f;
+	float BeamLife = 0.f;
+	FVector BeamStart = FVector::ZeroVector;
+	FVector BeamEnd = FVector::ZeroVector;
+	bool bSneaking = false;
+	bool bSprinting = false;
+	bool bFireHeld = false;
+	bool bMapHeld = false;
+};

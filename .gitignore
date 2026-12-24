@@ -1,0 +1,12 @@
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Build/
+Packaged/
+.vs/
+*.sln
+*.slnx
+*.suo
+*.VC.db
+build-log.txt

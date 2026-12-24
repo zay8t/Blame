@@ -1,0 +1,682 @@
+#include "CityGenerator.h"
+#include "CityAudio.h"
+#include "CityMap.h"
+#include "SafeguardUnit.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/PostProcessComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/ExponentialHeightFog.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "UObject/ConstructorHelpers.h"
+
+namespace
+{
+	constexpr float FloorThickness = 100.f;
+	constexpr float DoorHeight = 420.f;     // height of the hole the GBE leaves
+	constexpr float GateHeight = 900.f;
+	constexpr float CoverHeight = 150.f;
+	constexpr float WarningSeconds = 5.f;
+	constexpr float MovingSeconds = 3.f;
+	constexpr float RestingSeconds = 40.f;
+	constexpr int32 MaxWallsPerShot = 8;
+	constexpr int32 MaxFloorsPerShot = 2;
+	constexpr int32 MidCol = CityMap::Width / 2;
+}
+
+ACityGenerator::ACityGenerator()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Material(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	CubeShape = Cube.Object;
+	CylinderShape = Cylinder.Object;
+	BaseMaterial = Material.Object;
+	Rng.Initialize(4711);
+}
+
+// ---------------------------------------------------------------- building
+
+void ACityGenerator::Build()
+{
+	if (bBuilt)
+	{
+		return;
+	}
+	bBuilt = true;
+
+	for (const float Grey : { 0.05f, 0.11f, 0.17f, 0.24f })
+	{
+		UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(BaseMaterial, this);
+		Material->SetVectorParameterValue(TEXT("Color"), FLinearColor(Grey * 0.96f, Grey, Grey * 1.05f));
+		Shades.Add(Material);
+	}
+
+	Cells.SetNum(CityMap::Height * CityMap::Width);
+	for (int32 Row = 0; Row < CityMap::Height; ++Row)
+	{
+		const FString Line(CityMap::Lines[Row]);
+		for (int32 Col = 0; Col < CityMap::Width; ++Col)
+		{
+			FCityCell& Cell = Cells[Row * CityMap::Width + Col];
+			Cell.Mark = Col < Line.Len() ? Line[Col] : TEXT(' ');
+			Cell.bUnbreakable = Cell.Mark == TEXT('@');
+			Cell.bWall = Cell.bUnbreakable || Cell.Mark == TEXT('#') || Cell.Mark == ShutGroup;
+			Cell.bFloor = Cell.Mark != TEXT(' ') && !Cell.bUnbreakable;
+			Cell.bCover = Cell.Mark == TEXT('c');
+			Cell.bPocket = Cell.Mark == TEXT('h') || Cell.Mark == TEXT('H') || (Cell.Mark == TEXT('N') && Row < 40) || (Cell.Mark == TEXT('L') && Row >= 23 && Row <= 25);
+
+			const FVector Base = CellToWorld(FIntPoint(Row, Col));
+			if (Cell.bFloor)
+			{
+				Cell.Floor = AddBlock(Base - FVector(0.f, 0.f, FloorThickness * 0.5f), FVector(TileSize, TileSize, FloorThickness), (Row + Col) % 7 == 0 ? 1 : 2, true);
+			}
+			if (Cell.bUnbreakable || Cell.Mark == TEXT('#') || Cell.IsGate())
+			{
+				// Neighbouring tiles share a height, which reads as large slabs.
+				FRandomStream Slab((Row / 3) * 97 + (Col / 4) * 31 + 5);
+				Cell.WallHeight = Cell.IsGate() ? GateHeight : Slab.FRandRange(1100.f, 2600.f) + (Cell.bUnbreakable ? 900.f : 0.f);
+				Cell.Wall = AddBlock(Base, FVector(TileSize), Cell.IsGate() ? 3 : Slab.RandRange(0, 2), true);
+				PlaceWall(FIntPoint(Row, Col), Cell);
+				AddDetail(Row, Col, Cell);
+			}
+			if (Cell.bCover)
+			{
+				AddBlock(Base + FVector(0.f, 0.f, CoverHeight * 0.5f), FVector(330.f, 330.f, CoverHeight), 3, true);
+			}
+			if (Cell.Mark == TEXT('L'))
+			{
+				AddLamp(Base + FVector(150.f, 150.f, 0.f));
+			}
+		}
+	}
+
+	// Solid mass far under the rooms. The bridges have nothing under them.
+	const float Wide = CityMap::Width * TileSize;
+	AddBlock(FVector(2.f * TileSize, 0.f, -21500.f), FVector(5.f * TileSize, Wide, 40000.f), 0, true);
+	AddBlock(FVector(27.5f * TileSize, 0.f, -21500.f), FVector(28.f * TileSize, Wide, 40000.f), 0, true);
+	AddBlock(FVector(49.f * TileSize, 0.f, -20600.f), FVector(900.f, 900.f, 41000.f), 0, true);
+
+	// Slabs overhead, so rooms feel like gaps inside something larger.
+	for (int32 Row = 15; Row < 41; Row += 4)
+	{
+		AddBlock(FVector(Row * TileSize, 0.f, 3000.f + 250.f * (Row % 3)), FVector(320.f, Wide * 1.6f, 420.f), 0, false);
+	}
+
+	AddDistantCity();
+	AddLighting();
+
+	for (int32 i = 0; i < 140; ++i)
+	{
+		FCityDebris Item;
+		Item.Piece = AddBlock(FVector::ZeroVector, FVector(Rng.FRandRange(5.f, 26.f), Rng.FRandRange(5.f, 26.f), Rng.FRandRange(4.f, 16.f)), 3, false);
+		Item.Piece->SetVisibility(false);
+		Debris.Add(Item);
+	}
+}
+
+UStaticMeshComponent* ACityGenerator::AddBlock(const FVector& Center, const FVector& Size, int32 Shade, bool bSolid, UStaticMesh* Shape)
+{
+	UStaticMeshComponent* Block = NewObject<UStaticMeshComponent>(this);
+	Block->SetMobility(EComponentMobility::Movable);
+	Block->SetupAttachment(RootComponent);
+	Block->SetStaticMesh(Shape ? Shape : CubeShape.Get());
+	Block->SetMaterial(0, Shades[FMath::Clamp(Shade, 0, Shades.Num() - 1)]);
+	Block->SetCollisionProfileName(bSolid ? TEXT("BlockAll") : TEXT("NoCollision"));
+	Block->SetCastShadow(bSolid);
+	Block->SetRelativeLocation(Center);
+	Block->SetRelativeScale3D(Size / 100.f);   // engine shapes are 100 cm wide
+	Block->RegisterComponent();
+	return Block;
+}
+
+void ACityGenerator::AddDetail(int32 Row, int32 Col, FCityCell& Cell)
+{
+	if (Cell.IsGate())
+	{
+		return;
+	}
+	const FVector Base = CellToWorld(FIntPoint(Row, Col));
+	const float Top = Cell.WallHeight;
+	// Everything here starts above door height, so it never blocks a hole cut by the GBE.
+	if (Rng.FRand() < 0.35f)
+	{
+		AddBlock(Base + FVector(0.f, 0.f, Rng.FRandRange(600.f, Top)), FVector(TileSize + 50.f, TileSize + 50.f, Rng.FRandRange(30.f, 110.f)), Rng.RandRange(0, 3), false);
+	}
+	if (Rng.FRand() < 0.3f)
+	{
+		const float Side = Rng.FRand() < 0.5f ? -1.f : 1.f;
+		const float Length = Top - 500.f;
+		AddBlock(Base + FVector(Rng.FRandRange(-150.f, 150.f), Side * 215.f, 500.f + Length * 0.5f), FVector(38.f, 38.f, Length), 1, false, CylinderShape);
+	}
+}
+
+void ACityGenerator::AddDistantCity()
+{
+	const float Length = CityMap::Height * TileSize;
+	for (int32 i = 0; i < 230; ++i)
+	{
+		const float Side = Rng.FRand() < 0.5f ? -1.f : 1.f;
+		const float Away = 5200.f + 42000.f * FMath::Square(Rng.FRand());
+		const FVector Size(Rng.FRandRange(500.f, 4200.f), Rng.FRandRange(500.f, 3200.f), Rng.FRandRange(16000.f, 70000.f));
+		const FVector Center(Rng.FRandRange(-9000.f, Length + 30000.f), Side * (Away + Size.Y * 0.5f), Rng.FRandRange(-16000.f, 16000.f));
+		AddBlock(Center, Size, Rng.RandRange(0, 1), false);
+		if (i % 3 == 0)
+		{
+			// Ledges and spans that lead nowhere.
+			AddBlock(FVector(Center.X, Center.Y, Rng.FRandRange(-6000.f, 9000.f)), FVector(Size.X * 1.5f, Size.Y * 1.8f, Rng.FRandRange(80.f, 420.f)), 1, false);
+		}
+	}
+	// Walls that close off the view ahead and behind.
+	for (int32 i = 0; i < 26; ++i)
+	{
+		const bool bAhead = i % 2 == 0;
+		const float X = bAhead ? Length + Rng.FRandRange(9000.f, 40000.f) : -Rng.FRandRange(3500.f, 16000.f);
+		AddBlock(FVector(X, Rng.FRandRange(-14000.f, 14000.f), Rng.FRandRange(-9000.f, 9000.f)), FVector(Rng.FRandRange(800.f, 2500.f), Rng.FRandRange(1200.f, 5200.f), Rng.FRandRange(20000.f, 60000.f)), 0, false);
+	}
+	// Builders: huge machines that crawl along the far walls for ever.
+	for (int32 i = 0; i < 4; ++i)
+	{
+		const float Side = i % 2 == 0 ? -1.f : 1.f;
+		Builders.Add(AddBlock(FVector(i * 5200.f, Side * (6200.f + 900.f * i), 900.f + 1300.f * i), FVector(1500.f, 700.f, 520.f), 3, false));
+	}
+}
+
+void ACityGenerator::AddLamp(const FVector& At)
+{
+	AddBlock(At + FVector(0.f, 0.f, 260.f), FVector(14.f, 14.f, 520.f), 1, false, CylinderShape);
+	UPointLightComponent* Lamp = NewObject<UPointLightComponent>(this);
+	Lamp->SetMobility(EComponentMobility::Movable);
+	Lamp->SetupAttachment(RootComponent);
+	Lamp->SetRelativeLocation(At + FVector(0.f, 0.f, 545.f));
+	Lamp->SetIntensityUnits(ELightUnits::Unitless);
+	Lamp->SetIntensity(45000.f);
+	Lamp->SetLightColor(FLinearColor(0.86f, 0.94f, 1.f));
+	Lamp->SetAttenuationRadius(2400.f);
+	Lamp->MaxDrawDistance = 11000.f;
+	Lamp->MaxDistanceFadeRange = 2500.f;
+	Lamp->RegisterComponent();
+}
+
+void ACityGenerator::AddLighting()
+{
+	// One faint light from high above. The haze does the rest.
+	UDirectionalLightComponent* Sky = NewObject<UDirectionalLightComponent>(this);
+	Sky->SetMobility(EComponentMobility::Movable);
+	Sky->SetupAttachment(RootComponent);
+	Sky->SetRelativeRotation(FRotator(-68.f, 35.f, 0.f));
+	Sky->SetIntensity(0.4f);
+	Sky->SetLightColor(FLinearColor(0.8f, 0.9f, 1.f));
+	Sky->SetCastShadows(false);
+	Sky->RegisterComponent();
+
+	if (AExponentialHeightFog* FogActor = GetWorld()->SpawnActor<AExponentialHeightFog>())
+	{
+		UExponentialHeightFogComponent* Fog = FogActor->GetComponent();
+		Fog->SetFogDensity(0.07f);
+		Fog->SetFogHeightFalloff(0.001f);
+		Fog->SetFogInscatteringColor(FLinearColor(0.05f, 0.056f, 0.064f));
+		Fog->SetFogMaxOpacity(1.f);
+		Fog->SetStartDistance(500.f);
+		Fog->SetVolumetricFog(true);
+		Fog->SetVolumetricFogExtinctionScale(1.6f);
+	}
+
+	UPostProcessComponent* Look = NewObject<UPostProcessComponent>(this);
+	Look->SetupAttachment(RootComponent);
+	Look->bUnbound = true;
+	FPostProcessSettings& S = Look->Settings;
+	S.bOverride_ColorSaturation = true;
+	S.ColorSaturation = FVector4(0.f, 0.f, 0.f, 1.f);       // monochrome
+	S.bOverride_ColorContrast = true;
+	S.ColorContrast = FVector4(1.16f, 1.16f, 1.16f, 1.f);
+	S.bOverride_ColorGain = true;
+	S.ColorGain = FVector4(0.96f, 1.f, 1.05f, 1.f);         // faint cold tint
+	S.bOverride_AutoExposureMinBrightness = true;
+	S.AutoExposureMinBrightness = -0.5f;                    // raise both if the game looks too bright,
+	S.bOverride_AutoExposureMaxBrightness = true;
+	S.AutoExposureMaxBrightness = 0.5f;                     // lower both if it looks too dark
+	S.bOverride_VignetteIntensity = true;
+	S.VignetteIntensity = 0.7f;
+	S.bOverride_BloomIntensity = true;
+	S.BloomIntensity = 1.1f;
+	S.bOverride_FilmGrainIntensity = true;
+	S.FilmGrainIntensity = 0.35f;
+	Look->RegisterComponent();
+}
+
+// ---------------------------------------------------------------- grid
+
+FIntPoint ACityGenerator::WorldToCell(const FVector& At) const
+{
+	return FIntPoint(FMath::RoundToInt(At.X / TileSize), FMath::RoundToInt(At.Y / TileSize) + MidCol);
+}
+
+FVector ACityGenerator::CellToWorld(const FIntPoint& Cell) const
+{
+	return FVector(Cell.X * TileSize, (Cell.Y - MidCol) * TileSize, 0.f);
+}
+
+const FCityCell* ACityGenerator::Find(const FIntPoint& Cell) const
+{
+	const bool bInside = Cell.X >= 0 && Cell.X < CityMap::Height && Cell.Y >= 0 && Cell.Y < CityMap::Width;
+	const int32 Index = Cell.X * CityMap::Width + Cell.Y;
+	return bInside && Cells.IsValidIndex(Index) ? &Cells[Index] : nullptr;
+}
+
+FCityCell* ACityGenerator::FindMutable(const FIntPoint& Cell)
+{
+	return const_cast<FCityCell*>(Find(Cell));
+}
+
+TArray<FIntPoint> ACityGenerator::FindMarks(TCHAR Mark) const
+{
+	TArray<FIntPoint> Out;
+	for (int32 i = 0; i < Cells.Num(); ++i)
+	{
+		if (Cells[i].Mark == Mark)
+		{
+			Out.Add(FIntPoint(i / CityMap::Width, i % CityMap::Width));
+		}
+	}
+	return Out;
+}
+
+bool ACityGenerator::IsWalkable(const FIntPoint& Cell, bool bForUnit) const
+{
+	const FCityCell* Data = Find(Cell);
+	return Data && Data->bFloor && !Data->bFloorGone && !Data->bCover && (!Data->bWall || Data->bCarved) && !(bForUnit && Data->bPocket);
+}
+
+bool ACityGenerator::IsPocket(const FVector& At) const
+{
+	const FCityCell* Data = Find(WorldToCell(At));
+	return Data && Data->bPocket;
+}
+
+FIntPoint ACityGenerator::NearestWalkable(const FIntPoint& Cell) const
+{
+	for (int32 Radius = 0; Radius < 6; ++Radius)
+	{
+		for (int32 X = -Radius; X <= Radius; ++X)
+		{
+			for (int32 Y = -Radius; Y <= Radius; ++Y)
+			{
+				const FIntPoint Near(Cell.X + X, Cell.Y + Y);
+				if (FMath::Max(FMath::Abs(X), FMath::Abs(Y)) == Radius && IsWalkable(Near, true))
+				{
+					return Near;
+				}
+			}
+		}
+	}
+	return Cell;
+}
+
+bool ACityGenerator::HasLineOnGrid(const FVector& A, const FVector& B) const
+{
+	const FVector Along = (B - A).GetSafeNormal2D();
+	const FVector Side(-Along.Y * 110.f, Along.X * 110.f, 0.f);
+	const float Length = FVector::Dist2D(A, B);
+	for (float D = 0.f; D <= Length; D += 80.f)
+	{
+		const FVector P = A + Along * D;
+		if (!IsWalkable(WorldToCell(P + Side), true) || !IsWalkable(WorldToCell(P - Side), true))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+bool ACityGenerator::FindPath(const FVector& From, const FVector& To, TArray<FVector>& OutPath) const
+{
+	OutPath.Reset();
+	const FIntPoint Start = WorldToCell(From);
+	const FIntPoint Goal = NearestWalkable(WorldToCell(To));
+	if (!Find(Start) || !IsWalkable(Goal, true))
+	{
+		return false;
+	}
+
+	// Breadth-first search. The grid is about a thousand tiles, so this is cheap.
+	TArray<int32> Parent;
+	Parent.Init(-1, Cells.Num());
+	TArray<FIntPoint> Queue;
+	Queue.Add(Start);
+	Parent[Start.X * CityMap::Width + Start.Y] = Start.X * CityMap::Width + Start.Y;
+	const FIntPoint Steps[] = { FIntPoint(1, 0), FIntPoint(-1, 0), FIntPoint(0, 1), FIntPoint(0, -1) };
+	for (int32 Head = 0; Head < Queue.Num(); ++Head)
+	{
+		const FIntPoint Cell = Queue[Head];
+		if (Cell == Goal)
+		{
+			break;
+		}
+		for (const FIntPoint& Step : Steps)
+		{
+			const FIntPoint Next(Cell.X + Step.X, Cell.Y + Step.Y);
+			const int32 Index = Next.X * CityMap::Width + Next.Y;
+			if (IsWalkable(Next, true) && Parent[Index] < 0)
+			{
+				Parent[Index] = Cell.X * CityMap::Width + Cell.Y;
+				Queue.Add(Next);
+			}
+		}
+	}
+
+	int32 Index = Goal.X * CityMap::Width + Goal.Y;
+	if (Parent[Index] < 0)
+	{
+		return false;
+	}
+	TArray<FVector> Route;
+	while (Parent[Index] != Index)
+	{
+		Route.Insert(CellToWorld(FIntPoint(Index / CityMap::Width, Index % CityMap::Width)), 0);
+		Index = Parent[Index];
+	}
+
+	// Skip corners that can be walked in a straight line.
+	FVector Here(From.X, From.Y, 0.f);
+	int32 i = 0;
+	while (i < Route.Num())
+	{
+		int32 Far = i;
+		while (Far + 1 < Route.Num() && HasLineOnGrid(Here, Route[Far + 1]))
+		{
+			++Far;
+		}
+		OutPath.Add(Route[Far]);
+		Here = Route[Far];
+		i = Far + 1;
+	}
+	return true;
+}
+
+void ACityGenerator::Explore(const FVector& At)
+{
+	const FIntPoint Center = WorldToCell(At);
+	for (int32 X = -2; X <= 2; ++X)
+	{
+		for (int32 Y = -2; Y <= 2; ++Y)
+		{
+			if (FCityCell* Cell = FindMutable(FIntPoint(Center.X + X, Center.Y + Y)))
+			{
+				Cell->bExplored = true;
+			}
+		}
+	}
+}
+
+// ---------------------------------------------------------------- damage
+
+void ACityGenerator::PlaceWall(const FIntPoint& Cell, FCityCell& Data)
+{
+	if (!Data.Wall)
+	{
+		return;
+	}
+	const FVector Base = CellToWorld(Cell);
+	const bool bGone = Data.bCarved && Data.IsGate();
+	const float Bottom = Data.bCarved ? DoorHeight : (Data.IsGate() ? 0.f : -FloorThickness);
+	const float Height = Data.WallHeight - Bottom;
+	// An open gate waits under the floor.
+	const float Drop = Data.IsGate() && !Data.bWall ? GateHeight + FloorThickness + 10.f : 0.f;
+	Data.Wall->SetRelativeLocation(Base + FVector(0.f, 0.f, Bottom + Height * 0.5f - Drop));
+	Data.Wall->SetRelativeScale3D(FVector(TileSize, TileSize, Height) / 100.f);
+	Data.Wall->SetVisibility(!bGone);
+	Data.Wall->SetCollisionEnabled(bGone ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
+}
+
+FVector ACityGenerator::CarveBeam(const FVector& Start, const FVector& Direction, float Length)
+{
+	int32 Walls = 0;
+	int32 Floors = 0;
+	for (float D = 0.f; D < Length; D += 40.f)
+	{
+		const FVector P = Start + Direction * D;
+		const FIntPoint Cell = WorldToCell(P);
+		FCityCell* Data = FindMutable(Cell);
+		if (P.Z < -1400.f)
+		{
+			return P;
+		}
+		if (!Data)
+		{
+			continue;
+		}
+		if (Data->bWall && !Data->bCarved && P.Z > 0.f && P.Z < Data->WallHeight)
+		{
+			if (Data->bUnbreakable || P.Z > 750.f || Walls >= MaxWallsPerShot)
+			{
+				BurstDebris(P, 14, 260.f);
+				return P;
+			}
+			++Walls;
+			Data->bCarved = true;
+			PlaceWall(Cell, *Data);
+			BurstDebris(CellToWorld(Cell) + FVector(0.f, 0.f, 200.f), 16, 520.f);
+		}
+		if (Data->bFloor && !Data->bFloorGone && P.Z <= 0.f && P.Z > -FloorThickness)
+		{
+			if (Floors >= MaxFloorsPerShot || Data->bWall)
+			{
+				return P;
+			}
+			++Floors;
+			Data->bFloorGone = true;
+			Data->Floor->SetVisibility(false);
+			Data->Floor->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			BurstDebris(CellToWorld(Cell), 16, 420.f);
+		}
+	}
+	return Start + Direction * Length;
+}
+
+void ACityGenerator::Restore()
+{
+	Shift = EShift::Off;
+	ShiftTime = 0.f;
+	ShutGroup = TEXT('b');
+	for (int32 i = 0; i < Cells.Num(); ++i)
+	{
+		FCityCell& Cell = Cells[i];
+		if (Cell.IsGate())
+		{
+			Cell.bWall = Cell.Mark == ShutGroup;
+		}
+		if (Cell.bFloorGone)
+		{
+			Cell.bFloorGone = false;
+			Cell.Floor->SetVisibility(true);
+			Cell.Floor->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		}
+		if (Cell.bCarved || Cell.IsGate())
+		{
+			Cell.bCarved = false;
+			PlaceWall(FIntPoint(i / CityMap::Width, i % CityMap::Width), Cell);
+		}
+	}
+}
+
+void ACityGenerator::BurstDebris(const FVector& At, int32 Count, float Speed)
+{
+	for (int32 i = 0; i < Count && Debris.Num() > 0; ++i)
+	{
+		FCityDebris& Item = Debris[NextDebris];
+		NextDebris = (NextDebris + 1) % Debris.Num();
+		Item.Life = FMath::FRandRange(1.5f, 3.f);
+		Item.Velocity = FMath::VRand() * Speed;
+		Item.Piece->SetWorldLocationAndRotation(At + FMath::VRand() * 140.f, FMath::VRand().Rotation());
+		Item.Piece->SetVisibility(true);
+	}
+}
+
+// ---------------------------------------------------------------- the shifting City
+
+void ACityGenerator::BeginShifting()
+{
+	if (Shift == EShift::Off)
+	{
+		Shift = EShift::Warning;
+		ShiftTime = 0.f;
+		CityAudio::Play2D(GetWorld(), ECitySound::Rumble, 0.9f);
+	}
+}
+
+bool ACityGenerator::IsGateOccupied(TCHAR Group) const
+{
+	TArray<const AActor*> Bodies;
+	Bodies.Add(UGameplayStatics::GetPlayerPawn(this, 0));
+	for (TActorIterator<ASafeguardUnit> It(GetWorld()); It; ++It)
+	{
+		Bodies.Add(*It);
+	}
+	for (const FIntPoint& Cell : FindMarks(Group))
+	{
+		for (const AActor* Body : Bodies)
+		{
+			if (Body && FVector::Dist2D(Body->GetActorLocation(), CellToWorld(Cell)) < 340.f)
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+void ACityGenerator::PlaceGates(TCHAR Group, float ShutAmount)
+{
+	for (const FIntPoint& Cell : FindMarks(Group))
+	{
+		if (FCityCell* Data = FindMutable(Cell))
+		{
+			const float Drop = (GateHeight + FloorThickness + 10.f) * (1.f - ShutAmount);
+			Data->Wall->SetRelativeLocation(CellToWorld(Cell) + FVector(0.f, 0.f, GateHeight * 0.5f - Drop));
+		}
+	}
+}
+
+void ACityGenerator::TickShift(float DeltaSeconds)
+{
+	const TCHAR Opening = ShutGroup;
+	const TCHAR Closing = ShutGroup == TEXT('a') ? TEXT('b') : TEXT('a');
+	float WantTremor = 0.f;
+	ShiftTime += DeltaSeconds;
+
+	switch (Shift)
+	{
+	case EShift::Resting:
+		if (ShiftTime > RestingSeconds)
+		{
+			Shift = EShift::Warning;
+			ShiftTime = 0.f;
+			CityAudio::Play2D(GetWorld(), ECitySound::Rumble, 0.9f);
+		}
+		break;
+
+	case EShift::Warning:
+		WantTremor = 0.45f;
+		DustTime -= DeltaSeconds;
+		if (DustTime <= 0.f)
+		{
+			// Dust falls exactly where a wall is about to move.
+			DustTime = 0.12f;
+			for (const TCHAR Group : { Opening, Closing })
+			{
+				for (const FIntPoint& Cell : FindMarks(Group))
+				{
+					BurstDebris(CellToWorld(Cell) + FVector(FMath::FRandRange(-180.f, 180.f), FMath::FRandRange(-180.f, 180.f), 800.f), 1, 20.f);
+				}
+			}
+		}
+		// The wall waits for anyone standing in the gap, so nobody is crushed.
+		if (ShiftTime > WarningSeconds && !IsGateOccupied(Closing))
+		{
+			Shift = EShift::Moving;
+			ShiftTime = 0.f;
+			for (const FIntPoint& Cell : FindMarks(Closing))
+			{
+				FCityCell* Data = FindMutable(Cell);
+				Data->bWall = true;
+				Data->bCarved = false;
+				PlaceWall(Cell, *Data);
+			}
+			PlaceGates(Closing, 0.f);
+		}
+		break;
+
+	case EShift::Moving:
+	{
+		WantTremor = 1.f;
+		const float Alpha = FMath::Clamp(ShiftTime / MovingSeconds, 0.f, 1.f);
+		PlaceGates(Closing, Alpha);
+		PlaceGates(Opening, 1.f - Alpha);
+		if (Alpha >= 1.f)
+		{
+			for (const FIntPoint& Cell : FindMarks(Opening))
+			{
+				FCityCell* Data = FindMutable(Cell);
+				Data->bWall = false;
+				Data->bCarved = false;
+				PlaceWall(Cell, *Data);
+			}
+			ShutGroup = Closing;
+			Shift = EShift::Resting;
+			ShiftTime = 0.f;
+			CityAudio::Play2D(GetWorld(), ECitySound::Impact, 1.f);
+		}
+		break;
+	}
+
+	default:
+		break;
+	}
+	Tremor = FMath::FInterpTo(Tremor, WantTremor, DeltaSeconds, 3.f);
+}
+
+void ACityGenerator::TickDebris(float DeltaSeconds)
+{
+	for (FCityDebris& Item : Debris)
+	{
+		if (Item.Life <= 0.f)
+		{
+			continue;
+		}
+		Item.Life -= DeltaSeconds;
+		Item.Velocity.Z -= 700.f * DeltaSeconds;
+		Item.Piece->AddWorldOffset(Item.Velocity * DeltaSeconds);
+		if (Item.Life <= 0.f)
+		{
+			Item.Piece->SetVisibility(false);
+		}
+	}
+}
+
+void ACityGenerator::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	Clock += DeltaSeconds;
+	TickShift(DeltaSeconds);
+	TickDebris(DeltaSeconds);
+	for (int32 i = 0; i < Builders.Num(); ++i)
+	{
+		// Slow travel along the City, then back again.
+		const float Travel = CityMap::Height * TileSize;
+		const float Along = FMath::Abs(FMath::Fmod(Clock * (90.f + 25.f * i) + i * 5200.f, Travel * 2.f) - Travel);
+		FVector At = Builders[i]->GetRelativeLocation();
+		At.X = Along;
+		Builders[i]->SetRelativeLocation(At);
+	}
+}

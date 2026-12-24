@@ -42,21 +42,16 @@ AWanderer::AWanderer()
 	Move->BrakingDecelerationWalking = 1700.f;
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cone(TEXT("/Engine/BasicShapes/Cone.Cone"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 
-	// Placeholder silhouette with its feet at zero. Replace with a Blender model.
+	// The jointed body is built in BeginPlay, with its feet at zero.
 	BodyRoot = CreateDefaultSubobject<USceneComponent>(TEXT("Body"));
 	BodyRoot->SetupAttachment(RootComponent);
 	BodyRoot->SetRelativeLocation(FVector(0.f, 0.f, -StandHalfHeight));
-	AddPart(TEXT("LegL"), Cylinder.Object, FVector(0.f, -10.f, 40.f), FVector(13.f, 13.f, 80.f));
-	AddPart(TEXT("LegR"), Cylinder.Object, FVector(0.f, 10.f, 40.f), FVector(13.f, 13.f, 80.f));
-	AddPart(TEXT("Coat"), Cone.Object, FVector(0.f, 0.f, 95.f), FVector(52.f, 58.f, 130.f));
-	AddPart(TEXT("Chest"), Cube.Object, FVector(0.f, 0.f, 125.f), FVector(22.f, 40.f, 44.f));
-	AddPart(TEXT("Head"), Sphere.Object, FVector(2.f, 0.f, 165.f), FVector(21.f, 19.f, 25.f));
-	AddPart(TEXT("Arm"), Cylinder.Object, FVector(4.f, -24.f, 112.f), FVector(9.f, 9.f, 62.f));
-	Weapon = AddPart(TEXT("Emitter"), Cube.Object, FVector(26.f, 25.f, 122.f), FVector(44.f, 6.f, 11.f));
+	Weapon = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Emitter"));
+	Weapon->SetupAttachment(BodyRoot);
+	Weapon->SetStaticMesh(Cube.Object);
+	Weapon->SetRelativeScale3D(FVector(0.44f, 0.06f, 0.11f));
+	Weapon->SetCollisionProfileName(TEXT("NoCollision"));
 
 	Boom = CreateDefaultSubobject<USpringArmComponent>(TEXT("Boom"));
 	Boom->SetupAttachment(RootComponent);
@@ -83,29 +78,15 @@ AWanderer::AWanderer()
 	MuzzleLight->SetCastShadows(false);
 }
 
-UStaticMeshComponent* AWanderer::AddPart(const TCHAR* PartName, UStaticMesh* Shape, const FVector& At, const FVector& Size)
-{
-	UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(PartName);
-	Part->SetupAttachment(BodyRoot);
-	Part->SetStaticMesh(Shape);
-	Part->SetRelativeLocation(At);
-	Part->SetRelativeScale3D(Size / 100.f);
-	Part->SetCollisionProfileName(TEXT("NoCollision"));
-	Parts.Add(Part);
-	return Part;
-}
-
 void AWanderer::BeginPlay()
 {
 	Super::BeginPlay();
 	Mode = GetWorld()->GetAuthGameMode<ACityGameMode>();
-	for (UStaticMeshComponent* Part : Parts)
-	{
-		if (UMaterialInstanceDynamic* Skin = Part->CreateDynamicMaterialInstance(0))
-		{
-			Skin->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.012f, 0.013f, 0.015f));
-		}
-	}
+	FFigureStyle Style;
+	Style.Cloth = FLinearColor(0.014f, 0.015f, 0.017f);
+	Style.bPack = true;
+	Figure.Build(this, BodyRoot, Style);
+	Weapon->SetMaterial(0, CityLook::Paint(this, CityLook::ESurface::Metal, FLinearColor(0.03f, 0.031f, 0.034f)));
 	Refill();
 }
 
@@ -128,7 +109,14 @@ void AWanderer::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindAction(TEXT("Rest"), IE_Pressed, this, &AWanderer::Rest);
 	Input->BindAction(TEXT("ShowMap"), IE_Pressed, this, &AWanderer::ShowMap);
 	Input->BindAction(TEXT("ShowMap"), IE_Released, this, &AWanderer::HideMap);
-	Input->BindAction(TEXT("Restart"), IE_Pressed, this, &AWanderer::RestartSlice);
+
+	// Menus must keep working while the game is paused.
+	Input->BindAction(TEXT("PauseGame"), IE_Pressed, this, &AWanderer::PauseGame).bExecuteWhenPaused = true;
+	Input->BindAction(TEXT("MenuUp"), IE_Pressed, this, &AWanderer::MenuUp).bExecuteWhenPaused = true;
+	Input->BindAction(TEXT("MenuDown"), IE_Pressed, this, &AWanderer::MenuDown).bExecuteWhenPaused = true;
+	Input->BindAction(TEXT("MenuLeft"), IE_Pressed, this, &AWanderer::MenuLeft).bExecuteWhenPaused = true;
+	Input->BindAction(TEXT("MenuRight"), IE_Pressed, this, &AWanderer::MenuRight).bExecuteWhenPaused = true;
+	Input->BindAction(TEXT("MenuAccept"), IE_Pressed, this, &AWanderer::MenuAccept).bExecuteWhenPaused = true;
 }
 
 bool AWanderer::CanAct() const
@@ -138,13 +126,9 @@ bool AWanderer::CanAct() const
 
 void AWanderer::MoveForward(float Value)
 {
-	if (Value != 0.f && Mode)
+	if (Value != 0.f && CanAct())
 	{
-		Mode->DismissTitle();
-		if (CanAct())
-		{
-			AddMovementInput(FRotator(0.f, GetControlRotation().Yaw, 0.f).Vector(), Value);
-		}
+		AddMovementInput(FRotator(0.f, GetControlRotation().Yaw, 0.f).Vector(), Value);
 	}
 }
 
@@ -156,8 +140,37 @@ void AWanderer::MoveRight(float Value)
 	}
 }
 
-void AWanderer::Turn(float Value) { AddControllerYawInput(Value); }
-void AWanderer::LookUp(float Value) { AddControllerPitchInput(Value); }
+void AWanderer::Turn(float Value)
+{
+	if (CanAct())
+	{
+		AddControllerYawInput(Value * LookSpeed);
+	}
+}
+
+void AWanderer::LookUp(float Value)
+{
+	if (CanAct())
+	{
+		AddControllerPitchInput(Value * LookSpeed * LookPitch);
+	}
+}
+
+void AWanderer::SetLook(int32 Sensitivity, bool bInvert)
+{
+	LookSpeed = 0.2f + 0.16f * Sensitivity;   // 5 gives 1.0
+	LookPitch = bInvert ? -1.f : 1.f;
+}
+
+bool AWanderer::IsOnGround() const
+{
+	return GetCharacterMovement()->IsMovingOnGround();
+}
+
+FVector AWanderer::GetFeet() const
+{
+	return GetActorLocation() - FVector(0.f, 0.f, bSneaking ? SneakHalfHeight : StandHalfHeight);
+}
 
 void AWanderer::StartHop()
 {
@@ -225,13 +238,12 @@ void AWanderer::Rest()
 void AWanderer::ShowMap() { bMapHeld = true; }
 void AWanderer::HideMap() { bMapHeld = false; }
 
-void AWanderer::RestartSlice()
-{
-	if (Mode)
-	{
-		Mode->RestartSlice();
-	}
-}
+void AWanderer::PauseGame() { if (Mode) { Mode->TogglePause(); } }
+void AWanderer::MenuUp() { if (Mode) { Mode->MenuMove(-1); } }
+void AWanderer::MenuDown() { if (Mode) { Mode->MenuMove(1); } }
+void AWanderer::MenuLeft() { if (Mode) { Mode->MenuAdjust(-1); } }
+void AWanderer::MenuRight() { if (Mode) { Mode->MenuAdjust(1); } }
+void AWanderer::MenuAccept() { if (Mode) { Mode->MenuAccept(); } }
 
 // ---------------------------------------------------------------- body
 
@@ -240,7 +252,6 @@ void AWanderer::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdju
 	Super::OnStartCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
 	bSneaking = true;
 	BodyRoot->SetRelativeLocation(FVector(0.f, 0.f, -SneakHalfHeight));
-	BodyRoot->SetRelativeScale3D(FVector(1.12f, 1.12f, 0.58f));
 }
 
 void AWanderer::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
@@ -248,7 +259,6 @@ void AWanderer::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust
 	Super::OnEndCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
 	bSneaking = false;
 	BodyRoot->SetRelativeLocation(FVector(0.f, 0.f, -StandHalfHeight));
-	BodyRoot->SetRelativeScale3D(FVector::OneVector);
 }
 
 void AWanderer::Landed(const FHitResult& Hit)
@@ -272,6 +282,7 @@ void AWanderer::Revive(const FVector& At, float Yaw)
 {
 	Refill();
 	StopFire();
+	bMapHeld = false;
 	BlackoutTime = 0.f;
 	BeamLife = 0.f;
 	UnCrouch();
@@ -298,6 +309,19 @@ void AWanderer::Tick(float DeltaSeconds)
 
 	TickWeapon(DeltaSeconds);
 	TickSteps(DeltaSeconds);
+
+	// Pose the body, then put the weapon in the right hand.
+	const float Aim = bCharging || BeamLife > 0.f ? 1.f : 0.f;
+	const float AimPitch = FRotator::NormalizeAxis(GetControlRotation().Pitch);
+	Figure.Animate(GetVelocity().Size2D(), bSneaking ? 1.f : 0.f, Aim, AimPitch, !IsOnGround(), DeltaSeconds);
+	if (Figure.Elbow[1])
+	{
+		const FTransform Hand = Figure.Elbow[1]->GetComponentTransform();
+		const FVector Grip = Hand.TransformPosition(FVector(0.f, 0.f, -30.f));
+		const FVector Forearm = Hand.TransformVectorNoScale(FVector(0.f, 0.f, -1.f));
+		const FVector Forward = Aim > 0.f ? GetControlRotation().Vector() : FMath::Lerp(Forearm, GetActorForwardVector(), 0.35f).GetSafeNormal();
+		Weapon->SetWorldLocationAndRotation(Grip + Forward * 14.f, Forward.Rotation());
+	}
 	DrawGlow(DeltaSeconds);
 
 	Boom->TargetArmLength = FMath::FInterpTo(Boom->TargetArmLength, bCharging ? 230.f : 430.f, DeltaSeconds, 5.f);
@@ -306,7 +330,7 @@ void AWanderer::Tick(float DeltaSeconds)
 
 	if (GetActorLocation().Z < FallDeathZ)
 	{
-		Mode->PlayerCaught(true);
+		Mode->PlayerCaught(ELoss::Fell);
 	}
 }
 

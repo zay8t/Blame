@@ -1,12 +1,13 @@
-// Builds the City from CityMap.h, owns the tile grid, and moves the walls.
+// Builds one act of the City from CityActs.h, owns the tile grid, and moves the walls.
 #pragma once
 #include "CoreMinimal.h"
+#include "CityActs.h"
 #include "GameFramework/Actor.h"
 #include "CityGenerator.generated.h"
 
+class AExponentialHeightFog;
 class UMaterialInstanceDynamic;
-class UMaterialInterface;
-class UPointLightComponent;
+class UPostProcessComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 
@@ -25,7 +26,8 @@ struct FCityCell
 	UStaticMeshComponent* Wall = nullptr;   // kept alive by the actor that owns them
 	UStaticMeshComponent* Floor = nullptr;
 
-	bool IsGate() const { return Mark == TEXT('a') || Mark == TEXT('b'); }
+	/** Parts that slide into the floor: shifting walls and locked doors. */
+	bool IsGate() const { return Mark == TEXT('a') || Mark == TEXT('b') || Mark == TEXT('d'); }
 };
 
 struct FCityDebris
@@ -46,10 +48,13 @@ public:
 
 	static constexpr float TileSize = 400.f;
 
-	void Build();
+	virtual void Destroyed() override;
+
+	void Build(const CityActs::FAct& Act);
 	/** Undoes GBE damage and puts the gates back. */
 	void Restore();
 
+	int32 GetRows() const { return Rows; }
 	FIntPoint WorldToCell(const FVector& At) const;
 	FVector CellToWorld(const FIntPoint& Cell) const;
 	const FCityCell* Find(const FIntPoint& Cell) const;
@@ -63,6 +68,10 @@ public:
 	FVector CarveBeam(const FVector& Start, const FVector& Direction, float Length);
 	void Explore(const FVector& At);
 	void BeginShifting();
+	bool IsNearLockedDoor(const FVector& At, float Radius) const;
+	void OpenDoors(const FVector& At, float Radius);
+	/** 0 is dark, 10 is bright, 5 is the intended look. */
+	void SetBrightness(int32 Level);
 	void BurstDebris(const FVector& At, int32 Count, float Speed);
 
 	/** 0 = still, 1 = the City is moving. Drives camera shake. */
@@ -72,7 +81,8 @@ private:
 	enum class EShift : uint8 { Off, Resting, Warning, Moving };
 
 	FCityCell* FindMutable(const FIntPoint& Cell);
-	UStaticMeshComponent* AddBlock(const FVector& Center, const FVector& Size, int32 Shade, bool bSolid, UStaticMesh* Shape = nullptr);
+	UStaticMeshComponent* AddBlock(const FVector& Center, const FVector& Size, int32 Shade, bool bSolid, bool bRound = false);
+	void AddFoundations(const CityActs::FAct& Act);
 	void AddDistantCity();
 	void AddDetail(int32 Row, int32 Col, FCityCell& Cell);
 	void AddLighting();
@@ -86,11 +96,15 @@ private:
 
 	UPROPERTY() TObjectPtr<UStaticMesh> CubeShape;
 	UPROPERTY() TObjectPtr<UStaticMesh> CylinderShape;
-	UPROPERTY() TObjectPtr<UMaterialInterface> BaseMaterial;
+	UPROPERTY() TObjectPtr<UStaticMesh> ConeShape;
+	UPROPERTY() TObjectPtr<UStaticMesh> SphereShape;
+	UPROPERTY() TObjectPtr<UPostProcessComponent> Look;
+	UPROPERTY() TObjectPtr<AExponentialHeightFog> FogActor;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Shades;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Builders;
 
 	TArray<FCityCell> Cells;
+	int32 Rows = 0;
 	TArray<FCityDebris> Debris;
 	FRandomStream Rng;
 	EShift Shift = EShift::Off;

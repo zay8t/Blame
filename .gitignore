@@ -10,3 +10,6 @@ Packaged/
 *.suo
 *.VC.db
 build-log.txt
+materials-log.txt
+Content/City/
+__pycache__/

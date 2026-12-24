@@ -1,6 +1,7 @@
 // The player: moves, hides, scans, and carries the Gravitational Beam Emitter.
 #pragma once
 #include "CoreMinimal.h"
+#include "CityLook.h"
 #include "GameFramework/Character.h"
 #include "Wanderer.generated.h"
 
@@ -9,7 +10,6 @@ class UCameraComponent;
 class ULineBatchComponent;
 class UPointLightComponent;
 class USpringArmComponent;
-class UStaticMesh;
 class UStaticMeshComponent;
 
 UCLASS()
@@ -30,6 +30,10 @@ public:
 	void Revive(const FVector& At, float Yaw);
 	void Refill();
 	bool IsSneaking() const { return bSneaking; }
+	bool IsOnGround() const;
+	/** Where the feet are, for whoever follows the player. */
+	FVector GetFeet() const;
+	void SetLook(int32 Sensitivity, bool bInvert);
 	bool IsMapHeld() const { return bMapHeld; }
 	bool IsBlackedOut() const { return BlackoutTime > 0.f; }
 
@@ -60,14 +64,18 @@ private:
 	void Rest();
 	void ShowMap();
 	void HideMap();
-	void RestartSlice();
+	void PauseGame();
+	void MenuUp();
+	void MenuDown();
+	void MenuLeft();
+	void MenuRight();
+	void MenuAccept();
 
 	bool CanAct() const;
 	void Shoot();
 	void TickSteps(float DeltaSeconds);
 	void TickWeapon(float DeltaSeconds);
 	void DrawGlow(float DeltaSeconds);
-	UStaticMeshComponent* AddPart(const TCHAR* PartName, UStaticMesh* Shape, const FVector& At, const FVector& Size);
 
 	UPROPERTY() TObjectPtr<USceneComponent> BodyRoot;
 	UPROPERTY() TObjectPtr<USpringArmComponent> Boom;
@@ -76,8 +84,8 @@ private:
 	UPROPERTY() TObjectPtr<ULineBatchComponent> Glow;
 	UPROPERTY() TObjectPtr<UPointLightComponent> MuzzleLight;
 	UPROPERTY() TObjectPtr<ACityGameMode> Mode;
-	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Parts;
 
+	FCityFigure Figure;
 	int32 Charges = 3;
 	float ChargeTime = 0.f;
 	float Strain = 0.f;
@@ -86,6 +94,8 @@ private:
 	float StepDistance = 0.f;
 	float ScanCooldown = 0.f;
 	float BeamLife = 0.f;
+	float LookSpeed = 1.f;
+	float LookPitch = 1.f;
 	FVector BeamStart = FVector::ZeroVector;
 	FVector BeamEnd = FVector::ZeroVector;
 	bool bSneaking = false;

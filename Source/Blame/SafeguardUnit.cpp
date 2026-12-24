@@ -2,14 +2,12 @@
 #include "CityAudio.h"
 #include "CityGameMode.h"
 #include "CityGenerator.h"
+#include "Partner.h"
 #include "Wanderer.h"
 #include "Components/LineBatchComponent.h"
-#include "Components/StaticMeshComponent.h"
-#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
-#include "UObject/ConstructorHelpers.h"
 
 namespace
 {
@@ -21,59 +19,99 @@ ASafeguardUnit::ASafeguardUnit()
 	PrimaryActorTick.bCanEverTick = true;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cone(TEXT("/Engine/BasicShapes/Cone.Cone"));
-
-	// Placeholder body: a narrow slab on four long stilts. Replace with a Blender model.
-	AddPart(TEXT("Torso"), Cube.Object, RootComponent, FVector(0.f, 0.f, 205.f), FVector(26.f, 52.f, 92.f));
-	AddPart(TEXT("Head"), Cylinder.Object, RootComponent, FVector(8.f, 0.f, EyeHeight), FVector(30.f, 30.f, 16.f));
-	AddPart(TEXT("Spine"), Cone.Object, RootComponent, FVector(-16.f, 0.f, 236.f), FVector(16.f, 16.f, 120.f));
-	const FVector Hips[] = { FVector(12.f, 30.f, 180.f), FVector(12.f, -30.f, 180.f), FVector(-12.f, 26.f, 180.f), FVector(-12.f, -26.f, 180.f) };
-	for (int32 i = 0; i < 4; ++i)
-	{
-		USceneComponent* Hip = CreateDefaultSubobject<USceneComponent>(*FString::Printf(TEXT("Hip%d"), i));
-		Hip->SetupAttachment(RootComponent);
-		Hip->SetRelativeLocation(Hips[i]);
-		Limbs.Add(Hip);
-		AddPart(*FString::Printf(TEXT("Limb%d"), i), Cylinder.Object, Hip, FVector(0.f, 0.f, -90.f), FVector(8.f, 8.f, 180.f));
-	}
-
 	Glow = CreateDefaultSubobject<ULineBatchComponent>(TEXT("Glow"));
 	Glow->SetupAttachment(RootComponent);
 }
 
-UStaticMeshComponent* ASafeguardUnit::AddPart(const TCHAR* PartName, UStaticMesh* Shape, USceneComponent* Parent, const FVector& At, const FVector& Size)
+void ASafeguardUnit::BuildBody()
 {
-	UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(PartName);
-	Part->SetupAttachment(Parent);
-	Part->SetStaticMesh(Shape);
-	Part->SetRelativeLocation(At);
-	Part->SetRelativeScale3D(Size / 100.f);
-	Part->SetCollisionProfileName(TEXT("NoCollision"));
-	Parts.Add(Part);
-	return Part;
-}
-
-void ASafeguardUnit::BeginPlay()
-{
-	Super::BeginPlay();
-	for (UStaticMeshComponent* Part : Parts)
+	using namespace CityLook;
+	if (Kind == EUnitKind::Hunter)
 	{
-		if (UMaterialInstanceDynamic* Skin = Part->CreateDynamicMaterialInstance(0))
-		{
-			Skin->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.34f, 0.36f, 0.38f));
-		}
+		FFigureStyle Style;
+		Style.Cloth = FLinearColor(0.5f, 0.52f, 0.55f);
+		Style.Scale = 1.28f;
+		Style.bHood = false;
+		Style.bCoat = false;
+		Style.bArmour = true;
+		Figure.Build(this, RootComponent, Style);
+		return;
 	}
-	ClickTime = FMath::FRandRange(0.5f, 3.f);
+
+	const bool bSilicon = Kind == EUnitKind::Silicon;
+	UMaterialInstanceDynamic* Skin = Paint(this, ESurface::Metal, bSilicon ? FLinearColor(0.045f, 0.047f, 0.05f) : FLinearColor(0.42f, 0.44f, 0.46f));
+	Trunk = AddJoint(this, RootComponent, FVector::ZeroVector);
+
+	if (bSilicon)
+	{
+		// A low, spined thing that folds flat when it sleeps.
+		AddShape(this, Trunk, EShape::Sphere, FVector(0.f, 0.f, 74.f), FVector(120.f, 74.f, 58.f), Skin);
+		AddShape(this, Trunk, EShape::Sphere, FVector(58.f, 0.f, 82.f), FVector(48.f, 36.f, 30.f), Skin);
+		for (int32 i = 0; i < 7; ++i)
+		{
+			AddShape(this, Trunk, EShape::Cone, FVector(-46.f + 14.f * i, 12.f * FMath::Sin(i * 2.1f), 106.f), FVector(12.f, 12.f, 40.f + 22.f * FMath::Abs(FMath::Sin(i * 1.7f))), Skin, FRotator(26.f, 0.f, 14.f * FMath::Sin(i * 2.6f)));
+		}
+		for (int32 i = 0; i < 6; ++i)
+		{
+			const float Side = i % 2 == 0 ? -1.f : 1.f;
+			USceneComponent* Hip = AddJoint(this, Trunk, FVector(40.f - 38.f * (i / 2), Side * 30.f, 78.f));
+			AddShape(this, Hip, EShape::Cylinder, FVector(0.f, 0.f, 32.f), FVector(9.f, 9.f, 64.f), Skin);
+			USceneComponent* Bend = AddJoint(this, Hip, FVector(0.f, 0.f, 64.f));
+			AddShape(this, Bend, EShape::Cone, FVector(0.f, 0.f, 62.f), FVector(9.f, 9.f, 124.f), Skin);
+			Limbs.Add(Hip);
+			Knees.Add(Bend);
+		}
+		return;
+	}
+
+	// Safeguard: a narrow slab on four long jointed stilts.
+	AddShape(this, Trunk, EShape::Cube, FVector(0.f, 0.f, 212.f), FVector(24.f, 50.f, 84.f), Skin);
+	AddShape(this, Trunk, EShape::Cube, FVector(13.f, 0.f, 222.f), FVector(8.f, 34.f, 48.f), Skin, FRotator(-8.f, 0.f, 0.f));
+	AddShape(this, Trunk, EShape::Cylinder, FVector(8.f, 0.f, EyeHeight), FVector(32.f, 32.f, 15.f), Skin);
+	AddShape(this, Trunk, EShape::Cone, FVector(-18.f, 0.f, 246.f), FVector(16.f, 16.f, 120.f), Skin, FRotator(12.f, 0.f, 0.f));
+	const FVector Hips[] = { FVector(12.f, 30.f, 180.f), FVector(12.f, -30.f, 180.f), FVector(-12.f, 26.f, 180.f), FVector(-12.f, -26.f, 180.f) };
+	for (const FVector& At : Hips)
+	{
+		USceneComponent* Hip = AddJoint(this, Trunk, At);
+		AddShape(this, Hip, EShape::Sphere, FVector::ZeroVector, FVector(17.f), Skin);
+		AddShape(this, Hip, EShape::Cylinder, FVector(0.f, 0.f, -46.f), FVector(9.f, 9.f, 92.f), Skin);
+		USceneComponent* Bend = AddJoint(this, Hip, FVector(0.f, 0.f, -92.f));
+		AddShape(this, Bend, EShape::Sphere, FVector::ZeroVector, FVector(12.f), Skin);
+		AddShape(this, Bend, EShape::Cone, FVector(0.f, 0.f, -46.f), FVector(10.f, 10.f, 92.f), Skin, FRotator(180.f, 0.f, 0.f));
+		Limbs.Add(Hip);
+		Knees.Add(Bend);
+	}
 }
 
-void ASafeguardUnit::Setup(ACityGenerator* InCity, const FVector& InPatrolA, const FVector& InPatrolB)
+void ASafeguardUnit::Setup(EUnitKind InKind, ACityGenerator* InCity, const FVector& InPatrolA, const FVector& InPatrolB)
 {
+	Kind = InKind;
 	City = InCity;
 	PatrolA = InPatrolA;
 	PatrolB = InPatrolB;
 	SetActorLocation(PatrolA);
+	ClickTime = FMath::FRandRange(0.5f, 3.f);
+	BuildBody();
+	if (Kind == EUnitKind::Hunter)
+	{
+		SetState(EUnitState::Chase);
+	}
+	else if (Kind == EUnitKind::Silicon)
+	{
+		SetActorRotation(FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f));
+	}
+}
+
+bool ASafeguardUnit::TakeBeam()
+{
+	if (Kind == EUnitKind::Hunter)
+	{
+		StunTime = StunSeconds;
+		CityAudio::PlayAt(GetWorld(), ECitySound::UnitDown, GetActorLocation(), 1.f, 4000.f);
+		return false;
+	}
+	Destruct();
+	return true;
 }
 
 void ASafeguardUnit::SetState(EUnitState NewState)
@@ -82,7 +120,11 @@ void ASafeguardUnit::SetState(EUnitState NewState)
 	{
 		return;
 	}
-	if (NewState == EUnitState::Chase)
+	if (NewState == EUnitState::Suspicious && Kind == EUnitKind::Silicon)
+	{
+		CityAudio::PlayAt(GetWorld(), ECitySound::Scrape, GetActorLocation(), 1.f, 3500.f);
+	}
+	if (NewState == EUnitState::Chase && Kind != EUnitKind::Silicon)
 	{
 		CityAudio::PlayAt(GetWorld(), ECitySound::UnitShriek, GetActorLocation() + FVector(0.f, 0.f, EyeHeight), 1.f, 5000.f);
 	}
@@ -96,7 +138,22 @@ void ASafeguardUnit::SetState(EUnitState NewState)
 
 void ASafeguardUnit::HearNoise(const FVector& At, float Radius)
 {
-	if (State != EUnitState::Chase && FVector::Dist(At, GetActorLocation()) < Radius)
+	if (Kind == EUnitKind::Hunter)
+	{
+		return;
+	}
+	const float Distance = FVector::Dist(At, GetActorLocation());
+	if (Kind == EUnitKind::Silicon)
+	{
+		// It only feels nearby floor vibration, but it feels it well.
+		if (State == EUnitState::Patrol && Distance < FMath::Min(Radius * 1.4f, 2600.f))
+		{
+			LastKnown = At;
+			SetState(EUnitState::Suspicious);
+		}
+		return;
+	}
+	if (State != EUnitState::Chase && Distance < Radius)
 	{
 		Investigate(At);
 	}
@@ -129,14 +186,18 @@ void ASafeguardUnit::Destruct()
 
 bool ASafeguardUnit::CanSee(const AWanderer* Target) const
 {
-	if (!Target || !City || City->IsPocket(Target->GetActorLocation()))
+	return Target && SeesPoint(Target->GetActorLocation(), Target->IsSneaking(), Target->IsSneaking() ? 35.f : 70.f, Target);
+}
+
+bool ASafeguardUnit::SeesPoint(const FVector& Body, bool bLow, float TopHeight, const AActor* Target) const
+{
+	if (!City || City->IsPocket(Body))
 	{
 		return false;
 	}
 	const FVector Eye = GetActorLocation() + FVector(0.f, 0.f, EyeHeight);
-	const FVector Body = Target->GetActorLocation();
 	const float Distance = FVector::Dist(Eye, Body);
-	if (Distance > (Target->IsSneaking() ? SightRangeCrouched : SightRange))
+	if (Distance > (bLow ? SightRangeCrouched : SightRange))
 	{
 		return false;
 	}
@@ -148,7 +209,7 @@ bool ASafeguardUnit::CanSee(const AWanderer* Target) const
 	}
 	FCollisionQueryParams Query(FName(TEXT("SafeguardSight")), false, this);
 	Query.AddIgnoredActor(Target);
-	for (const float Height : { 0.f, Target->IsSneaking() ? 35.f : 70.f })
+	for (const float Height : { 0.f, TopHeight })
 	{
 		FHitResult Hit;
 		if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, Body + FVector(0.f, 0.f, Height), ECC_Visibility, Query))
@@ -206,11 +267,43 @@ bool ASafeguardUnit::Walk(float Speed, float DeltaSeconds)
 	return Path.Num() == 0;
 }
 
+void ASafeguardUnit::RushAt(const FVector& Prey, float Speed, float DeltaSeconds)
+{
+	const FVector Here = GetActorLocation();
+	const FVector Goal(Prey.X, Prey.Y, 0.f);
+	SetActorLocation(FMath::VInterpConstantTo(Here, Goal, DeltaSeconds, Speed));
+	const FVector Facing = (Goal - Here).GetSafeNormal2D();
+	if (!Facing.IsNearlyZero())
+	{
+		SetActorRotation(Facing.Rotation());
+	}
+	Path.Reset();
+	RepathTime = 0.f;
+}
+
+void ASafeguardUnit::TryCatch(const AWanderer* Target, const APartner* Child)
+{
+	ACityGameMode* Mode = GetWorld()->GetAuthGameMode<ACityGameMode>();
+	const FVector Here = GetActorLocation();
+	const auto Touches = [this, &Here](const FVector& At)
+	{
+		return FVector::Dist2D(At, Here) < CatchDistance && FMath::Abs(At.Z - Here.Z) < 260.f && !City->IsPocket(At);
+	};
+	if (Mode && Target && Touches(Target->GetActorLocation()))
+	{
+		Mode->PlayerCaught(ELoss::Caught);
+	}
+	else if (Mode && Child && Touches(Child->GetActorLocation()))
+	{
+		Mode->PlayerCaught(ELoss::ChildTaken);
+	}
+}
+
 void ASafeguardUnit::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	ACityGameMode* Mode = GetWorld()->GetAuthGameMode<ACityGameMode>();
-	AWanderer* Target = Cast<AWanderer>(UGameplayStatics::GetPlayerPawn(this, 0));
+	const ACityGameMode* Mode = GetWorld()->GetAuthGameMode<ACityGameMode>();
+	const AWanderer* Target = Cast<AWanderer>(UGameplayStatics::GetPlayerPawn(this, 0));
 	if (!Mode || !City)
 	{
 		return;
@@ -220,20 +313,150 @@ void ASafeguardUnit::Tick(float DeltaSeconds)
 		Animate(0.f, DeltaSeconds);
 		return;
 	}
-
-	const FVector Before = GetActorLocation();
-	const bool bSees = CanSee(Target);
-	const float Distance = Target ? FVector::Dist2D(Target->GetActorLocation(), Before) : 1e6f;
+	const APartner* Partner = Mode->GetPartner();
+	const APartner* Child = Partner && Partner->IsVulnerable() ? Partner : nullptr;
+	const FVector Start = GetActorLocation();
 	StateTime += DeltaSeconds;
 	RepathTime -= DeltaSeconds;
 	PauseTime -= DeltaSeconds;
 
+	switch (Kind)
+	{
+	case EUnitKind::Silicon: TickSilicon(Target, DeltaSeconds); break;
+	case EUnitKind::Hunter:  TickHunter(Target, DeltaSeconds); break;
+	default:                 TickSafeguard(Target, Child, DeltaSeconds); break;
+	}
+	if (State == EUnitState::Chase && StunTime <= 0.f)
+	{
+		TryCatch(Target, Child);
+	}
+
+	// Clicking gets faster with danger: the player can hear the state.
+	ClickTime -= DeltaSeconds;
+	if (ClickTime <= 0.f && !IsAsleep())
+	{
+		static const float Gaps[] = { 2.6f, 1.1f, 0.28f, 0.8f };
+		ClickTime = Gaps[static_cast<int32>(State)] * FMath::FRandRange(0.85f, 1.15f) * (Kind == EUnitKind::Hunter ? 2.f : 1.f);
+		CityAudio::PlayAt(GetWorld(), ECitySound::UnitClick, Start + FVector(0.f, 0.f, EyeHeight), State == EUnitState::Chase ? 0.9f : 0.6f, 3400.f);
+	}
+	Animate(DeltaSeconds > 0.f ? FVector::Dist2D(GetActorLocation(), Start) / DeltaSeconds : 0.f, DeltaSeconds);
+}
+
+void ASafeguardUnit::TickSilicon(const AWanderer* Target, float DeltaSeconds)
+{
+	const FVector Here = GetActorLocation();
+	const FVector Prey = Target ? Target->GetActorLocation() : Here + FVector(1e6f, 0.f, 0.f);
+	const float Distance = FVector::Dist2D(Prey, Here);
+	const bool bReachable = !City->IsPocket(Prey);
+	Rise = FMath::FInterpTo(Rise, State == EUnitState::Patrol && Path.Num() == 0 ? 0.f : 1.f, DeltaSeconds, 4.f);
+
+	switch (State)
+	{
+	case EUnitState::Patrol:
+		if (bReachable && Distance < (Target && Target->IsSneaking() ? FeelDistanceCrouched : FeelDistance))
+		{
+			LastKnown = Prey;
+			SetState(EUnitState::Suspicious);
+		}
+		else if (FVector::Dist2D(Here, PatrolA) > 60.f)
+		{
+			if (Path.Num() == 0 && RepathTime <= 0.f)
+			{
+				RepathTime = 1.f;
+				GoTo(PatrolA);
+			}
+			Walk(140.f, DeltaSeconds);
+		}
+		break;
+
+	case EUnitState::Suspicious:
+		// It unfolds first. That scrape is the player's warning.
+		if (StateTime > 0.9f)
+		{
+			SetState(EUnitState::Chase);
+		}
+		break;
+
+	case EUnitState::Chase:
+	{
+		const bool bSees = SeesPoint(Prey, false, 40.f, Target) && Distance < 1100.f;
+		if (bSees)
+		{
+			LastKnown = Prey;
+		}
+		if (bSees && Distance < 420.f)
+		{
+			RushAt(Prey, RushSpeed, DeltaSeconds);
+		}
+		else
+		{
+			if (RepathTime <= 0.f)
+			{
+				RepathTime = 0.3f;
+				GoTo(LastKnown);
+			}
+			Walk(RushSpeed, DeltaSeconds);
+		}
+		if (StateTime > RushSeconds)
+		{
+			SetState(EUnitState::Search);
+		}
+		break;
+	}
+
+	default:
+		// Exhausted. This is the moment to get away.
+		if (StateTime > 4.f)
+		{
+			SetState(EUnitState::Patrol);
+		}
+		break;
+	}
+}
+
+void ASafeguardUnit::TickHunter(const AWanderer* Target, float DeltaSeconds)
+{
+	State = EUnitState::Chase;
+	if (StunTime > 0.f)
+	{
+		StunTime -= DeltaSeconds;
+		return;
+	}
+	if (!Target)
+	{
+		return;
+	}
+	const FVector Prey = Target->GetActorLocation();
+	if (CanSee(Target) && FVector::Dist2D(Prey, GetActorLocation()) < 420.f)
+	{
+		RushAt(Prey, HunterSpeed, DeltaSeconds);
+		return;
+	}
+	if (RepathTime <= 0.f)
+	{
+		RepathTime = 0.5f;
+		GoTo(Prey);
+	}
+	Walk(HunterSpeed, DeltaSeconds);
+}
+
+void ASafeguardUnit::TickSafeguard(const AWanderer* Target, const APartner* Child, float DeltaSeconds)
+{
+	const FVector Before = GetActorLocation();
+	// It looks for the player first, then for the child.
+	const bool bSeesPlayer = CanSee(Target);
+	const bool bSeesChild = !bSeesPlayer && Child && SeesPoint(Child->GetActorLocation() + FVector(0.f, 0.f, 60.f), true, 30.f, Child);
+	const bool bSees = bSeesPlayer || bSeesChild;
+	const FVector Prey = bSeesChild ? Child->GetActorLocation() : (Target ? Target->GetActorLocation() : Before + FVector(1e6f, 0.f, 0.f));
+	const float Distance = FVector::Dist2D(Prey, Before);
+	const bool bLow = bSeesChild || (Target && Target->IsSneaking());
+
 	if (bSees)
 	{
-		const float Range = Target->IsSneaking() ? SightRangeCrouched : SightRange;
-		const float Rate = FMath::Lerp(2.4f, 0.4f, FMath::Clamp(Distance / Range, 0.f, 1.f)) * (Target->IsSneaking() ? 0.6f : 1.f);
+		const float Range = bLow ? SightRangeCrouched : SightRange;
+		const float Rate = FMath::Lerp(2.4f, 0.4f, FMath::Clamp(Distance / Range, 0.f, 1.f)) * (bLow ? 0.6f : 1.f);
 		Alert = FMath::Min(1.f, Alert + Rate * DeltaSeconds);
-		LastKnown = Target->GetActorLocation();
+		LastKnown = Prey;
 		UnseenTime = 0.f;
 	}
 	else
@@ -306,12 +529,8 @@ void ASafeguardUnit::Tick(float DeltaSeconds)
 		}
 		if (bSees && Distance < 420.f)
 		{
-			// Close and in plain sight: go straight for the player.
-			const FVector Prey(LastKnown.X, LastKnown.Y, 0.f);
-			SetActorLocation(FMath::VInterpConstantTo(Before, Prey, DeltaSeconds, ChaseSpeed));
-			SetActorRotation((Prey - Before).GetSafeNormal2D().Rotation());
-			Path.Reset();
-			RepathTime = 0.f;
+			// Close and in plain sight: go straight for them.
+			RushAt(LastKnown, ChaseSpeed, DeltaSeconds);
 			break;
 		}
 		if (Walk(ChaseSpeed, DeltaSeconds) && UnseenTime > 1.f)
@@ -337,37 +556,65 @@ void ASafeguardUnit::Tick(float DeltaSeconds)
 		}
 		break;
 	}
-
-	if (bSees && State == EUnitState::Chase && Distance < CatchDistance && FMath::Abs(Target->GetActorLocation().Z - Before.Z) < 260.f)
-	{
-		Mode->PlayerCaught(false);
-	}
-
-	// Clicking gets faster with danger: the player can hear the state.
-	ClickTime -= DeltaSeconds;
-	if (ClickTime <= 0.f)
-	{
-		static const float Gaps[] = { 2.6f, 1.1f, 0.28f, 0.8f };
-		ClickTime = Gaps[static_cast<int32>(State)] * FMath::FRandRange(0.85f, 1.15f);
-		CityAudio::PlayAt(GetWorld(), ECitySound::UnitClick, Before + FVector(0.f, 0.f, EyeHeight), State == EUnitState::Chase ? 0.9f : 0.6f, 3400.f);
-	}
-	Animate(DeltaSeconds > 0.f ? FVector::Dist2D(GetActorLocation(), Before) / DeltaSeconds : 0.f, DeltaSeconds);
 }
 
 void ASafeguardUnit::Animate(float Speed, float DeltaSeconds)
 {
-	Stride += Speed * DeltaSeconds * 0.022f;
+	Glow->Flush();
+	const FVector Ahead = GetActorForwardVector();
+	const FVector Side = GetActorRightVector();
+
+	if (Kind == EUnitKind::Hunter)
+	{
+		Figure.Animate(Speed, StunTime > 0.f ? 1.f : 0.f, 0.f, 0.f, false, DeltaSeconds);
+		const float Bright = StunTime > 0.f ? 0.08f : 1.f;
+		const FVector Face = GetActorLocation() + Ahead * 24.f + FVector(0.f, 0.f, StunTime > 0.f ? 150.f : 212.f);
+		Glow->DrawLine(Face - Side * 6.f, Face + Side * 6.f, FLinearColor(Bright, Bright, Bright), SDPG_World, 2.f, 0.f);
+		return;
+	}
+
+	if (!Trunk)
+	{
+		return;
+	}
+	Stride += Speed * DeltaSeconds * (Kind == EUnitKind::Silicon ? 0.035f : 0.022f);
+	const float Time = GetWorld()->GetTimeSeconds();
+
+	if (Kind == EUnitKind::Silicon)
+	{
+		// Rise 0: folded on the floor. Rise 1: up on six legs.
+		Trunk->SetRelativeLocation(FVector(0.f, 0.f, FMath::Lerp(-44.f, 6.f, Rise) + 2.f * FMath::Sin(Time * 1.3f)));
+		for (int32 i = 0; i < Limbs.Num(); ++i)
+		{
+			const float Out = i % 2 == 0 ? -1.f : 1.f;
+			const float Step = FMath::Sin(Stride + (i % 3) * 2.1f + (i % 2) * PI) * FMath::Min(1.f, Speed / 200.f);
+			Limbs[i]->SetRelativeRotation(FRotator(0.f, 26.f * Step, Out * FMath::Lerp(84.f, 46.f - 10.f * Step, Rise)));
+			Knees[i]->SetRelativeRotation(FRotator(0.f, 0.f, Out * FMath::Lerp(25.f, 116.f, Rise)));
+		}
+		if (Rise > 0.2f)
+		{
+			const FVector Face = GetActorLocation() + Ahead * 84.f + FVector(0.f, 0.f, 90.f);
+			for (const float Offset : { -8.f, 1.f, 9.f })
+			{
+				Glow->DrawLine(Face + Side * Offset, Face + Side * (Offset + 2.f), FLinearColor(Rise, Rise, Rise), SDPG_World, 2.f, 0.f);
+			}
+		}
+		return;
+	}
+
 	const float Swing = FMath::Min(26.f, Speed * 0.09f);
 	for (int32 i = 0; i < Limbs.Num(); ++i)
 	{
 		const float Offset = (i == 0 || i == 3) ? 0.f : PI;
-		Limbs[i]->SetRelativeRotation(FRotator(Swing * FMath::Sin(Stride + Offset), 0.f, i % 2 == 0 ? 5.f : -5.f));
+		const float Lift = FMath::Max(0.f, FMath::Cos(Stride + Offset));
+		Limbs[i]->SetRelativeRotation(FRotator(Swing * FMath::Sin(Stride + Offset) + Swing * 0.5f * Lift, 0.f, i % 2 == 0 ? 5.f : -5.f));
+		Knees[i]->SetRelativeRotation(FRotator(-Swing * 1.5f * Lift, 0.f, 0.f));
 	}
+	Trunk->SetRelativeLocation(FVector(0.f, 0.f, 2.5f * FMath::Sin(Stride * 2.f) + 1.2f * FMath::Sin(Time * 0.9f)));
+	Trunk->SetRelativeRotation(FRotator(-FMath::Min(9.f, Speed * 0.014f), State == EUnitState::Search ? 24.f * FMath::Sin(Time * 1.9f) : 0.f, 0.f));
 
 	// One horizontal eye line. Its brightness is the only alert indicator.
-	Glow->Flush();
 	const float Bright = State == EUnitState::Chase ? 1.f : 0.2f + 0.6f * Alert;
-	const FVector Face = GetActorLocation() + GetActorForwardVector() * 26.f + FVector(0.f, 0.f, EyeHeight);
-	const FVector Side = GetActorRightVector() * 9.f;
-	Glow->DrawLine(Face - Side, Face + Side, FLinearColor(Bright, Bright, Bright), SDPG_World, 2.5f, 0.f);
+	const FVector Face = GetActorLocation() + Ahead * 27.f + FVector(0.f, 0.f, EyeHeight);
+	Glow->DrawLine(Face - Side * 9.f, Face + Side * 9.f, FLinearColor(Bright, Bright, Bright), SDPG_World, 2.5f, 0.f);
 }

@@ -15,12 +15,12 @@ Monochrome greys with a faint cold tint. Deep blacks, fog, rare bright light. Ti
 ## Core loop
 Observe, move quietly, solve the passage, deal with the consequences of any GBE shot. Per area: enter, find a human pocket to rest, cross the danger zone.
 
-## Scope: one vertical slice, 10-15 minutes
-Areas: bridge, corridors, human pocket, shifting hall, sealed wall, edge.
-Out of scope for now: Silicon Life, acts 2-6 content, companions, cutscenes, multiplayer.
+## Scope: six short acts
+The Wanderer, The Capitol, The Electro-Fishers, The Safeguard Revealed, Transformation, The Edge. README.md lists what each adds.
+Out of scope for now: cutscenes, voices, multiplayer.
 
 ## Current state
-A first C++ build exists in Source/Blame; read README.md. It has not been compiled in Unreal yet, so compile it before adding anything. The level is built by code from CityMap.h. The sealed wall requires a GBE shot; an empty weapon regains one charge in 45 seconds, so nobody gets stuck.
+The six acts, enemies, partners, menus, settings and saving exist in Source/Blame. Read README.md first. Nothing has been compiled in Unreal yet, so compile before adding anything. Levels and dialogue are text in CityActs.h; run Tools/check_levels.py after editing them. Textures and materials are made by Tools/make_textures.py and Tools/Unreal/make_materials.py. An empty GBE regains one charge in 45 seconds, so nobody gets stuck.
 
 ## Open decisions (ask the team, do not decide alone)
 - Target PC and frame rate. The project targets Unreal 5.8.

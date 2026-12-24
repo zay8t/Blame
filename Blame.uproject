@@ -2,6 +2,10 @@
 	"FileVersion": 3,
 	"EngineAssociation": "5.8",
 	"Category": "",
-	"Description": "Stealth-survival vertical slice. Non-commercial student fan adaptation.",
-	"Modules": [ { "Name": "Blame", "Type": "Runtime", "LoadingPhase": "Default" } ]
+	"Description": "Stealth-survival game in six short acts. Non-commercial student fan adaptation.",
+	"Modules": [ { "Name": "Blame", "Type": "Runtime", "LoadingPhase": "Default" } ],
+	"Plugins": [
+		{ "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] },
+		{ "Name": "EditorScriptingUtilities", "Enabled": true, "TargetAllowList": [ "Editor" ] }
+	]
 }

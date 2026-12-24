@@ -9,6 +9,19 @@ namespace CityAudio
 {
 	static constexpr int32 SampleRate = 22050;
 	static constexpr float Tau = 6.2831853f;
+	static constexpr float DroneVolume = 0.35f;
+	static float Master = 0.8f;
+	static TWeakObjectPtr<UAudioComponent> DroneAudio;
+
+	void SetVolume(float NewVolume)
+	{
+		Master = FMath::Clamp(NewVolume, 0.f, 1.f);
+		if (DroneAudio.IsValid())
+		{
+			// Never fully zero: a silent sound may be stopped by the engine.
+			DroneAudio->SetVolumeMultiplier(FMath::Max(0.001f, DroneVolume * Master));
+		}
+	}
 
 	static void AddEchoes(TArray<float>& S, float DelaySeconds, float Feedback)
 	{
@@ -54,7 +67,7 @@ namespace CityAudio
 
 	static TArray<int16> Synthesise(ECitySound Sound)
 	{
-		static const float Lengths[] = { 0.5f, 0.7f, 1.8f, 1.6f, 1.4f, 8.f, 8.f, 5.f, 1.6f, 14.f };
+		static const float Lengths[] = { 0.5f, 0.7f, 1.8f, 1.6f, 1.5f, 1.4f, 8.f, 8.f, 5.f, 1.6f, 14.f };
 		FRandomStream Rng(17 + static_cast<int32>(Sound));
 		const int32 Num = FMath::RoundToInt(Lengths[static_cast<int32>(Sound)] * SampleRate);
 		TArray<float> S;
@@ -87,6 +100,10 @@ namespace CityAudio
 			case ECitySound::UnitDown:
 				Phase += Tau * (420.f * FMath::Exp(-T * 3.f) + 30.f) / SampleRate;
 				S[i] = (FMath::Sin(Phase) + 0.6f * Noise) * FMath::Exp(-T * 3.f);
+				break;
+			case ECitySound::Scrape:
+				Phase += Tau * (140.f + 90.f * FMath::Sin(Tau * 3.1f * T) + 60.f * Noise) / SampleRate;
+				S[i] = (FMath::Sin(Phase) * FMath::Abs(FMath::Sin(Tau * 7.f * T)) + 0.5f * Noise) * FMath::Sin(PI * T / 1.5f);
 				break;
 			case ECitySound::BeamCharge:
 				Phase += Tau * (55.f + 620.f * T * T) / SampleRate;
@@ -121,6 +138,7 @@ namespace CityAudio
 		case ECitySound::UnitClick:  AddEchoes(S, 0.17f, 0.35f); break;
 		case ECitySound::UnitShriek: AddEchoes(S, 0.23f, 0.45f); break;
 		case ECitySound::UnitDown:   LowPass(S, 0.3f); AddEchoes(S, 0.2f, 0.4f); break;
+		case ECitySound::Scrape:     LowPass(S, 0.2f); AddEchoes(S, 0.19f, 0.4f); break;
 		case ECitySound::BeamBlast:  LowPass(S, 0.12f); AddEchoes(S, 0.61f, 0.55f); AddEchoes(S, 0.23f, 0.3f); break;
 		case ECitySound::Rumble:     LowPass(S, 0.02f); LowPass(S, 0.05f); break;
 		case ECitySound::Impact:     LowPass(S, 0.05f); AddEchoes(S, 0.47f, 0.6f); break;
@@ -164,7 +182,7 @@ namespace CityAudio
 		Falloff->Attenuation.bSpatialize = true;
 		Falloff->Attenuation.AttenuationShapeExtents = FVector(150.f);
 		Falloff->Attenuation.FalloffDistance = Radius;
-		UAudioComponent* Audio = UGameplayStatics::SpawnSoundAtLocation(InWorld, MakeWave(Pcm), At, FRotator::ZeroRotator, Volume, 1.f, 0.f, Falloff);
+		UAudioComponent* Audio = UGameplayStatics::SpawnSoundAtLocation(InWorld, MakeWave(Pcm), At, FRotator::ZeroRotator, Volume * Master, 1.f, 0.f, Falloff);
 		if (Audio)
 		{
 			// Procedural waves never end on their own.
@@ -179,7 +197,7 @@ namespace CityAudio
 			return;
 		}
 		const TArray<int16>& Pcm = Samples(Sound);
-		UAudioComponent* Audio = UGameplayStatics::SpawnSound2D(InWorld, MakeWave(Pcm), Volume);
+		UAudioComponent* Audio = UGameplayStatics::SpawnSound2D(InWorld, MakeWave(Pcm), Volume * Master);
 		if (Audio)
 		{
 			Audio->StopDelayed(static_cast<float>(Pcm.Num()) / SampleRate + 0.2f);
@@ -208,10 +226,11 @@ namespace CityAudio
 		return Pcm;
 	}
 
-	USoundWaveProcedural* StartDrone(UWorld* InWorld, float Volume)
+	USoundWaveProcedural* StartDrone(UWorld* InWorld)
 	{
 		USoundWaveProcedural* Wave = MakeWave(DroneSamples());
-		return UGameplayStatics::SpawnSound2D(InWorld, Wave, Volume) ? Wave : nullptr;
+		DroneAudio = UGameplayStatics::SpawnSound2D(InWorld, Wave, FMath::Max(0.001f, DroneVolume * Master));
+		return DroneAudio.IsValid() ? Wave : nullptr;
 	}
 
 	void FeedDrone(USoundWaveProcedural* Wave)

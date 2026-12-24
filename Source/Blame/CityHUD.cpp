@@ -1,7 +1,6 @@
 #include "CityHUD.h"
 #include "CityGameMode.h"
 #include "CityGenerator.h"
-#include "CityMap.h"
 #include "Wanderer.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -30,14 +29,15 @@ void ACityHUD::Stroke(const FVector2D& A, const FVector2D& B, int32 Seed)
 
 void ACityHUD::DrawSketchMap(const ACityGenerator* City)
 {
-	const float Size = FMath::Min((Canvas->ClipY - 80.f) / CityMap::Height, 18.f);
-	const float Left = (Canvas->ClipX - Size * CityMap::Width) * 0.5f;
-	const float Bottom = (Canvas->ClipY + Size * CityMap::Height) * 0.5f;
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.82f), Left - 40.f, Bottom - Size * CityMap::Height - 20.f, Size * CityMap::Width + 80.f, Size * CityMap::Height + 40.f);
+	const int32 Rows = City->GetRows();
+	const float Size = FMath::Min((Canvas->ClipY - 80.f) / Rows, 18.f);
+	const float Left = (Canvas->ClipX - Size * CityActs::Width) * 0.5f;
+	const float Bottom = (Canvas->ClipY + Size * Rows) * 0.5f;
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.82f), Left - 40.f, Bottom - Size * Rows - 20.f, Size * CityActs::Width + 80.f, Size * Rows + 40.f);
 
-	for (int32 Row = 0; Row < CityMap::Height; ++Row)
+	for (int32 Row = 0; Row < Rows; ++Row)
 	{
-		for (int32 Col = 0; Col < CityMap::Width; ++Col)
+		for (int32 Col = 0; Col < CityActs::Width; ++Col)
 		{
 			const FIntPoint Here(Row, Col);
 			const FCityCell* Cell = City->Find(Here);
@@ -96,28 +96,82 @@ void ACityHUD::DrawHUD()
 		DrawRect(FLinearColor(0.f, 0.f, 0.f, Mode->GetFade()), 0.f, 0.f, W, H);
 	}
 
-	if (Mode->GetPhase() == ECityPhase::Title)
+	if (Mode->GetPage() != EMenuPage::None)
 	{
-		DrawCentred(TEXT("BLAME!"), H * 0.34f, 3.f, 1.f);
-		DrawCentred(TEXT("an adaptation"), H * 0.34f + 90.f, 1.f, 0.6f);
-		DrawCentred(TEXT("WASD move    Shift run    C sneak    Space jump"), H * 0.66f, 1.f, 0.7f);
-		DrawCentred(TEXT("Hold left mouse: emitter    Q scan    Hold Tab: map"), H * 0.66f + 34.f, 1.f, 0.7f);
-		DrawCentred(TEXT("Press W to walk"), H * 0.66f + 90.f, 1.f, 0.9f);
+		DrawMenu(Mode);
+		return;
 	}
-	else if (Mode->GetPhase() == ECityPhase::Ended && Mode->GetFade() > 0.95f)
+	if (Mode->GetPhase() == ECityPhase::ActDone && Mode->GetFade() > 0.9f)
 	{
-		DrawCentred(TEXT("The City continues."), H * 0.45f, 1.6f, 1.f);
-		DrawCentred(TEXT("R  start again"), H * 0.45f + 80.f, 1.f, 0.6f);
+		DrawCentred(Mode->GetAct().Outro, H * 0.46f, 1.3f, 0.9f);
+		return;
+	}
+	if (Mode->GetPhase() == ECityPhase::Ended && Mode->GetFade() > 0.95f)
+	{
+		DrawCentred(Mode->GetAct().Outro, H * 0.45f, 1.4f, 1.f);
+		DrawCentred(TEXT("Enter  title screen"), H * 0.45f + 80.f, 1.f, 0.6f);
+		return;
+	}
+	if (Mode->GetCardAlpha() > 0.f)
+	{
+		DrawCentred(FString::Printf(TEXT("ACT %d"), Mode->GetActNumber()), H * 0.36f, 1.f, 0.7f * Mode->GetCardAlpha());
+		DrawCentred(Mode->GetAct().Name, H * 0.36f + 36.f, 2.2f, Mode->GetCardAlpha());
+	}
+	if (!Mode->GetLine().IsEmpty())
+	{
+		DrawCentred(Mode->GetLine(), H * 0.82f, 1.15f, 0.95f);
+	}
+	if (!Mode->GetPrompt().IsEmpty() && Mode->GetFade() < 0.1f)
+	{
+		DrawCentred(Mode->GetPrompt(), H * 0.9f, 1.f, 0.55f);
+	}
+}
+
+void ACityHUD::DrawMenu(const ACityGameMode* Mode)
+{
+	const float W = Canvas->ClipX;
+	const float H = Canvas->ClipY;
+	const EMenuPage Page = Mode->GetPage();
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, Page == EMenuPage::Main ? 0.35f : 0.78f), 0.f, 0.f, W, H);
+
+	float Y = H * 0.4f;
+	if (Page == EMenuPage::Main)
+	{
+		DrawCentred(TEXT("BLAME!"), H * 0.18f, 3.f, 1.f);
+		DrawCentred(TEXT("an adaptation"), H * 0.18f + 90.f, 1.f, 0.6f);
+	}
+	else if (Page == EMenuPage::Controls)
+	{
+		static const TCHAR* const Help[] =
+		{
+			TEXT("W A S D   move          Mouse   look"),
+			TEXT("Shift   run, loud          C   sneak, quiet"),
+			TEXT("Space   jump          Hold Tab   map"),
+			TEXT("Hold left mouse   charge and fire the emitter"),
+			TEXT("Q   scan a human          E   rest and save"),
+			TEXT("Esc or P   pause          Gamepad also works"),
+		};
+		float Row = H * 0.26f;
+		for (const TCHAR* Text : Help)
+		{
+			DrawCentred(Text, Row, 1.f, 0.8f);
+			Row += 38.f;
+		}
+		Y = Row + 40.f;
 	}
 	else
 	{
-		if (!Mode->GetLine().IsEmpty())
-		{
-			DrawCentred(Mode->GetLine(), H * 0.82f, 1.15f, 0.95f);
-		}
-		if (!Mode->GetPrompt().IsEmpty() && Mode->GetFade() < 0.1f)
-		{
-			DrawCentred(Mode->GetPrompt(), H * 0.9f, 1.f, 0.55f);
-		}
+		static const TCHAR* const Titles[] = { TEXT(""), TEXT(""), TEXT("PAUSED"), TEXT("SETTINGS"), TEXT("ACTS"), TEXT("") };
+		DrawCentred(Titles[static_cast<int32>(Page)], H * 0.2f, 1.8f, 0.9f);
+		Y = H * 0.34f;
 	}
+
+	const TArray<FMenuEntry> Menu = Mode->GetMenu();
+	for (int32 i = 0; i < Menu.Num(); ++i)
+	{
+		const bool bHere = i == Mode->GetMenuIndex();
+		DrawCentred(bHere ? FString::Printf(TEXT("-  %s  -"), *Menu[i].Text) : Menu[i].Text, Y, 1.2f, bHere ? 1.f : 0.45f);
+		Y += 44.f;
+	}
+	DrawCentred(TEXT("Arrows or W S choose      A D change      Enter select"), H * 0.93f, 0.8f, 0.4f);
 }

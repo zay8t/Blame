@@ -7,11 +7,18 @@
 #include "SafeguardUnit.h"
 #include "Survivor.h"
 #include "Wanderer.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/GameUserSettings.h"
+#include "GameFramework/InputSettings.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/FileManager.h"
 #include "GameFramework/PlayerStart.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Sound/SoundWaveProcedural.h"
 
 namespace
@@ -23,6 +30,13 @@ namespace
 	constexpr float PartnerRange = 1000.f;   // how close a partner must be to finish an act
 	constexpr int32 MaxUnits = 12;
 	const TCHAR* const SaveSlot = TEXT("BlameSave");
+
+	const FCityLevel Levels[] =
+	{
+		{ TEXT("Easy"), 0.6f, 0.88f, 4, 30.f },
+		{ TEXT("Normal"), 1.f, 1.f, 3, 45.f },
+		{ TEXT("Hard"), 1.35f, 1.06f, 2, 60.f },
+	};
 }
 
 ACityGameMode::ACityGameMode()
@@ -86,7 +100,11 @@ void ACityGameMode::BuildAct(int32 Index)
 	City = GetWorld()->SpawnActor<ACityGenerator>();
 	City->Build(Act);
 	StartSpot = FindPoint(TEXT('S'), FVector::ZeroVector);
-	RestSpot = FindPoint(TEXT('H'), StartSpot);
+	Rests.Reset();
+	for (const FIntPoint& Cell : City->FindMarks(TEXT('H')))
+	{
+		Rests.Add(City->CellToWorld(Cell));
+	}
 	EdgeSpot = FindPoint(TEXT('E'), StartSpot);
 
 	// People, in map order.
@@ -98,7 +116,7 @@ void ACityGameMode::BuildAct(int32 Index)
 			if ((Text[Col] == TEXT('n') || Text[Col] == TEXT('N')) && Index2 < Act.PeopleCount)
 			{
 				const FVector At = City->CellToWorld(FIntPoint(Row, Col));
-				const FVector Toward = (RestSpot - At).GetSafeNormal2D();
+				const FVector Toward = (RestSpot(NearestRest(At)) - At).GetSafeNormal2D();
 				ASurvivor* Person = GetWorld()->SpawnActor<ASurvivor>(At, Toward.IsNearlyZero() ? FRotator::ZeroRotator : Toward.Rotation());
 				Person->Greeting = Act.People[Index2].Greeting;
 				Person->ScanResult = Act.People[Index2].ScanResult;
@@ -116,6 +134,37 @@ void ACityGameMode::BuildAct(int32 Index)
 	{
 		City->SetBrightness(Save->Brightness);
 	}
+}
+
+FVector ACityGameMode::RestSpot(int32 Index) const
+{
+	return Rests.IsValidIndex(Index) ? Rests[Index] : StartSpot;
+}
+
+int32 ACityGameMode::NearestRest(const FVector& At) const
+{
+	int32 Best = -1;
+	for (int32 i = 0; i < Rests.Num(); ++i)
+	{
+		if (Best < 0 || FVector::Dist2D(Rests[i], At) < FVector::Dist2D(Rests[Best], At))
+		{
+			Best = i;
+		}
+	}
+	return Best;
+}
+
+const FCityLevel& ACityGameMode::GetLevel() const
+{
+	return Levels[Save ? FMath::Clamp(Save->Difficulty, 0, 2) : 1];
+}
+
+/** Adds a line to Saved/playtest.txt, so testers can send back what happened. */
+void ACityGameMode::LogPlaytest(const FString& Text) const
+{
+	const FString Path = FPaths::ProjectSavedDir() + TEXT("playtest.txt");
+	const FString Entry = FString::Printf(TEXT("Act %d %s, %d s: %s\n"), ActIndex + 1, GetLevel().Name, FMath::RoundToInt(ActSeconds), *Text);
+	FFileHelper::SaveStringToFile(Entry, *Path, FFileHelper::EEncodingOptions::AutoDetect, &IFileManager::Get(), FILEWRITE_Append);
 }
 
 AActor* ACityGameMode::ChoosePlayerStart_Implementation(AController* Player)
@@ -147,20 +196,39 @@ void ACityGameMode::StartPlay()
 	{
 		BuildAct(0);
 	}
+	Save->Keys.SetNum(CityKeys::Count);
+	for (int32 i = 0; i < CityKeys::Count; ++i)
+	{
+		if (!Save->Keys[i].IsEmpty())
+		{
+			MapKey(i, CityKeys::All()[i].Default, false);
+		}
+	}
+	for (int32 i = 0; i < CityKeys::Count; ++i)
+	{
+		if (!Save->Keys[i].IsEmpty())
+		{
+			MapKey(i, KeyFor(i), true);
+		}
+	}
 	Super::StartPlay();
 	Drone = CityAudio::StartDrone(GetWorld());
 	ApplySettings(true);
 }
 
-void ACityGameMode::StartAct(int32 Index, bool bAtRest)
+void ACityGameMode::StartAct(int32 Index, int32 AtRest)
 {
 	BuildAct(Index);
 	Phase = ECityPhase::Playing;
 	PhaseTime = 0.f;
 	CardTime = CardSeconds;
-	bAtRestPoint = bAtRest;
-	bToldIntro = bAtRest;
-	bPartnerSaved = GetAct().bPartnerFromStart || (bAtRest && GetAct().Partner != EPartner::None);
+	RestIndex = Rests.IsValidIndex(AtRest) ? AtRest : -1;
+	bToldIntro = RestIndex >= 0;
+	ActSeconds = 0.f;
+	ActShots = 0;
+	ActDeaths = 0;
+	bClosing = false;
+	bPartnerSaved = GetAct().bPartnerFromStart || (RestIndex >= 0 && GetAct().Partner != EPartner::None);
 	OpenPage(EMenuPage::None);
 	Line.Reset();
 	ReturnToCheckpoint();
@@ -168,9 +236,13 @@ void ACityGameMode::StartAct(int32 Index, bool bAtRest)
 
 	Save->bHasProgress = true;
 	Save->Act = ActIndex;
-	Save->bAtRest = bAtRest;
+	Save->RestIndex = RestIndex;
 	Save->HighestAct = FMath::Max(Save->HighestAct, ActIndex);
 	WriteSave();
+	if (RestIndex < 0)
+	{
+		PlayScene(CityActs::EScene::Intro);
+	}
 }
 
 void ACityGameMode::FinishAct()
@@ -179,9 +251,21 @@ void ACityGameMode::FinishAct()
 	{
 		return;
 	}
+	LogPlaytest(FString::Printf(TEXT("finished, %d deaths, %d shots"), ActDeaths, ActShots));
+	bClosing = true;
+	if (!PlayScene(CityActs::EScene::End))
+	{
+		CloseAct();
+	}
+}
+
+void ACityGameMode::CloseAct()
+{
+	bClosing = false;
 	Phase = ActIndex + 1 < CityActs::Count ? ECityPhase::ActDone : ECityPhase::Ended;
 	PhaseTime = 0.f;
 	CityAudio::Play2D(GetWorld(), ECitySound::Rest, 0.7f);
+	CityAudio::Speak(GetWorld(), GetAct().Outro);
 	if (Phase == ECityPhase::Ended)
 	{
 		Save->bHasProgress = false;
@@ -189,10 +273,119 @@ void ACityGameMode::FinishAct()
 	else
 	{
 		Save->Act = ActIndex + 1;
-		Save->bAtRest = false;
+		Save->RestIndex = -1;
 		Save->HighestAct = FMath::Max(Save->HighestAct, Save->Act);
 	}
 	WriteSave();
+}
+
+// ---------------------------------------------------------------- cutscenes
+
+bool ACityGameMode::PlayScene(CityActs::EScene Scene)
+{
+	SceneKind = Scene;
+	ShotIndex = -1;
+	Phase = ECityPhase::Scene;
+	if (!SceneCamera)
+	{
+		SceneCamera = GetWorld()->SpawnActor<ACameraActor>();
+		SceneCamera->GetCameraComponent()->SetConstraintAspectRatio(false);
+		SceneCamera->GetCameraComponent()->SetFieldOfView(84.f);
+	}
+	NextShot();
+	if (Phase != ECityPhase::Scene)
+	{
+		return false;
+	}
+	if (APlayerController* Viewer = UGameplayStatics::GetPlayerController(this, 0))
+	{
+		Viewer->SetViewTargetWithBlend(SceneCamera, 0.f);
+	}
+	return true;
+}
+
+/** Moves to the next shot of this scene. Leaves the scene phase when there are none left. */
+void ACityGameMode::NextShot()
+{
+	const CityActs::FAct& Act = GetAct();
+	do
+	{
+		++ShotIndex;
+	}
+	while (ShotIndex < Act.ShotCount && Act.Shots[ShotIndex].Scene != SceneKind);
+
+	ShotTime = 0.f;
+	if (ShotIndex >= Act.ShotCount)
+	{
+		Phase = ECityPhase::Playing;
+		return;
+	}
+	Fade = FMath::Max(Fade, 0.85f);
+	Say(Act.Shots[ShotIndex].Line, Act.Shots[ShotIndex].Seconds);
+	TickScene(0.f);
+}
+
+FVector ACityGameMode::ScenePoint(TCHAR Mark, const float (&Start)[3], const float (&End)[3], float Alpha) const
+{
+	const AWanderer* Player = GetWanderer();
+	FVector Base = StartSpot;
+	if (Mark == TEXT('p'))
+	{
+		Base = Partner ? Partner->GetActorLocation() : (Player ? Player->GetFeet() : StartSpot);
+	}
+	else if (Mark != TEXT('S'))
+	{
+		Base = FindPoint(Mark, StartSpot);
+	}
+	return FVector(Base.X, Base.Y, 0.f) + FVector(FMath::Lerp(Start[0], End[0], Alpha), FMath::Lerp(Start[1], End[1], Alpha), FMath::Lerp(Start[2], End[2], Alpha));
+}
+
+void ACityGameMode::TickScene(float DeltaSeconds)
+{
+	const CityActs::FShot& Shot = GetAct().Shots[ShotIndex];
+	ShotTime += DeltaSeconds;
+	const float Linear = FMath::Clamp(ShotTime / Shot.Seconds, 0.f, 1.f);
+	const float Alpha = Linear * Linear * (3.f - 2.f * Linear);
+	const FVector From = ScenePoint(Shot.From, Shot.FromStart, Shot.FromEnd, Alpha);
+	const FVector To = ScenePoint(Shot.To, Shot.ToStart, Shot.ToEnd, Alpha);
+	SceneCamera->SetActorLocationAndRotation(From, (To - From).Rotation());
+	Prompt = TEXT("Enter  skip");
+	if (Linear >= 1.f)
+	{
+		NextShot();
+		if (Phase != ECityPhase::Scene)
+		{
+			EndScene();
+		}
+	}
+}
+
+void ACityGameMode::SkipScene()
+{
+	// Not in the first moment, when keys may still be held from before.
+	if (Phase == ECityPhase::Scene && Page == EMenuPage::None && PhaseTime > 0.5f)
+	{
+		EndScene();
+	}
+}
+
+void ACityGameMode::EndScene()
+{
+	Phase = ECityPhase::Playing;
+	PhaseTime = 0.f;
+	Line.Reset();
+	LineTime = 0.f;
+	Fade = 0.8f;
+	CityAudio::Speak(GetWorld(), FString());
+	APlayerController* Viewer = UGameplayStatics::GetPlayerController(this, 0);
+	if (Viewer && GetWanderer())
+	{
+		Viewer->SetViewTargetWithBlend(GetWanderer(), 0.f);
+	}
+	if (bClosing)
+	{
+		CloseAct();
+	}
 }
 
 ASafeguardUnit* ACityGameMode::SpawnUnit(EUnitKind Kind, const FVector& From, const FVector& To)
@@ -217,9 +410,9 @@ void ACityGameMode::SpawnUnits()
 	{
 		const TArray<FIntPoint> From = City->FindMarks(Mark);
 		const TArray<FIntPoint> To = City->FindMarks(static_cast<TCHAR>(Mark + 1));
-		if (From.Num() > 0 && To.Num() > 0)
+		for (int32 i = 0; i < FMath::Min(From.Num(), To.Num()); ++i)
 		{
-			SpawnUnit(EUnitKind::Safeguard, City->CellToWorld(From[0]), City->CellToWorld(To[0]));
+			SpawnUnit(EUnitKind::Safeguard, City->CellToWorld(From[i]), City->CellToWorld(To[i]));
 		}
 	}
 	for (const FIntPoint& Cell : City->FindMarks(TEXT('s')))
@@ -233,7 +426,7 @@ void ACityGameMode::PlacePartner()
 	if (Partner)
 	{
 		// A saved partner starts beside the player. Otherwise it waits at its mark.
-		const FVector Beside = (bAtRestPoint ? RestSpot : StartSpot) + FVector(0.f, 130.f, 0.f);
+		const FVector Beside = RestSpot(RestIndex) + FVector(0.f, 130.f, 0.f);
 		Partner->PlaceAt(bPartnerSaved ? Beside : FindPoint(TEXT('C'), StartSpot), bPartnerSaved);
 	}
 }
@@ -243,12 +436,11 @@ void ACityGameMode::ReturnToCheckpoint()
 	City->Restore();
 	SpawnUnits();
 	ReinforceTime = 0.f;
-	FallenTime = 0.f;
 	bHunterRevealed = false;
 	PlacePartner();
 	if (AWanderer* Player = GetWanderer())
 	{
-		Player->Revive(bAtRestPoint ? RestSpot : StartSpot, 0.f);
+		Player->Revive(RestSpot(RestIndex), 0.f);
 	}
 }
 
@@ -256,12 +448,12 @@ void ACityGameMode::RevealHunter()
 {
 	bHunterRevealed = true;
 	SpawnUnit(EUnitKind::Hunter, FindPoint(TEXT('X'), EdgeSpot), StartSpot);
-	Say(TEXT("It was wearing her face."), 4.f);
 	if (GetAct().bPartnerDiesAtReveal && Partner && Partner->HasJoined())
 	{
 		Partner->Die();
-		FallenTime = 4.5f;
 	}
+	PhaseTime = 0.f;
+	PlayScene(CityActs::EScene::Reveal);
 }
 
 // ---------------------------------------------------------------- events
@@ -270,6 +462,7 @@ void ACityGameMode::Say(const FString& Text, float Seconds)
 {
 	Line = Text;
 	LineTime = Seconds;
+	CityAudio::Speak(GetWorld(), Text);
 }
 
 void ACityGameMode::ReportNoise(const FVector& At, float Radius)
@@ -360,6 +553,12 @@ void ACityGameMode::PlayerCaught(ELoss Reason)
 		return;
 	}
 	Phase = ECityPhase::Lost;
+	++ActDeaths;
+	if (const AWanderer* Fallen = GetWanderer())
+	{
+		const FIntPoint Where = City->WorldToCell(Fallen->GetActorLocation());
+		LogPlaytest(FString::Printf(TEXT("%s at row %d col %d"), Reason == ELoss::Fell ? TEXT("fell") : (Reason == ELoss::ChildTaken ? TEXT("child taken") : TEXT("caught")), Where.X, Where.Y));
+	}
 	PhaseTime = 0.f;
 	Say(Reason == ELoss::Fell ? TEXT("There is no bottom.") : (Reason == ELoss::ChildTaken ? TEXT("They took the child.") : TEXT("Unregistered human removed.")), 3.f);
 	CityAudio::Play2D(GetWorld(), Reason == ELoss::Fell ? ECitySound::Impact : ECitySound::UnitShriek, 0.8f);
@@ -393,14 +592,15 @@ void ACityGameMode::ScanFrom(const FVector& At)
 void ACityGameMode::TryRest()
 {
 	AWanderer* Player = GetWanderer();
-	if (Player && FVector::Dist2D(Player->GetActorLocation(), RestSpot) < 350.f)
+	const int32 Nearest = Player ? NearestRest(Player->GetActorLocation()) : -1;
+	if (Nearest >= 0 && FVector::Dist2D(Player->GetActorLocation(), Rests[Nearest]) < 350.f)
 	{
-		bAtRestPoint = true;
+		RestIndex = Nearest;
 		bPartnerSaved = Partner && Partner->HasJoined();
 		Player->Refill();
 		// A partner who has not joined yet still waits here after loading, so this is safe to save.
 		Save->Act = ActIndex;
-		Save->bAtRest = !GetAct().bPartnerFromStart && Partner && !bPartnerSaved ? false : true;
+		Save->RestIndex = !GetAct().bPartnerFromStart && Partner && !bPartnerSaved ? -1 : RestIndex;
 		WriteSave();
 		RestBlink = 2.5f;
 		Say(TEXT("You sleep. The City keeps building."), 4.f);
@@ -431,14 +631,7 @@ void ACityGameMode::TickPlaying(float DeltaSeconds)
 		if (!bHunterRevealed && At.X > City->CellToWorld(Cell).X)
 		{
 			RevealHunter();
-		}
-	}
-	if (FallenTime > 0.f)
-	{
-		FallenTime -= DeltaSeconds;
-		if (FallenTime <= 0.f)
-		{
-			Say(TEXT("Take my notes. Go."), 4.f);
+			return;
 		}
 	}
 	if (!bToldIntro && CardTime <= 0.f)
@@ -481,13 +674,13 @@ void ACityGameMode::TickPlaying(float DeltaSeconds)
 	}
 
 	const float ToEdge = FVector::Dist2D(At, EdgeSpot);
-	if (FVector::Dist2D(At, RestSpot) < 350.f && !FMath::IsNearlyEqual(RestSpot.X, StartSpot.X))
+	if (Rests.Num() > 0 && FVector::Dist2D(At, RestSpot(NearestRest(At))) < 350.f)
 	{
-		Prompt = TEXT("E  rest and save");
+		Prompt = KeyName(CityKeys::Rest) + TEXT("  rest and save");
 	}
 	else if (GetAct().bScanToFinish && ToEdge < 900.f)
 	{
-		Prompt = TEXT("Q  scan");
+		Prompt = KeyName(CityKeys::Scan) + TEXT("  scan");
 	}
 	else if (!GetAct().bScanToFinish && ToEdge < 300.f)
 	{
@@ -546,8 +739,12 @@ void ACityGameMode::Tick(float DeltaSeconds)
 	float WantFade = 0.f;
 	switch (Phase)
 	{
+	case ECityPhase::Scene:
+		TickScene(DeltaSeconds);
+		break;
 	case ECityPhase::Playing:
 		CardTime -= DeltaSeconds;
+		ActSeconds += DeltaSeconds;
 		TickPlaying(DeltaSeconds);
 		WantFade = (RestBlink > 0.8f || (Player && Player->IsBlackedOut())) ? 1.f : 0.f;
 		break;
@@ -564,7 +761,7 @@ void ACityGameMode::Tick(float DeltaSeconds)
 		WantFade = PhaseTime > 2.f ? 1.f : 0.f;
 		if (PhaseTime > 7.f)
 		{
-			StartAct(ActIndex + 1, false);
+			StartAct(ActIndex + 1, -1);
 		}
 		break;
 	case ECityPhase::Ended:
@@ -600,6 +797,7 @@ TArray<FMenuEntry> ACityGameMode::GetMenu() const
 		}
 		Put(EMenuItem::NewGame, TEXT("New game"));
 		Put(EMenuItem::Acts, TEXT("Acts"));
+		Put(EMenuItem::Difficulty, FString::Printf(TEXT("Difficulty  <  %s  >"), GetLevel().Name));
 		Put(EMenuItem::Settings, TEXT("Settings"));
 		Put(EMenuItem::Controls, TEXT("Controls"));
 		Put(EMenuItem::Quit, TEXT("Quit"));
@@ -613,6 +811,8 @@ TArray<FMenuEntry> ACityGameMode::GetMenu() const
 		break;
 	case EMenuPage::Settings:
 		Put(EMenuItem::Volume, FString::Printf(TEXT("Volume  <  %d  >"), Save->Volume));
+		Put(EMenuItem::Voices, Save->bVoices ? TEXT("Voices  <  On  >") : TEXT("Voices  <  Off  >"));
+		Put(EMenuItem::Difficulty, FString::Printf(TEXT("Difficulty  <  %s  >"), GetLevel().Name));
 		Put(EMenuItem::Sensitivity, FString::Printf(TEXT("Look speed  <  %d  >"), Save->Sensitivity));
 		Put(EMenuItem::InvertY, Save->bInvertY ? TEXT("Invert look  <  On  >") : TEXT("Invert look  <  Off  >"));
 		Put(EMenuItem::Brightness, FString::Printf(TEXT("Brightness  <  %d  >"), Save->Brightness));
@@ -628,12 +828,88 @@ TArray<FMenuEntry> ACityGameMode::GetMenu() const
 		Put(EMenuItem::Back, TEXT("Back"));
 		break;
 	case EMenuPage::Controls:
+		for (int32 i = 0; i < CityKeys::Count; ++i)
+		{
+			Put(EMenuItem::Rebind, FString::Printf(TEXT("%s:  %s"), CityKeys::All()[i].Label, Waiting == i ? TEXT("press a key") : *KeyName(i)), i);
+		}
+		Put(EMenuItem::ResetKeys, TEXT("Reset keys"));
 		Put(EMenuItem::Back, TEXT("Back"));
 		break;
 	default:
 		break;
 	}
 	return Menu;
+}
+
+FKey ACityGameMode::KeyFor(int32 Control) const
+{
+	const bool bChanged = Save && Save->Keys.IsValidIndex(Control) && !Save->Keys[Control].IsEmpty();
+	return bChanged ? FKey(FName(*Save->Keys[Control])) : CityKeys::All()[Control].Default;
+}
+
+FString ACityGameMode::KeyName(int32 Control) const
+{
+	return KeyFor(Control).GetDisplayName().ToString();
+}
+
+/** Adds or removes one key in the engine's input mappings. */
+void ACityGameMode::MapKey(int32 Control, const FKey& Key, bool bAdd) const
+{
+	UInputSettings* Input = UInputSettings::GetInputSettings();
+	const CityKeys::FControl& Item = CityKeys::All()[Control];
+	if (Item.AxisScale != 0.f)
+	{
+		const FInputAxisKeyMapping Axis(FName(Item.Mapping), Key, Item.AxisScale);
+		bAdd ? Input->AddAxisMapping(Axis) : Input->RemoveAxisMapping(Axis);
+	}
+	else
+	{
+		const FInputActionKeyMapping Action(FName(Item.Mapping), Key);
+		bAdd ? Input->AddActionMapping(Action) : Input->RemoveActionMapping(Action);
+	}
+}
+
+void ACityGameMode::ChangeKey(int32 Control, const FKey& Key)
+{
+	const FKey Old = KeyFor(Control);
+	MapKey(Control, Old, false);
+	for (int32 i = 0; i < CityKeys::Count; ++i)
+	{
+		if (i != Control && KeyFor(i) == Key)
+		{
+			// Two controls never share a key: the other one takes the old key.
+			MapKey(i, Key, false);
+			Save->Keys[i] = Old.GetFName().ToString();
+			MapKey(i, Old, true);
+		}
+	}
+	Save->Keys[Control] = Key == CityKeys::All()[Control].Default ? FString() : Key.GetFName().ToString();
+	MapKey(Control, Key, true);
+}
+
+void ACityGameMode::PollRebind()
+{
+	const APlayerController* Viewer = UGameplayStatics::GetPlayerController(this, 0);
+	if (Waiting < 0 || !Viewer || GFrameCounter <= WaitingFrom + 1)
+	{
+		return;
+	}
+	TArray<FKey> Keys;
+	EKeys::GetAllKeys(Keys);
+	for (const FKey& Key : Keys)
+	{
+		if (Key.IsDigital() && !Key.IsGamepadKey() && !Key.IsTouch() && Key != EKeys::AnyKey && Viewer->WasInputKeyJustPressed(Key))
+		{
+			if (Key != EKeys::Escape)
+			{
+				ChangeKey(Waiting, Key);
+				WriteSave();
+			}
+			Waiting = -1;
+			WaitingFrom = GFrameCounter;
+			return;
+		}
+	}
 }
 
 void ACityGameMode::SetFrozen(bool bFrozen)
@@ -653,10 +929,14 @@ void ACityGameMode::OpenPage(EMenuPage NewPage)
 
 void ACityGameMode::TogglePause()
 {
+	if (Waiting >= 0 || GFrameCounter <= WaitingFrom + 1)
+	{
+		return;
+	}
 	switch (Page)
 	{
 	case EMenuPage::None:
-		if (Phase == ECityPhase::Playing)
+		if (Phase == ECityPhase::Playing || Phase == ECityPhase::Scene)
 		{
 			OpenPage(EMenuPage::Pause);
 			SetFrozen(true);
@@ -680,6 +960,10 @@ void ACityGameMode::TogglePause()
 
 void ACityGameMode::MenuMove(int32 Step)
 {
+	if (Waiting >= 0 || GFrameCounter <= WaitingFrom + 1)
+	{
+		return;
+	}
 	const int32 Count = GetMenu().Num();
 	if (Count > 0)
 	{
@@ -690,7 +974,7 @@ void ACityGameMode::MenuMove(int32 Step)
 void ACityGameMode::MenuAdjust(int32 Step)
 {
 	const TArray<FMenuEntry> Menu = GetMenu();
-	if (Page != EMenuPage::Settings || !Menu.IsValidIndex(MenuIndex))
+	if (Waiting >= 0 || (Page != EMenuPage::Settings && Page != EMenuPage::Main) || !Menu.IsValidIndex(MenuIndex))
 	{
 		return;
 	}
@@ -700,6 +984,8 @@ void ACityGameMode::MenuAdjust(int32 Step)
 	case EMenuItem::Volume:      Save->Volume = FMath::Clamp(Save->Volume + Step, 0, 10); break;
 	case EMenuItem::Sensitivity: Save->Sensitivity = FMath::Clamp(Save->Sensitivity + Step, 0, 10); break;
 	case EMenuItem::Brightness:  Save->Brightness = FMath::Clamp(Save->Brightness + Step, 0, 10); break;
+	case EMenuItem::Voices:      Save->bVoices = !Save->bVoices; break;
+	case EMenuItem::Difficulty:  Save->Difficulty = FMath::Clamp(Save->Difficulty + Step, 0, 2); break;
 	case EMenuItem::InvertY:     Save->bInvertY = !Save->bInvertY; break;
 	case EMenuItem::Quality:     Save->Quality = FMath::Clamp(Save->Quality + Step, 0, 3); bVideo = true; break;
 	case EMenuItem::Fullscreen:  Save->bFullscreen = !Save->bFullscreen; bVideo = true; break;
@@ -711,13 +997,18 @@ void ACityGameMode::MenuAdjust(int32 Step)
 
 void ACityGameMode::MenuAccept()
 {
+	if (Waiting >= 0 || GFrameCounter <= WaitingFrom + 1)
+	{
+		return;
+	}
 	if (Page == EMenuPage::None)
 	{
+		SkipScene();
 		if (Phase == ECityPhase::Ended && PhaseTime > 5.f)
 		{
 			Phase = ECityPhase::Title;
 			BuildAct(0);
-			bAtRestPoint = false;
+			RestIndex = -1;
 			bPartnerSaved = false;
 			ReturnToCheckpoint();
 			OpenPage(EMenuPage::Main);
@@ -732,24 +1023,50 @@ void ACityGameMode::MenuAccept()
 	const FMenuEntry Entry = Menu[MenuIndex];
 	switch (Entry.Item)
 	{
-	case EMenuItem::Continue: StartAct(Save->Act, Save->bAtRest); break;
-	case EMenuItem::NewGame:  StartAct(0, false); break;
+	case EMenuItem::Continue: StartAct(Save->Act, Save->RestIndex); break;
+	case EMenuItem::NewGame:  StartAct(0, -1); break;
 	case EMenuItem::PlayAct:
 		SetFrozen(false);
-		StartAct(Entry.Value, false);
+		StartAct(Entry.Value, -1);
 		break;
 	case EMenuItem::Acts:     OpenPage(EMenuPage::Acts); break;
 	case EMenuItem::Settings: OpenPage(EMenuPage::Settings); break;
 	case EMenuItem::Controls: OpenPage(EMenuPage::Controls); break;
 	case EMenuItem::Back:     OpenPage(ParentPage); break;
 	case EMenuItem::Resume:   TogglePause(); break;
+	case EMenuItem::Rebind:
+		Waiting = Entry.Value;
+		WaitingFrom = GFrameCounter;
+		break;
+	case EMenuItem::ResetKeys:
+		for (int32 i = 0; i < CityKeys::Count; ++i)
+		{
+			MapKey(i, KeyFor(i), false);
+		}
+		for (int32 i = 0; i < CityKeys::Count; ++i)
+		{
+			Save->Keys[i].Reset();
+			MapKey(i, KeyFor(i), true);
+		}
+		WriteSave();
+		break;
 	case EMenuItem::Retry:
 		TogglePause();
+		if (Phase == ECityPhase::Scene)
+		{
+			bClosing = false;
+			EndScene();
+		}
 		ReturnToCheckpoint();
 		Fade = 1.f;
 		break;
 	case EMenuItem::ToTitle:
 		SetFrozen(false);
+		if (Phase == ECityPhase::Scene)
+		{
+			bClosing = false;
+			EndScene();
+		}
 		Phase = ECityPhase::Title;
 		Line.Reset();
 		LineTime = 0.f;
@@ -767,6 +1084,7 @@ void ACityGameMode::MenuAccept()
 void ACityGameMode::ApplySettings(bool bVideo)
 {
 	CityAudio::SetVolume(Save->Volume / 10.f);
+	CityAudio::SetVoices(Save->bVoices);
 	City->SetBrightness(Save->Brightness);
 	if (AWanderer* Player = GetWanderer())
 	{

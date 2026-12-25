@@ -84,8 +84,14 @@ void AWanderer::BeginPlay()
 	Mode = GetWorld()->GetAuthGameMode<ACityGameMode>();
 	FFigureStyle Style;
 	Style.Cloth = FLinearColor(0.014f, 0.015f, 0.017f);
+	Style.Body = TEXT("wanderer");
 	Style.bPack = true;
 	Figure.Build(this, BodyRoot, Style);
+	if (UStaticMesh* Emitter = CityLook::Model(TEXT("emitter")))
+	{
+		Weapon->SetStaticMesh(Emitter);
+		Weapon->SetRelativeScale3D(FVector::OneVector);
+	}
 	Weapon->SetMaterial(0, CityLook::Paint(this, CityLook::ESurface::Metal, FLinearColor(0.03f, 0.031f, 0.034f)));
 	Refill();
 }
@@ -203,7 +209,11 @@ void AWanderer::ToggleSneak()
 
 void AWanderer::StartFire()
 {
-	if (CanAct() && Charges > 0 && BeamLife <= 0.f)
+	if (Mode && Mode->GetPhase() == ECityPhase::Scene)
+	{
+		Mode->SkipScene();
+	}
+	else if (CanAct() && Charges > 0 && BeamLife <= 0.f)
 	{
 		bFireHeld = true;
 		ChargeTime = 0.f;
@@ -273,7 +283,7 @@ void AWanderer::Landed(const FHitResult& Hit)
 
 void AWanderer::Refill()
 {
-	Charges = MaxCharges;
+	Charges = Mode ? Mode->GetLevel().Charges : 3;
 	Strain = 0.f;
 	TrickleTime = 0.f;
 }
@@ -364,7 +374,7 @@ void AWanderer::TickWeapon(float DeltaSeconds)
 	if (Charges == 0 && Mode->IsPlaying())
 	{
 		TrickleTime += DeltaSeconds;
-		if (TrickleTime >= TrickleSeconds)
+		if (TrickleTime >= Mode->GetLevel().TrickleSeconds)
 		{
 			TrickleTime = 0.f;
 			Charges = 1;
@@ -385,6 +395,7 @@ void AWanderer::Shoot()
 {
 	StopFire();
 	--Charges;
+	Mode->CountShot();
 	TrickleTime = 0.f;
 
 	// Aim at whatever the camera looks at.
@@ -426,7 +437,7 @@ void AWanderer::DrawGlow(float DeltaSeconds)
 	// Remaining charges are bars of light on the weapon. There is no HUD counter.
 	for (int32 i = 0; i < Charges; ++i)
 	{
-		const FVector At = Weapon->GetComponentLocation() + Ahead * (-13.f + 11.f * i) + Up * 7.f;
+		const FVector At = Weapon->GetComponentLocation() + Ahead * (-9.f + 5.4f * i) + Up * 7.f;
 		const float Bright = 0.5f + 0.5f * Heat;
 		Glow->DrawLine(At - Side, At + Side, FLinearColor(Bright, Bright, Bright), SDPG_World, 1.6f, 0.f);
 	}

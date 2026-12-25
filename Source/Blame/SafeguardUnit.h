@@ -89,5 +89,7 @@ private:
 	float Stride = 0.f;
 	float StunTime = 0.f;
 	float Rise = 0.f;
+	float Notice = 1.f;   // from the difficulty level
+	float Pace = 1.f;
 	bool bTowardB = true;
 };

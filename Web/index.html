@@ -34,10 +34,17 @@ h2{margin:0 0 14px;font-size:42px;line-height:1.05;font-weight:700}
 #menu button b{font-weight:500}
 #menu dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 20px;margin:0 0 18px;font-size:18px}
 #menu dt{color:#fff}#menu dd{margin:0;color:var(--dim)}
+#reporttext{max-width:680px!important;max-height:46vh;overflow:auto;margin:0 0 16px;font:15px/1.5 ui-monospace,monospace;white-space:pre-wrap;user-select:text;-webkit-user-select:text;touch-action:pan-y}
+.bar{pointer-events:none;position:fixed;left:0;right:0;height:0;background:#000;transition:height .5s}
+.scene .bar{height:11vh}
+
+.scene #line{top:auto;bottom:calc(11vh + 14px);left:8%;right:8%}.scene #prompt{bottom:3.6vh;font-size:16px}
+.scene #touch button,.scene #vignette{display:none}
 </style>
 <canvas id="view" class="full" aria-label="Game view"></canvas>
 <div id="vignette" class="full"></div>
 <div id="fade" class="full"></div>
+<div class="bar" style="top:0"></div><div class="bar" style="bottom:0"></div>
 <div id="menu" class="full"><h1>BLAME!</h1><p id="load">an adaptation. Loading the City</p></div>
 
 <style>
@@ -76,6 +83,8 @@ h2{margin:0 0 14px;font-size:42px;line-height:1.05;font-weight:700}
 </div>
 <script src="levels.js"></script>
 <script src="textures.js"></script>
+<script src="models.js"></script>
+<script src="voices.js" async></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 <script src="city.js"></script>
 <script src="game.js"></script>

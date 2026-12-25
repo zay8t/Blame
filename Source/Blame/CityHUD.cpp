@@ -78,11 +78,12 @@ void ACityHUD::DrawSketchMap(const ACityGenerator* City)
 void ACityHUD::DrawHUD()
 {
 	Super::DrawHUD();
-	const ACityGameMode* Mode = GetWorld()->GetAuthGameMode<ACityGameMode>();
+	ACityGameMode* Mode = GetWorld()->GetAuthGameMode<ACityGameMode>();
 	if (!Mode || !Canvas || !GEngine)
 	{
 		return;
 	}
+	Mode->PollRebind();
 	const float W = Canvas->ClipX;
 	const float H = Canvas->ClipY;
 	const AWanderer* Player = Cast<AWanderer>(GetOwningPawn());
@@ -96,6 +97,11 @@ void ACityHUD::DrawHUD()
 		DrawRect(FLinearColor(0.f, 0.f, 0.f, Mode->GetFade()), 0.f, 0.f, W, H);
 	}
 
+	if (Mode->GetPhase() == ECityPhase::Scene)
+	{
+		DrawRect(FLinearColor::Black, 0.f, 0.f, W, H * 0.11f);
+		DrawRect(FLinearColor::Black, 0.f, H * 0.89f, W, H * 0.11f);
+	}
 	if (Mode->GetPage() != EMenuPage::None)
 	{
 		DrawMenu(Mode);
@@ -123,7 +129,7 @@ void ACityHUD::DrawHUD()
 	}
 	if (!Mode->GetPrompt().IsEmpty() && Mode->GetFade() < 0.1f)
 	{
-		DrawCentred(Mode->GetPrompt(), H * 0.9f, 1.f, 0.55f);
+		DrawCentred(Mode->GetPrompt(), H * (Mode->GetPhase() == ECityPhase::Scene ? 0.93f : 0.9f), 1.f, 0.55f);
 	}
 }
 
@@ -142,22 +148,9 @@ void ACityHUD::DrawMenu(const ACityGameMode* Mode)
 	}
 	else if (Page == EMenuPage::Controls)
 	{
-		static const TCHAR* const Help[] =
-		{
-			TEXT("W A S D   move          Mouse   look"),
-			TEXT("Shift   run, loud          C   sneak, quiet"),
-			TEXT("Space   jump          Hold Tab   map"),
-			TEXT("Hold left mouse   charge and fire the emitter"),
-			TEXT("Q   scan a human          E   rest and save"),
-			TEXT("Esc or P   pause          Gamepad also works"),
-		};
-		float Row = H * 0.26f;
-		for (const TCHAR* Text : Help)
-		{
-			DrawCentred(Text, Row, 1.f, 0.8f);
-			Row += 38.f;
-		}
-		Y = Row + 40.f;
+		DrawCentred(TEXT("CONTROLS"), H * 0.1f, 1.8f, 0.9f);
+		DrawCentred(TEXT("Choose one and press Enter, then press its new key. A gamepad also works."), H * 0.1f + 60.f, 0.9f, 0.6f);
+		Y = H * 0.1f + 105.f;
 	}
 	else
 	{
@@ -171,7 +164,7 @@ void ACityHUD::DrawMenu(const ACityGameMode* Mode)
 	{
 		const bool bHere = i == Mode->GetMenuIndex();
 		DrawCentred(bHere ? FString::Printf(TEXT("-  %s  -"), *Menu[i].Text) : Menu[i].Text, Y, 1.2f, bHere ? 1.f : 0.45f);
-		Y += 44.f;
+		Y += Page == EMenuPage::Controls ? 36.f : 44.f;
 	}
 	DrawCentred(TEXT("Arrows or W S choose      A D change      Enter select"), H * 0.93f, 0.8f, 0.4f);
 }

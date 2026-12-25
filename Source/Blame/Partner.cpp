@@ -27,16 +27,19 @@ void APartner::Setup(EPartner InKind, const FVector& At, bool bInJoined)
 	switch (Kind)
 	{
 	case EPartner::Scientist:
+		Style.Body = TEXT("scientist");
 		Style.Cloth = FLinearColor(0.3f, 0.31f, 0.32f);
 		Style.bHood = false;
 		break;
 	case EPartner::Guardian:
+		Style.Body = TEXT("guardian");
 		Style.Cloth = FLinearColor(0.55f, 0.57f, 0.6f);
 		Style.Scale = 1.1f;
 		Style.bHood = false;
 		Style.bArmour = true;
 		break;
 	default:
+		Style.Body = TEXT("child");
 		Style.Cloth = FLinearColor(0.2f, 0.21f, 0.22f);
 		Style.Scale = 0.66f;
 		Style.bCoat = false;
@@ -117,7 +120,11 @@ void APartner::Tick(float DeltaSeconds)
 		Figure.Sit(DeltaSeconds);
 		return;
 	}
-	if (Mode->IsPlaying())
+	if (!Mode->IsPlaying())
+	{
+		LastSpeed = 0.f;
+	}
+	else
 	{
 		FollowTrail(DeltaSeconds);
 		SkillTime += DeltaSeconds;

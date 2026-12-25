@@ -17,11 +17,16 @@ namespace CityLook
 	UStaticMesh* Shape(EShape Kind);
 	UMaterialInstanceDynamic* Paint(UObject* Outer, ESurface Surface, const FLinearColor& Tint);
 	USceneComponent* AddJoint(AActor* Body, USceneComponent* Parent, const FVector& At);
+	/** Adds a Blender part made by Tools/Blender/make_models.py. Returns null if it has not been imported. */
+	UStaticMeshComponent* AddModel(AActor* Body, USceneComponent* Parent, const FString& Name, UMaterialInstanceDynamic* Skin);
+	UStaticMesh* Model(const FString& Name);
 	UStaticMeshComponent* AddShape(AActor* Body, USceneComponent* Parent, EShape Kind, const FVector& At, const FVector& Size, UMaterialInstanceDynamic* Skin, const FRotator& Turn = FRotator::ZeroRotator);
 }
 
 struct FFigureStyle
 {
+	/** A body from CityModels.h. The flags below only matter for the plain shapes used without models. */
+	const TCHAR* Body = TEXT("survivor");
 	FLinearColor Cloth = FLinearColor(0.02f, 0.021f, 0.023f);
 	FLinearColor Skin = FLinearColor(0.2f, 0.2f, 0.2f);
 	float Scale = 1.f;

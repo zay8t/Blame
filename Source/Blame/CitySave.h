@@ -12,7 +12,8 @@ class BLAME_API UCitySave : public USaveGame
 public:
 	UPROPERTY() bool bHasProgress = false;
 	UPROPERTY() int32 Act = 0;
-	UPROPERTY() bool bAtRest = false;
+	/** Which rest point in the act, or -1 for its start. */
+	UPROPERTY() int32 RestIndex = -1;
 	UPROPERTY() int32 HighestAct = 0;
 
 	// Settings run from 0 to 10, except Quality (0 low to 3 epic).
@@ -22,4 +23,9 @@ public:
 	UPROPERTY() int32 Quality = 1;
 	UPROPERTY() bool bInvertY = false;
 	UPROPERTY() bool bFullscreen = false;
+	UPROPERTY() bool bVoices = true;
+	/** 0 easy, 1 normal, 2 hard. */
+	UPROPERTY() int32 Difficulty = 1;
+	/** Changed keys, in the order of CityKeys::All. Empty means the default. */
+	UPROPERTY() TArray<FString> Keys;
 };

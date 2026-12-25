@@ -29,6 +29,7 @@ void ASafeguardUnit::BuildBody()
 	if (Kind == EUnitKind::Hunter)
 	{
 		FFigureStyle Style;
+		Style.Body = TEXT("hunter");
 		Style.Cloth = FLinearColor(0.5f, 0.52f, 0.55f);
 		Style.Scale = 1.28f;
 		Style.bHood = false;
@@ -42,22 +43,44 @@ void ASafeguardUnit::BuildBody()
 	UMaterialInstanceDynamic* Skin = Paint(this, ESurface::Metal, bSilicon ? FLinearColor(0.045f, 0.047f, 0.05f) : FLinearColor(0.42f, 0.44f, 0.46f));
 	Trunk = AddJoint(this, RootComponent, FVector::ZeroVector);
 
+	// With the Blender parts imported, Block does nothing and Wear dresses each joint instead.
+	const bool bModels = Model(TEXT("guard_core")) != nullptr;
+	const auto Block = [this, bModels](USceneComponent* Joint, EShape Shape, const FVector& At, const FVector& Size, UMaterialInstanceDynamic* Paintwork, const FRotator& Turn = FRotator::ZeroRotator)
+	{
+		if (!bModels)
+		{
+			AddShape(this, Joint, Shape, At, Size, Paintwork, Turn);
+		}
+	};
+	const auto Wear = [this, bModels](USceneComponent* Joint, const TCHAR* Part, UMaterialInstanceDynamic* Paintwork)
+	{
+		if (bModels)
+		{
+			AddModel(this, Joint, Part, Paintwork);
+		}
+	};
+	UMaterialInstanceDynamic* Dark = Paint(this, ESurface::Cloth, FLinearColor(0.035f, 0.036f, 0.038f));
+	Wear(Trunk, bSilicon ? TEXT("silicon_core") : TEXT("guard_core"), Dark);
+	Wear(Trunk, bSilicon ? TEXT("silicon_shards") : TEXT("guard_shell"), Skin);
+
 	if (bSilicon)
 	{
 		// A low, spined thing that folds flat when it sleeps.
-		AddShape(this, Trunk, EShape::Sphere, FVector(0.f, 0.f, 74.f), FVector(120.f, 74.f, 58.f), Skin);
-		AddShape(this, Trunk, EShape::Sphere, FVector(58.f, 0.f, 82.f), FVector(48.f, 36.f, 30.f), Skin);
+		Block(Trunk, EShape::Sphere, FVector(0.f, 0.f, 74.f), FVector(120.f, 74.f, 58.f), Skin);
+		Block(Trunk, EShape::Sphere, FVector(58.f, 0.f, 82.f), FVector(48.f, 36.f, 30.f), Skin);
 		for (int32 i = 0; i < 7; ++i)
 		{
-			AddShape(this, Trunk, EShape::Cone, FVector(-46.f + 14.f * i, 12.f * FMath::Sin(i * 2.1f), 106.f), FVector(12.f, 12.f, 40.f + 22.f * FMath::Abs(FMath::Sin(i * 1.7f))), Skin, FRotator(26.f, 0.f, 14.f * FMath::Sin(i * 2.6f)));
+			Block(Trunk, EShape::Cone, FVector(-46.f + 14.f * i, 12.f * FMath::Sin(i * 2.1f), 106.f), FVector(12.f, 12.f, 40.f + 22.f * FMath::Abs(FMath::Sin(i * 1.7f))), Skin, FRotator(26.f, 0.f, 14.f * FMath::Sin(i * 2.6f)));
 		}
 		for (int32 i = 0; i < 6; ++i)
 		{
 			const float Side = i % 2 == 0 ? -1.f : 1.f;
 			USceneComponent* Hip = AddJoint(this, Trunk, FVector(40.f - 38.f * (i / 2), Side * 30.f, 78.f));
-			AddShape(this, Hip, EShape::Cylinder, FVector(0.f, 0.f, 32.f), FVector(9.f, 9.f, 64.f), Skin);
+			Block(Hip, EShape::Cylinder, FVector(0.f, 0.f, 32.f), FVector(9.f, 9.f, 64.f), Skin);
 			USceneComponent* Bend = AddJoint(this, Hip, FVector(0.f, 0.f, 64.f));
-			AddShape(this, Bend, EShape::Cone, FVector(0.f, 0.f, 62.f), FVector(9.f, 9.f, 124.f), Skin);
+			Block(Bend, EShape::Cone, FVector(0.f, 0.f, 62.f), FVector(9.f, 9.f, 124.f), Skin);
+			Wear(Hip, TEXT("silicon_upper"), Skin);
+			Wear(Bend, TEXT("silicon_lower"), Skin);
 			Limbs.Add(Hip);
 			Knees.Add(Bend);
 		}
@@ -65,19 +88,21 @@ void ASafeguardUnit::BuildBody()
 	}
 
 	// Safeguard: a narrow slab on four long jointed stilts.
-	AddShape(this, Trunk, EShape::Cube, FVector(0.f, 0.f, 212.f), FVector(24.f, 50.f, 84.f), Skin);
-	AddShape(this, Trunk, EShape::Cube, FVector(13.f, 0.f, 222.f), FVector(8.f, 34.f, 48.f), Skin, FRotator(-8.f, 0.f, 0.f));
-	AddShape(this, Trunk, EShape::Cylinder, FVector(8.f, 0.f, EyeHeight), FVector(32.f, 32.f, 15.f), Skin);
-	AddShape(this, Trunk, EShape::Cone, FVector(-18.f, 0.f, 246.f), FVector(16.f, 16.f, 120.f), Skin, FRotator(12.f, 0.f, 0.f));
+	Block(Trunk, EShape::Cube, FVector(0.f, 0.f, 212.f), FVector(24.f, 50.f, 84.f), Skin);
+	Block(Trunk, EShape::Cube, FVector(13.f, 0.f, 222.f), FVector(8.f, 34.f, 48.f), Skin, FRotator(-8.f, 0.f, 0.f));
+	Block(Trunk, EShape::Cylinder, FVector(8.f, 0.f, EyeHeight), FVector(32.f, 32.f, 15.f), Skin);
+	Block(Trunk, EShape::Cone, FVector(-18.f, 0.f, 246.f), FVector(16.f, 16.f, 120.f), Skin, FRotator(12.f, 0.f, 0.f));
 	const FVector Hips[] = { FVector(12.f, 30.f, 180.f), FVector(12.f, -30.f, 180.f), FVector(-12.f, 26.f, 180.f), FVector(-12.f, -26.f, 180.f) };
 	for (const FVector& At : Hips)
 	{
 		USceneComponent* Hip = AddJoint(this, Trunk, At);
-		AddShape(this, Hip, EShape::Sphere, FVector::ZeroVector, FVector(17.f), Skin);
-		AddShape(this, Hip, EShape::Cylinder, FVector(0.f, 0.f, -46.f), FVector(9.f, 9.f, 92.f), Skin);
+		Block(Hip, EShape::Sphere, FVector::ZeroVector, FVector(17.f), Skin);
+		Block(Hip, EShape::Cylinder, FVector(0.f, 0.f, -46.f), FVector(9.f, 9.f, 92.f), Skin);
 		USceneComponent* Bend = AddJoint(this, Hip, FVector(0.f, 0.f, -92.f));
-		AddShape(this, Bend, EShape::Sphere, FVector::ZeroVector, FVector(12.f), Skin);
-		AddShape(this, Bend, EShape::Cone, FVector(0.f, 0.f, -46.f), FVector(10.f, 10.f, 92.f), Skin, FRotator(180.f, 0.f, 0.f));
+		Block(Bend, EShape::Sphere, FVector::ZeroVector, FVector(12.f), Skin);
+		Block(Bend, EShape::Cone, FVector(0.f, 0.f, -46.f), FVector(10.f, 10.f, 92.f), Skin, FRotator(180.f, 0.f, 0.f));
+		Wear(Hip, TEXT("guard_upper"), Skin);
+		Wear(Bend, TEXT("guard_lower"), Skin);
 		Limbs.Add(Hip);
 		Knees.Add(Bend);
 	}
@@ -315,6 +340,8 @@ void ASafeguardUnit::Tick(float DeltaSeconds)
 	}
 	const APartner* Partner = Mode->GetPartner();
 	const APartner* Child = Partner && Partner->IsVulnerable() ? Partner : nullptr;
+	Notice = Mode->GetLevel().Notice;
+	Pace = Mode->GetLevel().Chase;
 	const FVector Start = GetActorLocation();
 	StateTime += DeltaSeconds;
 	RepathTime -= DeltaSeconds;
@@ -386,7 +413,7 @@ void ASafeguardUnit::TickSilicon(const AWanderer* Target, float DeltaSeconds)
 		}
 		if (bSees && Distance < 420.f)
 		{
-			RushAt(Prey, RushSpeed, DeltaSeconds);
+			RushAt(Prey, RushSpeed * Pace, DeltaSeconds);
 		}
 		else
 		{
@@ -395,7 +422,7 @@ void ASafeguardUnit::TickSilicon(const AWanderer* Target, float DeltaSeconds)
 				RepathTime = 0.3f;
 				GoTo(LastKnown);
 			}
-			Walk(RushSpeed, DeltaSeconds);
+			Walk(RushSpeed * Pace, DeltaSeconds);
 		}
 		if (StateTime > RushSeconds)
 		{
@@ -429,7 +456,7 @@ void ASafeguardUnit::TickHunter(const AWanderer* Target, float DeltaSeconds)
 	const FVector Prey = Target->GetActorLocation();
 	if (CanSee(Target) && FVector::Dist2D(Prey, GetActorLocation()) < 420.f)
 	{
-		RushAt(Prey, HunterSpeed, DeltaSeconds);
+		RushAt(Prey, HunterSpeed * Pace, DeltaSeconds);
 		return;
 	}
 	if (RepathTime <= 0.f)
@@ -437,7 +464,7 @@ void ASafeguardUnit::TickHunter(const AWanderer* Target, float DeltaSeconds)
 		RepathTime = 0.5f;
 		GoTo(Prey);
 	}
-	Walk(HunterSpeed, DeltaSeconds);
+	Walk(HunterSpeed * Pace, DeltaSeconds);
 }
 
 void ASafeguardUnit::TickSafeguard(const AWanderer* Target, const APartner* Child, float DeltaSeconds)
@@ -455,7 +482,7 @@ void ASafeguardUnit::TickSafeguard(const AWanderer* Target, const APartner* Chil
 	{
 		const float Range = bLow ? SightRangeCrouched : SightRange;
 		const float Rate = FMath::Lerp(2.4f, 0.4f, FMath::Clamp(Distance / Range, 0.f, 1.f)) * (bLow ? 0.6f : 1.f);
-		Alert = FMath::Min(1.f, Alert + Rate * DeltaSeconds);
+		Alert = FMath::Min(1.f, Alert + Rate * Notice * DeltaSeconds);
 		LastKnown = Prey;
 		UnseenTime = 0.f;
 	}
@@ -530,10 +557,10 @@ void ASafeguardUnit::TickSafeguard(const AWanderer* Target, const APartner* Chil
 		if (bSees && Distance < 420.f)
 		{
 			// Close and in plain sight: go straight for them.
-			RushAt(LastKnown, ChaseSpeed, DeltaSeconds);
+			RushAt(LastKnown, ChaseSpeed * Pace, DeltaSeconds);
 			break;
 		}
-		if (Walk(ChaseSpeed, DeltaSeconds) && UnseenTime > 1.f)
+		if (Walk(ChaseSpeed * Pace, DeltaSeconds) && UnseenTime > 1.f)
 		{
 			SetState(EUnitState::Search);
 		}

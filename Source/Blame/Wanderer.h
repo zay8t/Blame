@@ -40,14 +40,11 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Movement") float WalkSpeed = 300.f;
 	UPROPERTY(EditAnywhere, Category = "Movement") float SprintSpeed = 600.f;
 	UPROPERTY(EditAnywhere, Category = "Movement") float SneakSpeed = 160.f;
-	UPROPERTY(EditAnywhere, Category = "GBE") int32 MaxCharges = 3;
 	UPROPERTY(EditAnywhere, Category = "GBE") float ChargeSeconds = 1.4f;
 	UPROPERTY(EditAnywhere, Category = "GBE") float BeamLength = 9000.f;
 	UPROPERTY(EditAnywhere, Category = "GBE") float StrainPerShot = 0.6f;
 	UPROPERTY(EditAnywhere, Category = "GBE") float StrainRecovery = 0.01f;
 	UPROPERTY(EditAnywhere, Category = "GBE") float BlackoutSeconds = 5.f;
-	/** An empty weapon slowly regains one charge, so nobody gets stuck. */
-	UPROPERTY(EditAnywhere, Category = "GBE") float TrickleSeconds = 45.f;
 
 private:
 	void MoveForward(float Value);

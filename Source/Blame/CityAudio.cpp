@@ -3,7 +3,9 @@
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundAttenuation.h"
+#include "Sound/SoundWave.h"
 #include "Sound/SoundWaveProcedural.h"
+#include "UObject/UObjectGlobals.h"
 
 namespace CityAudio
 {
@@ -12,6 +14,8 @@ namespace CityAudio
 	static constexpr float DroneVolume = 0.35f;
 	static float Master = 0.8f;
 	static TWeakObjectPtr<UAudioComponent> DroneAudio;
+	static TWeakObjectPtr<UAudioComponent> Talking;
+	static bool bVoices = true;
 
 	void SetVolume(float NewVolume)
 	{
@@ -158,6 +162,22 @@ namespace CityAudio
 		return Entry;
 	}
 
+	/** A recording from /Game/City that replaces the made-up sound, if one was imported. */
+	static USoundBase* Recording(ECitySound Sound)
+	{
+		static const TCHAR* const Names[] = { TEXT("step"), TEXT("click"), TEXT("shriek"), TEXT("down"), TEXT("scrape"), TEXT("charge"), TEXT("blast"), TEXT("rumble"), TEXT("impact"), TEXT("scan"), TEXT("rest") };
+		static bool bLooked[static_cast<int32>(ECitySound::Count)] = {};
+		static TWeakObjectPtr<USoundBase> Found[static_cast<int32>(ECitySound::Count)];
+		const int32 Index = static_cast<int32>(Sound);
+		if (!bLooked[Index] || (Found[Index].IsStale()))
+		{
+			bLooked[Index] = true;
+			const FString Path = FString::Printf(TEXT("/Game/City/S_%s.S_%s"), Names[Index], Names[Index]);
+			Found[Index] = LoadObject<USoundWave>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		}
+		return Found[Index].Get();
+	}
+
 	static USoundWaveProcedural* MakeWave(const TArray<int16>& Pcm)
 	{
 		USoundWaveProcedural* Wave = NewObject<USoundWaveProcedural>();
@@ -182,6 +202,11 @@ namespace CityAudio
 		Falloff->Attenuation.bSpatialize = true;
 		Falloff->Attenuation.AttenuationShapeExtents = FVector(150.f);
 		Falloff->Attenuation.FalloffDistance = Radius;
+		if (USoundBase* Recorded = Recording(Sound))
+		{
+			UGameplayStatics::SpawnSoundAtLocation(InWorld, Recorded, At, FRotator::ZeroRotator, Volume * Master, 1.f, 0.f, Falloff);
+			return;
+		}
 		UAudioComponent* Audio = UGameplayStatics::SpawnSoundAtLocation(InWorld, MakeWave(Pcm), At, FRotator::ZeroRotator, Volume * Master, 1.f, 0.f, Falloff);
 		if (Audio)
 		{
@@ -190,10 +215,59 @@ namespace CityAudio
 		}
 	}
 
+	void SetVoices(bool bOn)
+	{
+		bVoices = bOn;
+	}
+
+	void Speak(UWorld* InWorld, const FString& Text)
+	{
+		if (Talking.IsValid())
+		{
+			Talking->Stop();
+		}
+		Talking = nullptr;
+		if (!InWorld || !bVoices || Text.IsEmpty())
+		{
+			return;
+		}
+		// Same naming rule as Tools/make_voices.mjs: small letters and digits, joined by single underscores, 40 at most.
+		FString Name;
+		bool bGap = false;
+		for (int32 i = 0; i < Text.Len(); ++i)
+		{
+			const TCHAR Letter = FChar::ToLower(Text[i]);
+			if ((Letter >= TEXT('a') && Letter <= TEXT('z')) || (Letter >= TEXT('0') && Letter <= TEXT('9')))
+			{
+				if (bGap && !Name.IsEmpty())
+				{
+					Name.AppendChar(TEXT('_'));
+				}
+				Name.AppendChar(Letter);
+				bGap = false;
+			}
+			else
+			{
+				bGap = true;
+			}
+		}
+		Name = Name.Left(40);
+		const FString Path = FString::Printf(TEXT("/Game/City/V_%s.V_%s"), *Name, *Name);
+		if (USoundWave* Voice = LoadObject<USoundWave>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet))
+		{
+			Talking = UGameplayStatics::SpawnSound2D(InWorld, Voice, Master);
+		}
+	}
+
 	void Play2D(UWorld* InWorld, ECitySound Sound, float Volume)
 	{
 		if (!InWorld)
 		{
+			return;
+		}
+		if (USoundBase* Recorded = Recording(Sound))
+		{
+			UGameplayStatics::SpawnSound2D(InWorld, Recorded, Volume * Master);
 			return;
 		}
 		const TArray<int16>& Pcm = Samples(Sound);

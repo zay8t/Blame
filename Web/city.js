@@ -37,8 +37,19 @@ if(a.y<.5)diffuseColor.rgb*=mix(.55,1.,smoothstep(0.,320.,abs(wp.y)));`);
   return m;
 }
 const clothMat = grey => new THREE.MeshLambertMaterial({ map: Tex.cloth, color: new THREE.Color(grey, grey * 1.02, grey * 1.06) });
-const metalMat = grey => new THREE.MeshLambertMaterial({ map: Tex.metal, color: new THREE.Color(grey, grey * 1.02, grey * 1.06) });
+const metalMat = grey => new THREE.MeshPhongMaterial({ map: Tex.metal, color: new THREE.Color(grey, grey * 1.02, grey * 1.06), specular: 0x4a5056, shininess: 34 });
+const plainMat = grey => new THREE.MeshLambertMaterial({ color: new THREE.Color(grey, grey * 1.01, grey * 1.03) });
 const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+
+/** Unpacks a Blender part from models.js. Each is built once and shared. */
+const Parts = {};
+function part(name) {
+  if (Parts[name]) return Parts[name];
+  const m = MODELS.parts[name], raw = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer, g = new THREE.BufferGeometry();
+  const p = Float32Array.from(new Int16Array(raw(m.p)), v => v / 32767 * m.s), n = Float32Array.from(new Int8Array(raw(m.n)), v => v / 127), u = Float32Array.from(new Int16Array(raw(m.t)), v => v / 1024);
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.BufferAttribute(u, 2));
+  g.setIndex(new THREE.BufferAttribute(new Uint16Array(raw(m.i)), 1)); return Parts[name] = g;
+}
 
 const SHAPES = {
   cube: new THREE.BoxGeometry(1, 1, 1), cyl: new THREE.CylinderGeometry(.5, .5, 1, 10),
@@ -47,58 +58,33 @@ const SHAPES = {
 const turn = (pitch, yaw, roll) => new THREE.Euler(pitch * D2R, -yaw * D2R, -roll * D2R, 'YXZ');
 
 // ------------------------------------------------------------ jointed bodies
-/** A joint collects shapes, then bakes them into one mesh to keep drawing cheap. */
 class Joint {
   constructor(parent, x = 0, y = 0, z = 0) {
-    this.node = new THREE.Object3D(); this.node.rotation.order = 'YXZ'; this.shapes = new Map(); this.kids = [];
+    this.node = new THREE.Object3D(); this.node.rotation.order = 'YXZ';
     this.at(x, y, z);
-    if (parent) { parent.node.add(this.node); parent.kids.push(this); }
+    if (parent) parent.node.add(this.node);
   }
   at(x, y, z) { this.node.position.set(y, z, -x); return this; }
   turn(pitch = 0, yaw = 0, roll = 0) { this.node.rotation.set(pitch * D2R, -yaw * D2R, -roll * D2R, 'YXZ'); return this; }
-  shape(kind, mat, [x, y, z], [sx, sy, sz], rot = [0, 0, 0]) {
-    const g = SHAPES[kind].index ? SHAPES[kind].toNonIndexed() : SHAPES[kind].clone();
-    g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(y, z, -x), new THREE.Quaternion().setFromEuler(turn(...rot)), new THREE.Vector3(sy, sz, sx)));
-    if (!this.shapes.has(mat)) this.shapes.set(mat, []);
-    this.shapes.get(mat).push(g); return this;
-  }
-  bake() {
-    for (const [mat, list] of this.shapes) {
-      const out = new THREE.BufferGeometry();
-      for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) {
-        const all = new Float32Array(list.reduce((n, g) => n + g.attributes[name].array.length, 0)); let i = 0;
-        for (const g of list) { all.set(g.attributes[name].array, i); i += g.attributes[name].array.length; }
-        out.setAttribute(name, new THREE.BufferAttribute(all, size));
-      }
-      this.node.add(new THREE.Mesh(out, mat));
-    }
-    this.shapes.clear(); this.kids.forEach(k => k.bake()); return this;
-  }
+  /** Hangs a Blender part on this joint. */
+  wear(name, mat) { this.node.add(new THREE.Mesh(part(name), mat)); return this; }
 }
 const THIGH = 44, SHIN = 44, FOOT = 5;
 
 /** Same body and animation as FCityFigure in the Unreal version. */
 class Figure {
-  constructor({ cloth = .06, skin = .4, scale = 1, coat = true, hood = true, pack = false, armour = false } = {}) {
-    const C = armour ? metalMat(cloth) : clothMat(cloth), S = clothMat(skin);
+  constructor(body, cloth, scale = 1) {
+    const mats = { cloth: clothMat(cloth), skin: plainMat(.42), metal: metalMat(body === 'guardian' || body === 'hunter' ? cloth : .2), dark: plainMat(.045) };
+    const parts = MODELS.bodies[body], dress = (joint, name) => { for (const [mesh, surface] of parts[name] || []) joint.wear(mesh, mats[surface]); return joint; };
     const root = this.root = new Joint(null); root.node.scale.setScalar(scale);
-    const pel = this.pelvis = new Joint(root, 0, 0, 93), sp = this.spine = new Joint(pel, 0, 0, 6), hd = this.head = new Joint(sp, 2, 0, 56);
-    pel.shape('ball', C, [0, 0, 0], [24, 33, 24]);
-    sp.shape('cyl', C, [0, 0, 16], [20, 28, 34]).shape('ball', C, [0, 0, 36], [27, 42, 36]).shape('cyl', S, [1, 0, 54], [10, 10, 12]);
-    hd.shape('ball', S, [1, 0, 10], [20, 17, 25]);
-    if (hood) { hd.shape('ball', C, [-4, 0, 11], [25, 24, 31]); sp.shape('cone', C, [-2, 0, 49], [38, 48, 22]); }
-    if (pack) sp.shape('cube', C, [-20, 0, 26], [16, 30, 42]).shape('cyl', C, [-20, 0, 52], [13, 13, 38], [0, 0, 90]);
-    if (armour) sp.shape('cube', C, [9, 0, 34], [12, 34, 26], [-10, 0, 0]);
-    if (coat) this.coat = new Joint(pel, -6, 0, 4).shape('cube', C, [-4, 0, -28], [4, 34, 60], [-6, 0, 0]);
+    const pel = this.pelvis = dress(new Joint(root, 0, 0, 93), 'pelvis'), sp = this.spine = dress(new Joint(pel, 0, 0, 6), 'spine'); this.head = dress(new Joint(sp, 2, 0, 56), 'head');
+    if (parts.coat) this.coat = dress(new Joint(pel, -6, 0, 4), 'coat');
     this.sh = []; this.el = []; this.hip = []; this.knee = [];
     for (const s of [-1, 1]) {
-      const a = new Joint(sp, 0, s * 21, 44).shape('ball', C, [0, 0, 0], armour ? [22, 20, 20] : [14, 14, 14]).shape('cyl', C, [0, 0, -14], [10, 10, 28]);
-      const e = new Joint(a, 0, 0, -28).shape('ball', C, [0, 0, 0], [10, 10, 10]).shape('cyl', C, [0, 0, -12], [8, 8, 24]).shape('ball', S, [0, 0, -28], [8, 7, 11]);
-      const h = new Joint(pel, 0, s * 9, 0).shape('cyl', C, [0, 0, -THIGH / 2], [15, 15, THIGH]);
-      const k = new Joint(h, 0, 0, -THIGH).shape('ball', C, [0, 0, 0], [14, 14, 14]).shape('cyl', C, [0, 0, -SHIN / 2], [11, 11, SHIN]).shape('cube', C, [5, 0, -SHIN], [26, 10, 9]);
-      this.sh.push(a); this.el.push(e); this.hip.push(h); this.knee.push(k);
+      const a = dress(new Joint(sp, 0, s * 21, 44), 'upperarm'), h = dress(new Joint(pel, 0, s * 9, 0), 'thigh');
+      this.sh.push(a); this.hip.push(h); this.el.push(dress(new Joint(a, 0, 0, -28), 'forearm')); this.knee.push(dress(new Joint(h, 0, 0, -THIGH), 'shin'));
     }
-    root.bake(); this.phase = 0; this.clock = rand(0, 20); this.pace = this.low = this.aim = 0;
+    this.phase = 0; this.clock = rand(0, 20); this.pace = this.low = this.aim = 0;
   }
   place(p, yaw) { this.root.node.position.copy(toThree(p)); this.root.node.rotation.y = -yaw * D2R; }
   animate(speed, sneak, aim, aimPitch, air, dt) {
@@ -119,11 +105,11 @@ class Figure {
     this.pelvis.at(-10 * low, 0, reach + FOOT).turn(0, 5 * move * sin);
     this.spine.turn(lean + .8 * breath, -8 * move * sin);
     this.head.turn(-lean * .8, 9 * Math.sin(this.clock * .37) * (1 - move));
-    this.coat?.turn(-(7 * move + 34 * run) + 4 * Math.sin(this.phase * 2) * move - 30 * low);
+    this.coat?.turn(-(5 * move + 24 * run) + 4 * Math.sin(this.phase * 2) * move - 30 * low);
   }
   sit(dt) {
     this.clock += dt; const b = Math.sin(this.clock * 1.1);
-    this.pelvis.at(0, 0, 13); this.spine.turn(-20 + 1.5 * b); this.head.turn(-6 + 2 * b, 14 * Math.sin(this.clock * .23));
+    this.pelvis.at(0, 0, 13); this.coat?.turn(-62); this.spine.turn(-20 + 1.5 * b); this.head.turn(-6 + 2 * b, 14 * Math.sin(this.clock * .23));
     [-1, 1].forEach((s, i) => { this.hip[i].turn(128, s * 12); this.knee[i].turn(-112); this.sh[i].turn(62, -s * 8); this.el[i].turn(38); });
   }
   fall() {
@@ -352,7 +338,7 @@ class City {
 
 // ------------------------------------------------------------ sound, all synthesised
 class Sound {
-  constructor() { this.volume = .8; this.ear = { p: V(), yaw: 0 }; this.cache = {}; }
+  constructor() { this.volume = .8; this.voiceOn = true; this.ear = { p: V(), yaw: 0 }; this.cache = {}; }
   /** Must be called from a click, tap or key press. */
   wake() {
     try {
@@ -361,6 +347,7 @@ class Sound {
         const d = this.ctx.createBufferSource(); d.buffer = this.drone(); d.loop = true; const g = this.ctx.createGain(); g.gain.value = .4; d.connect(g).connect(this.out); d.start();
       }
       if (this.ctx.state === 'suspended') this.ctx.resume();
+      this.load();
     } catch { this.ctx = null; }
   }
   setVolume(v) { this.volume = v; if (this.ctx) this.out.gain.value = v; }
@@ -390,6 +377,18 @@ class Sound {
     ({ step() { low(.18); echo(.13, .25); }, click() { echo(.17, .35); }, shriek() { echo(.23, .45); }, down() { low(.3); echo(.2, .4); }, scrape() { low(.2); echo(.19, .4); }, blast() { low(.12); echo(.61, .55); echo(.23, .3); }, rumble() { low(.02); low(.05); }, impact() { low(.05); echo(.47, .6); } })[name]?.();
     const f = s.length / 10; for (let i = 0; i < s.length; i++) s[i] *= Math.min(1, (s.length - 1 - i) / f, i / 60);
     return this.buffer(s, .85);
+  }
+  /** Recordings from voices.js: spoken lines, and any sounds that replace the made-up ones. */
+  async load() {
+    if (!this.ctx || !window.CLIPS || this.loaded) return; this.loaded = true; this.voices = {};
+    const bring = async (from, to) => { for (const k in from) try { to[k] = await this.ctx.decodeAudioData(Uint8Array.from(atob(from[k]), c => c.charCodeAt(0)).buffer); } catch { /* skip a clip this browser cannot read */ } };
+    await bring(CLIPS.sounds, this.cache); await bring(CLIPS.voices, this.voices);
+  }
+  /** Speaks a line if it has a recording. A new line cuts off the last one. */
+  speak(text) {
+    try { this.talking?.stop(); } catch { /* already over */ } this.talking = null; if (!this.ctx || !this.voiceOn || !text) return;
+    const b = this.voices?.[text.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40)]; if (!b) return;
+    const s = this.talking = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = b; g.gain.value = .95; s.connect(g).connect(this.out); s.start();
   }
   play(name, volume = 1, pan = 0) {
     if (!this.ctx || volume < .005) return;

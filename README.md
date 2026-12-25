@@ -2,12 +2,12 @@
 
 A third-person stealth-survival game in six short acts, made in Unreal Engine C++. Non-commercial student fan adaptation of Tsutomu Nihei's manga. All code, sounds and dialogue here are original, and no manga art is included.
 
-**Status: not yet compiled in Unreal.** The code was compiled against stand-in Unreal headers. In an automated test all six acts could be played from start to finish, along with menus, saving, enemies and partners. The first real compile may still show errors. The material script has not been run in Unreal either. Nobody has judged the final look, sound levels, difficulty or speed yet.
+**Status: the Unreal version has not been compiled in Unreal yet.** Its code was compiled against stand-in Unreal headers, and an automated test played all six acts from start to finish, along with menus, saving, key changes, cutscenes, enemies and partners. The first real compile may still show errors, and the import of models and voices has not been run in Unreal. The browser version has been played by a bot in a real browser. Difficulty still needs human testers.
 
 ## Play it in a browser
 `Web/` is a lighter version of the same game for phones and laptops that cannot run Unreal. It has the same levels, rules and dialogue. Open `Web/index.html` in a browser (it needs internet for the 3D library).
 
-After changing `Source/Blame/CityActs.h`, run `python Tools/export_web.py` to copy the levels into it. Enemy and player numbers are separate, in `Web/game.js`.
+After changing `Source/Blame/CityActs.h`, a model, a voice or a sound, run `python Tools/export_web.py` to copy it in. Enemy and player numbers are separate, in `Web/game.js`.
 
 ## Run the Unreal version
 1. Install **Unreal Engine 5.8** from the Epic Games Launcher.
@@ -32,7 +32,7 @@ In the editor, open `Blame.uproject` and press Play. The map looks empty until t
 | Hold Tab or M | Sketch map |
 | Esc or P | Pause and settings |
 
-A gamepad also works. Inside the editor, use P, because Esc stops the game.
+Every key can be changed under **Controls**. A gamepad also works. Inside the editor, use P, because Esc stops the game.
 
 ## The six acts
 | # | Act | What it adds |
@@ -53,16 +53,33 @@ Act names and order come from the team's concept document, which says they must 
 
 **GBE:** three charges shown on the weapon. It cuts walls, floors and units. It calls everything nearby, and a new unit arrives 20 seconds later. Two shots within about 20 seconds cause a blackout.
 
+**Difficulty:** Easy, Normal and Hard change how fast enemies notice and chase you, how many charges you carry, and how fast an empty emitter recovers.
+
+## Playtesting
+The game records how long each act took and where the player was caught or fell.
+- **Browser:** title screen, **Playtest report**, **Copy**.
+- **Unreal:** send `Saved/playtest.txt`.
+
+Row and column match the map in `CityActs.h`, counting from 0.
+
 ## Change things
 | To change | Edit |
 |---|---|
-| Levels, dialogue, act names | `Source/Blame/CityActs.h`, one character per 4 m tile. Then run `python Tools/check_levels.py` |
+| Levels, dialogue, cutscenes, act names | `Source/Blame/CityActs.h`, one character per 4 m tile. Then run `python Tools/check_levels.py` |
+| Models | `SourceArt/Models/Blame.blend`, or `Tools/Blender/make_models.py`. Keep part names and pivots |
+| Voices | Record over the `.wav` files in `SourceArt/Voices`, keeping their names. New lines: `node Tools/make_voices.mjs` |
+| Sounds | Add recordings to `SourceArt/Sounds`, see the README there |
+| Difficulty levels | `Levels` in `CityGameMode.cpp`, and `LEVELS` in `Web/game.js` |
 | Player and GBE numbers | `Source/Blame/Wanderer.h` |
 | Enemy numbers | `Source/Blame/SafeguardUnit.h` |
 | Fog, light, brightness | `AddLighting` in `Source/Blame/CityGenerator.cpp` |
 | Bodies and animation | `Source/Blame/CityLook.cpp` |
-| Textures | Edit `SourceArt/Textures`, delete `Content/City`, run `Prepare.bat` |
-| Sounds | `Source/Blame/CityAudio.cpp` |
+| Textures | `SourceArt/Textures` |
+
+After changing any art in `SourceArt`, delete `Content/City` and run `Prepare.bat` to import it again.
 
 ## Not done yet
-Bodies are jointed shapes animated by code, ready to be replaced by Blender models. There are no cutscenes, voices or recorded sounds, and keys cannot be remapped in the game. The acts are short, and their difficulty needs human playtesting.
+- Voices are made by the open-source eSpeak NG synthesiser as stand-ins for actors.
+- Sounds are made in code. The slots for real recordings are ready but empty.
+- Bodies are separate rigid parts moved by code, so there is no skinned mesh, facial animation or lip sync.
+- Difficulty numbers are guesses until people have played it.

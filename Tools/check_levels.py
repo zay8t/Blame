@@ -17,10 +17,14 @@ for i,M in enumerate(acts,1):
     M=[r.replace('@###@','@...@') for r in M]      # intended seals
     F={c:(r,k) for r,row in enumerate(M) for k,c in enumerate(row)}
     for shut in 'ab':
-        D=bfs(M,F['S'],'@ c#'+shut); miss=[c for c in 'HE' if F[c] not in D]
+        D=bfs(M,F['S'],'@ c#'+shut)
+        at=lambda ch:[(r,k) for r,row in enumerate(M) for k,x in enumerate(row) if x==ch]
+        miss=[c for c in 'HE' if any(p not in D for p in at(c))]
         U='@ c#dhHnlC'+shut
         for a,b in('12','34','56','78'):
-            if a in F and F[b] not in bfs(M,F[a],U): miss.append(a+'-'+b)
+            assert len(at(a))==len(at(b)),f'act {i}: {a} and {b} do not pair up'
+            miss+=[a+'-'+b for p,q in zip(at(a),at(b)) if q not in bfs(M,p,U)]
+        if 'X' in F and F['E'] not in bfs(M,F['X'],U): miss.append('hunter cannot reach the end')
         print('act',i,'with',shut,'shut:','OK' if not miss else 'BLOCKED '+str(miss)); good&=not miss
         if 'E' in miss and shut=='a': print('\n'.join(f'{r:2} '+''.join('*' if (r,k) in D else c for k,c in enumerate(l)) for r,l in enumerate(M)))
 sys.exit(not good)

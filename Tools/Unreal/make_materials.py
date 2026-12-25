@@ -1,7 +1,7 @@
-"""Imports SourceArt/Textures and builds the three City materials in /Game/City.
+"""Imports the textures, Blender models, voices and recorded sounds in SourceArt, and builds the City materials in /Game/City.
 
 Prepare.bat runs this once. To run it by hand, use Tools > Execute Python Script in the editor.
-If it fails, the game still runs, in flat colours.
+Anything that fails to import is skipped: the game falls back to plain colours, simple shapes, made-up sounds or silence.
 """
 import os
 import unreal
@@ -113,6 +113,52 @@ def build(name, texture, roughness, metallic, world_aligned):
     unreal.log("Built " + path)
 
 
+ART = os.path.dirname(SOURCE)
+
+
+def import_file(path, name, options=None):
+    task = unreal.AssetImportTask()
+    for key, value in dict(filename=path, destination_path=FOLDER, destination_name=name, automated=True, replace_existing=True, save=True).items():
+        task.set_editor_property(key, value)
+    if options:
+        task.set_editor_property("options", options)
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    if not assets.does_asset_exist(FOLDER + "/" + name):
+        raise RuntimeError("Could not import " + path)
+
+
+def model_options():
+    ui = unreal.FbxImportUI()
+    for key, value in dict(import_mesh=True, import_as_skeletal=False, import_animations=False, import_materials=False, import_textures=False,
+                           automated_import_should_detect_type=False, mesh_type_to_import=unreal.FBXImportType.FBXIT_STATIC_MESH).items():
+        ui.set_editor_property(key, value)
+    data = ui.get_editor_property("static_mesh_import_data")
+    for key, value in dict(combine_meshes=True, auto_generate_collision=False, normal_import_method=unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS).items():
+        data.set_editor_property(key, value)
+    return ui
+
+
+def import_folder(folder, ending, prefix, options=None):
+    path = os.path.join(ART, folder)
+    names = sorted(n for n in os.listdir(path) if n.endswith(ending)) if os.path.isdir(path) else []
+    done = 0
+    for name in names:
+        try:
+            import_file(os.path.join(path, name), prefix + os.path.splitext(name)[0], options() if options else None)
+            done += 1
+        except Exception as problem:
+            unreal.log_warning(str(problem))
+    unreal.log("{}: imported {} of {}".format(folder, done, len(names)))
+
+
 build("M_Concrete", import_texture("T_Concrete"), 0.88, 0.0, True)
 build("M_Metal", import_texture("T_Metal"), 0.48, 0.25, False)
 build("M_Cloth", import_texture("T_Cloth"), 0.95, 0.0, False)
+# The older FBX importer follows the options above exactly.
+unreal.SystemLibrary.execute_console_command(None, "Interchange.FeatureFlags.Import.FBX 0")
+import_folder("Models", ".fbx", "", model_options)
+import_folder("Voices", ".wav", "V_")
+import_folder("Sounds", ".wav", "S_")
+# Prepare.bat looks for this file, so it runs again when the number changes.
+with open(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "City", "made-2.txt"), "w") as mark:
+    mark.write("Made by Tools/Unreal/make_materials.py")

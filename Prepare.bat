@@ -1,5 +1,5 @@
 @echo off
-rem Finds Unreal, compiles the game, and makes the materials once. The other scripts call this.
+rem Finds Unreal, compiles the game, and imports the art once. The other scripts call this.
 set "UE=%~1"
 if "%UE%"=="" set "UE=C:\Program Files\Epic Games\UE_5.8"
 if not exist "%UE%\Engine\Build\BatchFiles\Build.bat" (
@@ -15,8 +15,8 @@ if errorlevel 1 (
   echo The build failed. Send build-log.txt back so it can be fixed.
   exit /b 1
 )
-if exist "%~dp0Content\City\M_Cloth.uasset" exit /b 0
-echo Making materials...
+if exist "%~dp0Content\City\made-2.txt" exit /b 0
+echo Importing models, voices and materials. This runs once and takes a few minutes...
 "%UE%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%~dp0Blame.uproject" -run=pythonscript -script="%~dp0Tools\Unreal\make_materials.py" -unattended -nosplash > "%~dp0materials-log.txt" 2>&1
-if not exist "%~dp0Content\City\M_Cloth.uasset" echo Materials were not made, so the game will use flat colours. Send materials-log.txt back.
+if not exist "%~dp0Content\City\made-2.txt" echo The import did not finish, so some models, voices or textures may be missing. Send materials-log.txt back.
 exit /b 0

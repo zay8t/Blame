@@ -2,9 +2,11 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "CityActs.h"
+#include "CityKeys.h"
 #include "GameFramework/GameModeBase.h"
 #include "CityGameMode.generated.h"
 
+class ACameraActor;
 class ACityGenerator;
 class APartner;
 class ASafeguardUnit;
@@ -14,7 +16,7 @@ class UCitySave;
 class USoundWaveProcedural;
 enum class EUnitKind : uint8;
 
-enum class ECityPhase : uint8 { Title, Playing, Lost, ActDone, Ended };
+enum class ECityPhase : uint8 { Title, Scene, Playing, Lost, ActDone, Ended };
 enum class ELoss : uint8 { Caught, Fell, ChildTaken };
 enum class EMenuPage : uint8 { None, Main, Pause, Settings, Acts, Controls };
 enum class EMenuItem : uint8
@@ -22,7 +24,18 @@ enum class EMenuItem : uint8
 	Continue, NewGame, Acts, Settings, Controls, Quit,
 	Resume, Retry, ToTitle,
 	Volume, Sensitivity, InvertY, Brightness, Quality, Fullscreen,
+	Voices, Difficulty, Rebind, ResetKeys,
 	PlayAct, Back
+};
+
+/** What the difficulty setting changes. */
+struct FCityLevel
+{
+	const TCHAR* Name;
+	float Notice;           // how fast enemies notice the player
+	float Chase;            // how fast they run
+	int32 Charges;
+	float TrickleSeconds;   // an empty emitter regains one charge after this long, so nobody gets stuck
 };
 
 struct FMenuEntry
@@ -56,6 +69,13 @@ public:
 	const FString& GetLine() const { return Line; }
 	const FString& GetPrompt() const { return Prompt; }
 
+	const FCityLevel& GetLevel() const;
+	void SkipScene();
+	void CountShot() { ++ActShots; }
+	FString KeyName(int32 Control) const;
+	/** Called every frame by the HUD, which also runs while the game is paused. */
+	void PollRebind();
+
 	void Say(const FString& Text, float Seconds);
 	void ReportNoise(const FVector& At, float Radius);
 	FVector FireBeam(const FVector& Start, const FVector& Direction, float Length);
@@ -75,8 +95,20 @@ public:
 
 private:
 	void BuildAct(int32 Index);
-	void StartAct(int32 Index, bool bAtRest);
+	void StartAct(int32 Index, int32 AtRest);
 	void FinishAct();
+	void CloseAct();
+	bool PlayScene(CityActs::EScene Scene);
+	void NextShot();
+	void EndScene();
+	void TickScene(float DeltaSeconds);
+	FVector ScenePoint(TCHAR Mark, const float (&Start)[3], const float (&End)[3], float Alpha) const;
+	FVector RestSpot(int32 Index) const;
+	int32 NearestRest(const FVector& At) const;
+	FKey KeyFor(int32 Control) const;
+	void MapKey(int32 Control, const FKey& Key, bool bAdd) const;
+	void ChangeKey(int32 Control, const FKey& Key);
+	void LogPlaytest(const FString& Text) const;
 	void SpawnUnits();
 	ASafeguardUnit* SpawnUnit(EUnitKind Kind, const FVector& From, const FVector& To);
 	void SendReinforcement();
@@ -98,6 +130,7 @@ private:
 	UPROPERTY() TArray<TObjectPtr<ASurvivor>> Survivors;
 	UPROPERTY() TObjectPtr<USoundWaveProcedural> Drone;
 	UPROPERTY() TObjectPtr<UCitySave> Save;
+	UPROPERTY() TObjectPtr<ACameraActor> SceneCamera;
 
 	ECityPhase Phase = ECityPhase::Title;
 	EMenuPage Page = EMenuPage::Main;
@@ -105,7 +138,7 @@ private:
 	int32 MenuIndex = 0;
 	int32 ActIndex = 0;
 	FVector StartSpot = FVector::ZeroVector;
-	FVector RestSpot = FVector::ZeroVector;
+	TArray<FVector> Rests;
 	FVector EdgeSpot = FVector::ZeroVector;
 	FVector LastBlast = FVector::ZeroVector;
 	FString Line;
@@ -117,8 +150,16 @@ private:
 	float RestBlink = 0.f;
 	float ImpactTime = 12.f;
 	float ReinforceTime = 0.f;
-	float FallenTime = 0.f;
-	bool bAtRestPoint = false;
+	float ShotTime = 0.f;
+	float ActSeconds = 0.f;
+	int32 RestIndex = -1;
+	int32 ShotIndex = -1;
+	int32 ActShots = 0;
+	int32 ActDeaths = 0;
+	int32 Waiting = -1;          // the control waiting for a new key
+	uint64 WaitingFrom = 0;
+	CityActs::EScene SceneKind = CityActs::EScene::Intro;
+	bool bClosing = false;
 	bool bPartnerSaved = false;
 	bool bHunterRevealed = false;
 	bool bToldIntro = false;

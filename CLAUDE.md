@@ -17,10 +17,15 @@ Observe, move quietly, solve the passage, deal with the consequences of any GBE 
 
 ## Scope: six short acts
 The Wanderer, The Capitol, The Electro-Fishers, The Safeguard Revealed, Transformation, The Edge. README.md lists what each adds.
-Out of scope for now: cutscenes, voices, multiplayer.
+Out of scope for now: multiplayer, facial animation.
 
 ## Current state
-The six acts, enemies, partners, menus, settings and saving exist in Source/Blame. Read README.md first. Nothing has been compiled in Unreal yet, so compile before adding anything. Levels and dialogue are text in CityActs.h; run Tools/check_levels.py after editing them. Textures and materials are made by Tools/make_textures.py and Tools/Unreal/make_materials.py. Web/ is a browser version for testing: city.js is the world, game.js the rules. Keep its numbers matched to Source/Blame, and run Tools/export_web.py after editing CityActs.h. An empty GBE regains one charge in 45 seconds, so nobody gets stuck.
+Read README.md first. The six acts, enemies, partners, cutscenes, voices, difficulty levels, key changes, menus and saving exist in Source/Blame and in Web/. Nothing has been compiled in Unreal yet, so compile before adding anything.
+
+- Levels, dialogue and cutscene shots are text in CityActs.h. Run Tools/check_levels.py after editing.
+- Models come from Tools/Blender/make_models.py, voices from Tools/make_voices.mjs, textures from Tools/make_textures.py. Tools/Unreal/make_materials.py imports them.
+- Web/ is the browser version. Run Tools/export_web.py after changing levels, models, voices or sounds. Keep numbers in Web/game.js matched to Source/Blame.
+- Playtest reports give the act, time and tile of each death. Use them before changing difficulty.
 
 ## Open decisions (ask the team, do not decide alone)
 - Target PC and frame rate. The project targets Unreal 5.8.

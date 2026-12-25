@@ -37,14 +37,14 @@ Every key can be changed under **Controls**. A gamepad also works. Inside the ed
 ## The six acts
 | # | Act | What it adds |
 |---|---|---|
-| 1 | The Wanderer | Stealth, the GBE, shifting walls |
+| 1 | The Wanderer | First steps, stealth, the GBE, shifting walls |
 | 2 | The Capitol | Silicon Life, and the scientist, who opens locked doors |
 | 3 | The Electro-Fishers | A village, and twin bridges that shift |
 | 4 | The Safeguard Revealed | A hunter that never loses you |
 | 5 | Transformation | The guardian, who destroys a chasing unit every 25 seconds |
 | 6 | The Edge | Escort the child, who can be caught |
 
-Act names and order come from the team's concept document, which says they must still be checked against the manga. People are called the scientist, the visitor and the child, and their looks and lines are original.
+Each act has its own walls, light, fog and props. Act names and order come from the team's concept document, which says they must still be checked against the manga. People are called the scientist, the visitor and the child, and their looks and lines are original.
 
 **Enemies**
 - **Safeguard:** patrol, hear, see, chase, search, give up. Faster clicking means more danger.
@@ -69,6 +69,8 @@ Row and column match the map in `CityActs.h`, counting from 0.
 | Models | `SourceArt/Models/Blame.blend`, or `Tools/Blender/make_models.py`. Keep part names and pivots |
 | Voices | Record over the `.wav` files in `SourceArt/Voices`, keeping their names. New lines: `node Tools/make_voices.mjs` |
 | Sounds | Add recordings to `SourceArt/Sounds`, see the README there |
+| Music | `SourceArt/Music`: `title`, `chase` and `ending`. Made by `Tools/make_music.py` |
+| Credits, and each act's look and props | `Credits` and `FLook` in `Source/Blame/CityActs.h` |
 | Difficulty levels | `Levels` in `CityGameMode.cpp`, and `LEVELS` in `Web/game.js` |
 | Player and GBE numbers | `Source/Blame/Wanderer.h` |
 | Enemy numbers | `Source/Blame/SafeguardUnit.h` |

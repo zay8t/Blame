@@ -12,16 +12,16 @@ for n, b in re.findall(r'const FShot Shots(\d)\[\] =\s*\{(.*?)\n\t\};', src, re.
     shots[n] = [dict(scene=k.lower(), line=l, t=float(s), a=a, a0=v(p), a1=v(q), b=b2, b0=v(r), b1=v(w)) for v in [lambda x: [float(c.rstrip('f')) for c in x.split(',')]]
                 for k, l, s, a, p, q, b2, r, w in re.findall(r"EScene::(\w+), TEXT\(\"([^\"]*)\"\), ([\d.]+)f, TEXT\('(.)'\), " + num + ', ' + num + r", TEXT\('(.)'\), " + num + ', ' + num, b)]
 acts = []
-row = r'\{ TEXT\("(.*?)"\), TEXT\("(.*?)"\), TEXT\("(.*?)"\), Map(\d),.*?EPartner::(\w+), (\w+), (\w+), (\w+), TEXT\("(.*?)"\), Shots'
-for name, intro, outro, n, partner, from_start, dies, scan, line in re.findall(row, src[src.index('FAct All[]'):], re.S):
+row = r'\{ TEXT\("(.*?)"\), TEXT\("(.*?)"\), TEXT\("(.*?)"\), Map(\d),.*?EPartner::(\w+), (\w+), (\w+), (\w+), TEXT\("(.*?)"\), Shots.*?\{ TEXT\("(\w+)"\), ([\d.]+)f, ([\d.]+)f, ([\d.]+)f, ([\d.]+)f, TEXT\("([^"]*)"\) \}'
+for name, intro, outro, n, partner, from_start, dies, scan, line, walls, haze, thick, lamps, stone, props in re.findall(row, src[src.index('FAct All[]'):], re.S):
     acts.append(dict(name=name, intro=intro, outro=outro, partner=partner, fromStart=from_start == 'true', dies=dies == 'true',
-                     scan=scan == 'true', partnerLine=line, people=people[n], shots=shots[n], map=maps[n]))
+                     scan=scan == 'true', partnerLine=line, people=people[n], shots=shots[n], look=dict(walls=walls.lower(), haze=float(haze), thick=float(thick), lamps=float(lamps), stone=float(stone), props=props.split()), map=maps[n]))
 assert len(acts) == 6 and all(a['shots'] for a in acts)
 with open(os.path.join(ROOT, 'Web', 'levels.js'), 'w', encoding='utf-8') as f:
-    f.write('// Made by Tools/export_web.py from Source/Blame/CityActs.h. Edit that file, not this one.\nconst ACTS = ' + json.dumps(acts, indent=1) + ';\n')
+    f.write('// Made by Tools/export_web.py from Source/Blame/CityActs.h. Edit that file, not this one.\nconst ACTS = ' + json.dumps(acts, indent=1) + ';\nconst CREDITS = ' + json.dumps(re.findall(r'TEXT\("([^"]*)"\)', src[src.index('Credits[] ='):])) + ';\n')
 with open(os.path.join(ROOT, 'Web', 'textures.js'), 'w') as f:
     f.write('// Made by Tools/export_web.py from SourceArt/Textures.\nconst TEXTURES = {\n')
-    for t in ('Concrete', 'Metal', 'Cloth'):
+    for t in ('Concrete', 'Metal', 'Cloth', 'Panel', 'Plate', 'Growth'):
         b = io.BytesIO()
         Image.open(os.path.join(ROOT, 'SourceArt', 'Textures', f'T_{t}.png')).convert('L').resize((512, 512), Image.LANCZOS).save(b, 'JPEG', quality=72)
         f.write(f" {t.lower()}: 'data:image/jpeg;base64,{base64.b64encode(b.getvalue()).decode()}',\n")
@@ -38,7 +38,7 @@ def clips(folder, rate):
             out[name[:-4]] = base64.b64encode(subprocess.run(['ffmpeg', '-v', 'error', '-i', os.path.join(path, name), '-ac', '1', '-ar', '22050', '-b:a', rate, '-f', 'mp3', '-'], capture_output=True, check=True).stdout).decode()
     return out
 with open(os.path.join(ROOT, 'Web', 'voices.js'), 'w') as f:
-    f.write('// Made by Tools/export_web.py from SourceArt/Voices and SourceArt/Sounds.\nwindow.CLIPS = ' + json.dumps(dict(voices=clips('Voices', '32k'), sounds=clips('Sounds', '64k')), separators=(',', ':')) + ';\n')
+    f.write('// Made by Tools/export_web.py from SourceArt/Voices, SourceArt/Sounds and SourceArt/Music.\nwindow.CLIPS = ' + json.dumps(dict(voices=clips('Voices', '32k'), sounds=clips('Sounds', '64k'), music=clips('Music', '56k')), separators=(',', ':')) + ';\n')
 
 # The same list of body parts, as a header for Unreal.
 bodies = json.load(open(os.path.join(ROOT, 'SourceArt', 'Models', 'models.json')))['bodies']

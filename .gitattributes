@@ -13,3 +13,4 @@ SourceArt/Models/*.fbx -filter -diff -merge -text
 SourceArt/Models/*.blend -filter -diff -merge -text
 SourceArt/Voices/*.wav -filter -diff -merge -text
 SourceArt/Sounds/*.wav -filter -diff -merge -text
+SourceArt/Music/*.wav -filter -diff -merge -text

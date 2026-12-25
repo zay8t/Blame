@@ -17,6 +17,7 @@ public:
 
 private:
 	void DrawCentred(const FString& Text, float Y, float Scale, float Alpha);
+	void DrawCredits(float Top);
 	void DrawMenu(const ACityGameMode* Mode);
 	void DrawSketchMap(const ACityGenerator* City);
 	void Stroke(const FVector2D& A, const FVector2D& B, int32 Seed);

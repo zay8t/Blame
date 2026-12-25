@@ -73,8 +73,56 @@ def cloth():
     v *= 1 - 0.55 * ink(hatch(1300, 150, 90, 9, 210))
     return v * (1 - 0.35 * ink(hatch(260, 240, 78, 10, 230), 2.0))
 
+def panel():
+    """The Capitol: rows of dead office windows in a tiled wall."""
+    v = 0.66 + 0.16 * (noise(8, 11) - 0.5) + 0.08 * (noise(300, 12) - 0.5)
+    im = Image.new('L', (N, N), 0); d = ImageDraw.Draw(im)
+    lit = Image.new('L', (N, N), 0); e = ImageDraw.Draw(lit)
+    for y in range(0, N, 256):
+        for x in range(0, N, 128):
+            d.rectangle([x + 18, y + 40, x + 110, y + 190], fill=230)
+            if rng.random() < .3:
+                e.rectangle([x + 22, y + 44, x + 106, y + rng.integers(90, 186)], fill=255)
+            d.line([x + 64, y + 40, x + 64, y + 190], fill=90, width=4)
+    v *= 1 - 0.72 * np.asarray(im.filter(ImageFilter.GaussianBlur(.8)), float) / 255
+    v += 0.16 * np.asarray(lit.filter(ImageFilter.GaussianBlur(1)), float) / 255
+    def tiles(line):
+        for y in range(0, N, 64):
+            line((0, y), (N, y), 150, 2)
+        for x in range(0, N, 128):
+            line((x, 0), (x, N), 190, 3)
+    v *= 1 - 0.5 * ink(tiles, .7)
+    return v * (1 - 0.45 * ink(hatch(700, 130, 90, 4, 200)))
+
+def plate():
+    """The Electro-Fishers: patched corrugated sheet."""
+    x = np.arange(N)[None, :] / N
+    v = 0.6 + 0.11 * np.sin(2 * np.pi * x * 32) + 0.3 * (noise(7, 13) - 0.5) + 0.14 * (noise(60, 14) - 0.5)
+    im = Image.new('L', (N, N), 128); d = ImageDraw.Draw(im)
+    for _ in range(26):
+        px, py, w, h = rng.integers(0, 800), rng.integers(0, 800), rng.integers(90, 224), rng.integers(70, 200)
+        d.rectangle([px, py, px + w, py + h], fill=int(rng.integers(70, 190)), outline=20, width=4)
+    v += 0.45 * (np.asarray(im.filter(ImageFilter.GaussianBlur(.7)), float) / 255 - .5)
+    def joins(line):
+        for y in (0, 341, 683):
+            line((0, y), (N, y), 240, 5)
+    v *= 1 - 0.65 * ink(joins, 1)
+    return v * (1 - 0.5 * ink(hatch(900, 140, 88, 6, 210)))
+
+def growth():
+    """Transformation: walls overgrown with ribs, as if the City had grown a throat."""
+    y = np.arange(N)[:, None] / N
+    warp = (noise(5, 15) - .5) * 1.1 + (noise(14, 16) - .5) * .25
+    ribs = np.abs(np.sin(np.pi * (y * 9 + warp * 2)))
+    v = 0.3 + 0.42 * ribs ** .7 + 0.2 * (noise(30, 17) - 0.5)
+    v *= 0.75 + 0.5 * np.abs(np.sin(2 * np.pi * (np.arange(N)[None, :] / N * 3 + warp)))
+    return v * (1 - 0.4 * ink(hatch(1100, 80, 0, 14, 210)))
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     save('T_Concrete', concrete())
     save('T_Metal', metal())
     save('T_Cloth', cloth())
+    save('T_Panel', panel())
+    save('T_Plate', plate())
+    save('T_Growth', growth())

@@ -225,6 +225,8 @@ void ACityGameMode::StartAct(int32 Index, int32 AtRest)
 	RestIndex = Rests.IsValidIndex(AtRest) ? AtRest : -1;
 	bToldIntro = RestIndex >= 0;
 	ActSeconds = 0.f;
+	Lesson = RestIndex >= 0 ? 6 : 0;
+	LessonTime = -1.f;
 	ActShots = 0;
 	ActDeaths = 0;
 	bClosing = false;
@@ -608,6 +610,71 @@ void ACityGameMode::TryRest()
 	}
 }
 
+/** Teaches the controls in act 1. Each lesson waits for its place, then stays until the player has done it. */
+void ACityGameMode::Teach(const AWanderer* Player, float DeltaSeconds)
+{
+	static const int32 Places[] = { 0, 3, 5, 13, 15, 16, 38 };
+	if (ActIndex != 0 || Lesson >= static_cast<int32>(UE_ARRAY_COUNT(Places)) || City->IsPocket(Player->GetActorLocation()))
+	{
+		return;
+	}
+	const FVector At = Player->GetActorLocation();
+	const float Yaw = Player->GetControlRotation().Yaw;
+	if (LessonTime < 0.f)
+	{
+		if (At.X >= Places[Lesson] * ACityGenerator::TileSize && CardTime <= 0.f)
+		{
+			LessonTime = 0.f;
+			LessonYaw = Yaw;
+		}
+		return;
+	}
+
+	FString Text;
+	bool bDone = false;
+	switch (Lesson)
+	{
+	case 0:
+		Text = FString::Printf(TEXT("%s %s %s %s  walk"), *KeyName(CityKeys::Forward), *KeyName(CityKeys::Left), *KeyName(CityKeys::Back), *KeyName(CityKeys::Right));
+		bDone = FVector::Dist2D(At, StartSpot) > 260.f;
+		break;
+	case 1:
+		Text = TEXT("Move the mouse to look");
+		bDone = FMath::Abs(FRotator::NormalizeAxis(Yaw - LessonYaw)) > 25.f;
+		break;
+	case 2:
+		Text = FString::Printf(TEXT("Hold %s to run. Running is loud"), *KeyName(CityKeys::Run));
+		bDone = Player->GetVelocity().Size2D() > 450.f;
+		break;
+	case 3:
+		Text = FString::Printf(TEXT("%s  sneak. Hide behind low blocks"), *KeyName(CityKeys::Sneak));
+		bDone = Player->IsSneaking();
+		break;
+	case 4:
+		Text = TEXT("Listen. Faster clicking means it is hunting you");
+		bDone = LessonTime > 6.f;
+		break;
+	case 5:
+		Text = FString::Printf(TEXT("Hold %s for your map"), *KeyName(CityKeys::Map));
+		bDone = Player->IsMapHeld();
+		break;
+	default:
+		Text = FString::Printf(TEXT("Hold %s to cut through the sealed wall. Then run"), *KeyName(CityKeys::Fire));
+		bDone = ActShots > 0;
+		break;
+	}
+	LessonTime += DeltaSeconds;
+	if (Prompt.IsEmpty())
+	{
+		Prompt = Text;
+	}
+	if ((LessonTime > 1.f && bDone) || LessonTime > 25.f)
+	{
+		++Lesson;
+		LessonTime = -1.f;
+	}
+}
+
 void ACityGameMode::TickPlaying(float DeltaSeconds)
 {
 	AWanderer* Player = GetWanderer();
@@ -696,6 +763,8 @@ void ACityGameMode::TickPlaying(float DeltaSeconds)
 		}
 	}
 
+	Teach(Player, DeltaSeconds);
+
 	if (ReinforceTime > 0.f)
 	{
 		ReinforceTime -= DeltaSeconds;
@@ -771,6 +840,28 @@ void ACityGameMode::Tick(float DeltaSeconds)
 		break;
 	}
 	Fade = FMath::FInterpConstantTo(Fade, WantFade, DeltaSeconds, 1.1f);
+
+	// Music is rare: the title, a chase, and the ending.
+	FString Music;
+	if (Phase == ECityPhase::Title)
+	{
+		Music = TEXT("title");
+	}
+	else if (Phase == ECityPhase::Ended || (Phase == ECityPhase::Scene && SceneKind == CityActs::EScene::End))
+	{
+		Music = TEXT("ending");
+	}
+	else if (Phase == ECityPhase::Playing && Player)
+	{
+		for (const ASafeguardUnit* Unit : Units)
+		{
+			if (IsValid(Unit) && Unit->GetState() == EUnitState::Chase && FVector::Dist2D(Unit->GetActorLocation(), Player->GetActorLocation()) < 5000.f)
+			{
+				Music = TEXT("chase");
+			}
+		}
+	}
+	CityAudio::PlayMusic(GetWorld(), Music);
 }
 
 // ---------------------------------------------------------------- menus
@@ -800,6 +891,7 @@ TArray<FMenuEntry> ACityGameMode::GetMenu() const
 		Put(EMenuItem::Difficulty, FString::Printf(TEXT("Difficulty  <  %s  >"), GetLevel().Name));
 		Put(EMenuItem::Settings, TEXT("Settings"));
 		Put(EMenuItem::Controls, TEXT("Controls"));
+		Put(EMenuItem::Credits, TEXT("Credits"));
 		Put(EMenuItem::Quit, TEXT("Quit"));
 		break;
 	case EMenuPage::Pause:
@@ -812,6 +904,7 @@ TArray<FMenuEntry> ACityGameMode::GetMenu() const
 	case EMenuPage::Settings:
 		Put(EMenuItem::Volume, FString::Printf(TEXT("Volume  <  %d  >"), Save->Volume));
 		Put(EMenuItem::Voices, Save->bVoices ? TEXT("Voices  <  On  >") : TEXT("Voices  <  Off  >"));
+		Put(EMenuItem::Music, Save->bMusic ? TEXT("Music  <  On  >") : TEXT("Music  <  Off  >"));
 		Put(EMenuItem::Difficulty, FString::Printf(TEXT("Difficulty  <  %s  >"), GetLevel().Name));
 		Put(EMenuItem::Sensitivity, FString::Printf(TEXT("Look speed  <  %d  >"), Save->Sensitivity));
 		Put(EMenuItem::InvertY, Save->bInvertY ? TEXT("Invert look  <  On  >") : TEXT("Invert look  <  Off  >"));
@@ -825,6 +918,9 @@ TArray<FMenuEntry> ACityGameMode::GetMenu() const
 		{
 			Put(EMenuItem::PlayAct, FString::Printf(TEXT("%d  %s"), i + 1, CityActs::All[i].Name), i);
 		}
+		Put(EMenuItem::Back, TEXT("Back"));
+		break;
+	case EMenuPage::Credits:
 		Put(EMenuItem::Back, TEXT("Back"));
 		break;
 	case EMenuPage::Controls:
@@ -941,7 +1037,7 @@ void ACityGameMode::TogglePause()
 			OpenPage(EMenuPage::Pause);
 			SetFrozen(true);
 		}
-		else if (Phase == ECityPhase::Ended && PhaseTime > 5.f)
+		else if (Phase == ECityPhase::Ended && PhaseTime > 14.f)
 		{
 			MenuAccept();
 		}
@@ -985,6 +1081,7 @@ void ACityGameMode::MenuAdjust(int32 Step)
 	case EMenuItem::Sensitivity: Save->Sensitivity = FMath::Clamp(Save->Sensitivity + Step, 0, 10); break;
 	case EMenuItem::Brightness:  Save->Brightness = FMath::Clamp(Save->Brightness + Step, 0, 10); break;
 	case EMenuItem::Voices:      Save->bVoices = !Save->bVoices; break;
+	case EMenuItem::Music:       Save->bMusic = !Save->bMusic; break;
 	case EMenuItem::Difficulty:  Save->Difficulty = FMath::Clamp(Save->Difficulty + Step, 0, 2); break;
 	case EMenuItem::InvertY:     Save->bInvertY = !Save->bInvertY; break;
 	case EMenuItem::Quality:     Save->Quality = FMath::Clamp(Save->Quality + Step, 0, 3); bVideo = true; break;
@@ -1004,7 +1101,7 @@ void ACityGameMode::MenuAccept()
 	if (Page == EMenuPage::None)
 	{
 		SkipScene();
-		if (Phase == ECityPhase::Ended && PhaseTime > 5.f)
+		if (Phase == ECityPhase::Ended && PhaseTime > 14.f)
 		{
 			Phase = ECityPhase::Title;
 			BuildAct(0);
@@ -1032,6 +1129,7 @@ void ACityGameMode::MenuAccept()
 	case EMenuItem::Acts:     OpenPage(EMenuPage::Acts); break;
 	case EMenuItem::Settings: OpenPage(EMenuPage::Settings); break;
 	case EMenuItem::Controls: OpenPage(EMenuPage::Controls); break;
+	case EMenuItem::Credits:  OpenPage(EMenuPage::Credits); break;
 	case EMenuItem::Back:     OpenPage(ParentPage); break;
 	case EMenuItem::Resume:   TogglePause(); break;
 	case EMenuItem::Rebind:
@@ -1085,6 +1183,7 @@ void ACityGameMode::ApplySettings(bool bVideo)
 {
 	CityAudio::SetVolume(Save->Volume / 10.f);
 	CityAudio::SetVoices(Save->bVoices);
+	CityAudio::SetMusic(Save->bMusic);
 	City->SetBrightness(Save->Brightness);
 	if (AWanderer* Player = GetWanderer())
 	{

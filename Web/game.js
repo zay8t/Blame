@@ -10,7 +10,7 @@ const turnTo = (from, to, t) => from + ((((to - from) % 360) + 540) % 360 - 180)
 
 // ------------------------------------------------------------ saved progress and settings
 const KEY = 'blame-save-1';
-const save = Object.assign({ has: false, act: 0, rest: -1, high: 0, volume: 8, voice: true, level: 1, keys: {}, look: 5, bright: 5, invert: false, detail: TOUCH ? 1 : 2 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
+const save = Object.assign({ has: false, act: 0, rest: -1, high: 0, volume: 8, voice: true, tune: true, level: 1, keys: {}, look: 5, bright: 5, invert: false, detail: TOUCH ? 1 : 2 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
 save.act = clamp(save.act | 0, 0, ACTS.length - 1); save.high = clamp(save.high | 0, 0, ACTS.length - 1);
 // Older saves used true and false for the single rest point.
 save.rest = save.rest === true ? 0 : save.rest === false ? -1 : save.rest | 0; save.level = clamp(save.level | 0, 0, 2); if (!save.keys || typeof save.keys !== 'object') save.keys = {};
@@ -26,9 +26,9 @@ const gl = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !TOUCH, power
 gl.toneMapping = THREE.ACESFilmicToneMapping;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(FOG); scene.fog = new THREE.FogExp2(FOG, (TOUCH ? .00017 : .00015));
 const cam = new THREE.PerspectiveCamera(56, 1, 12, 60000);
-scene.add(new THREE.HemisphereLight(0xc4d2de, 0x2a2f34, 1.5));
+const dome = new THREE.HemisphereLight(0xc4d2de, 0x2a2f34, 1.5); scene.add(dome);
 const sky = new THREE.DirectionalLight(0xd2e0ec, 1.8); sky.position.set(.45, 1, .5); scene.add(sky);
-const LAMP = 4300, pool = Array.from({ length: 4 }, () => { const l = new THREE.PointLight(0xdcebf8, 0, 2600, 1.15); scene.add(l); return l; });
+let LAMP = 4300, pool = Array.from({ length: 4 }, () => { const l = new THREE.PointLight(0xdcebf8, 0, 2600, 1.15); scene.add(l); return l; });
 const flash = new THREE.PointLight(0xffffff, 0, 7000, 1); scene.add(flash);
 const beam = new THREE.Group(); for (const [w, o] of [[14, 1], [44, .35], [120, .12]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(w / 2, w / 2, 1, 10, 1, true).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide })); m.userData.o = o; beam.add(m); }
 beam.visible = false; scene.add(beam);
@@ -41,7 +41,7 @@ function resize() {
 }
 addEventListener('resize', resize);
 const sound = new Sound();
-function applySettings() { sound.voiceOn = save.voice; if (!save.voice) sound.speak(''); sound.setVolume(save.volume / 10); gl.toneMappingExposure = 1.6 * 2 ** ((save.bright - 5) * .3); resize(); }
+function applySettings() { sound.voiceOn = save.voice; if (sound.musicOn !== save.tune) { sound.musicOn = save.tune; const w = sound.want; sound.want = '-'; sound.music(w); } if (!save.voice) sound.speak(''); sound.setVolume(save.volume / 10); gl.toneMappingExposure = 1.6 * 2 ** ((save.bright - 5) * .3); resize(); }
 
 // ------------------------------------------------------------ state
 let city, units = [], people = [], partner = null, actNo = 0;
@@ -282,9 +282,12 @@ class Partner {
 }
 
 // ------------------------------------------------------------ acts
+const FOG_BASE = new THREE.Color(FOG), FOG_DENSE = scene.fog.density, DOME = dome.intensity, SKY = sky.intensity;
 function buildAct(i) {
   units.forEach(u => u.gone()); units = []; people.forEach(q => q.fig.root.node.removeFromParent()); people = []; partner?.gone(); partner = null; city?.dispose();
   actNo = clamp(i, 0, ACTS.length - 1); city = new City(act(), scene, sound);
+  const look = act().look; scene.fog.color.copy(FOG_BASE).multiplyScalar(look.haze); scene.background.copy(scene.fog.color); scene.fog.density = FOG_DENSE * look.thick;
+  LAMP = 4300 * look.lamps; dome.intensity = DOME * mix(1, look.haze, .55); sky.intensity = SKY * mix(1, look.haze, .7);
   startSpot = city.point('S', V()); rests = city.find('H').map(c => city.pos(...c)); edgeSpot = city.point('E', startSpot);
   let n = 0; act().map.forEach((row, r) => [...row].forEach((m, c) => {
     if ((m !== 'n' && m !== 'N') || n >= act().people.length) return;
@@ -294,7 +297,7 @@ function buildAct(i) {
   if (act().partner !== 'None') partner = new Partner(act().partner);
 }
 function startAct(i, rest = -1) {
-  rest = Math.min(rest, 9); tale = { act: i + 1, level: L().name, secs: 0, deaths: [], shots: 0, rests: 0, done: false }; log.push(tale); if (log.length > 40) log.shift();
+  rest = Math.min(rest, 9); lesson = rest >= 0 ? 6 : 0; learning = null; tale = { act: i + 1, level: L().name, secs: 0, deaths: [], shots: 0, rests: 0, done: false }; log.push(tale); if (log.length > 40) log.shift();
   buildAct(i); phase = 'playing'; phaseT = 0; cardT = 5; rest = Math.min(rest, rests.length - 1); atRest = rest; toldIntro = rest >= 0; partnerSaved = act().fromStart || (rest >= 0 && !!partner);
   open(''); line = ''; toCheckpoint(); fade = 1; Object.assign(save, { has: true, act: actNo, rest, high: Math.max(save.high, actNo) }); write(); if (rest < 0) playScene('intro');
 }
@@ -346,6 +349,7 @@ function tickAct(dt) {
   if (dist2(at, nearRest()) < 350) prompt = 'rest';
   else if (act().scan && edge < 900) prompt = TOUCH ? 'Scan' : keyName('scan') + '  scan';
   else if (!act().scan && edge < 300) { if (partner && !partner.dead && (!partner.joined || dist2(partner.p, at) > 1000)) prompt = 'Not alone.'; else finishAct(); }
+  teach(dt);
   if (reinforceT > 0 && (reinforceT -= dt) <= 0 && units.length < 12) {
     const spots = [...'P12345678'].flatMap(m => city.find(m)).map(c => city.pos(...c)).filter(p => dist2(p, at) > 2000 && city.path(p, lastBlast));
     if (spots.length) { const u = new Unit('safeguard', spots[Math.random() * spots.length | 0], lastBlast); u.look(lastBlast); units.push(u); }
@@ -377,20 +381,41 @@ const note = k => { tale[k]++; }, keepLog = () => { try { localStorage.setItem(L
 const clock = s => Math.floor(s / 60) + 'm ' + String(Math.round(s % 60)).padStart(2, '0') + 's';
 const report = () => ['BLAME! playtest', ...log.map(e => `Act ${e.act} ${e.level}: ${e.done ? 'finished' : 'left'} in ${clock(e.secs)}, ${e.deaths.length} deaths, ${e.shots} shots, ${e.rests} rests` + (e.deaths.length ? '. ' + e.deaths.map(d => `${d[0]} at row ${d[1]} col ${d[2]}`).join('; ') : ''))].join('\n');
 
+// ------------------------------------------------------------ first steps, act 1 only
+/** Each lesson waits for its place, then stays until the player has done it. */
+const LESSONS = [
+  { at: 0, show: () => TOUCH ? 'Drag on the left to walk' : `${['up', 'left', 'down', 'right'].map(keyName).join(' ')}  walk`, done: () => dist2(P.p, startSpot) > 260 },
+  { at: 3, show: () => TOUCH ? 'Drag on the right to look' : 'Move the mouse to look', done: s => Math.abs(P.look.yaw - s.yaw) > 25 },
+  { at: 5, show: () => (TOUCH ? 'Drag further to run' : `Hold ${keyName('run')} to run`) + '. Running is loud', done: () => Math.hypot(P.v.x, P.v.y) > 450 },
+  { at: 13, show: () => (TOUCH ? 'Tap Sneak' : `${keyName('sneak')}  sneak`) + '. Hide behind low blocks', done: () => P.sneak },
+  { at: 15, show: () => 'Listen. Faster clicking means it is hunting you', done: s => s.t > 6 },
+  { at: 16, show: () => TOUCH ? 'Tap Map to see where you have been' : `Hold ${keyName('map')} for your map`, done: () => keys.map },
+  { at: 38, show: () => (TOUCH ? 'Hold Fire' : 'Hold the left mouse button') + ' to cut through the sealed wall. Then run', done: () => tale.shots > 0 },
+];
+let lesson = 0, learning = null;
+function teach(dt) {
+  if (actNo || lesson >= LESSONS.length || city.isPocket(P.p)) return; const l = LESSONS[lesson];
+  if (!learning) { if (P.p.x >= l.at * TILE && cardT <= 0) learning = { t: 0, yaw: P.look.yaw }; return; }
+  learning.t += dt; if (!prompt) prompt = l.show();
+  if ((learning.t > 1 && l.done(learning)) || learning.t > 25) { lesson++; learning = null; }
+}
+
 function mark(p) { const [r, c] = city.cellAt(p); for (let x = -2; x <= 2; x++) for (let y = -2; y <= 2; y++) { const d = city.get(r + x, c + y); if (d) d.seen = true; } }
 
 // ------------------------------------------------------------ menus
 const pct = v => v + ' / 10', DETAIL = ['Low', 'Medium', 'High'];
 const step = (k, a, b) => d => { save[k] = clamp(save[k] + d, a, b); applySettings(); write(); };
 const PAGES = {
-  main: () => [save.has && ['Continue', () => startAct(save.act, save.rest), 'Act ' + (save.act + 1)], ['New game', () => startAct(0)], ['Acts', () => open('acts')], ['Difficulty', null, L().name, step('level', 0, 2)], ['Settings', () => open('settings')], ['Controls', () => open('controls')], log.length && ['Playtest report', () => open('report')]],
+  main: () => [save.has && ['Continue', () => startAct(save.act, save.rest), 'Act ' + (save.act + 1)], ['New game', () => startAct(0)], ['Acts', () => open('acts')], ['Difficulty', null, L().name, step('level', 0, 2)], ['Settings', () => open('settings')], ['Controls', () => open('controls')], log.length && ['Playtest report', () => open('report')], ['Credits', () => open('credits')]],
+  credits: () => [['Back', back]],
   pause: () => [['Resume', pause], ['Return to checkpoint', () => { pause(); if (scene3) endScene(); toCheckpoint(); fade = 1; }], ['Settings', () => open('settings')], ['Controls', () => open('controls')], ['Title screen', toTitle]],
-  settings: () => [['Volume', null, pct(save.volume), step('volume', 0, 10)], ['Voices', null, save.voice ? 'On' : 'Off', () => { save.voice = !save.voice; applySettings(); write(); }], ['Difficulty', null, L().name, step('level', 0, 2)], ['Look speed', null, pct(save.look), step('look', 0, 10)], ['Invert look', null, save.invert ? 'On' : 'Off', () => { save.invert = !save.invert; write(); }], ['Brightness', null, pct(save.bright), step('bright', 0, 10)], ['Detail', null, DETAIL[save.detail], step('detail', 0, 2)], ['Back', back]],
+  settings: () => [['Volume', null, pct(save.volume), step('volume', 0, 10)], ['Voices', null, save.voice ? 'On' : 'Off', () => { save.voice = !save.voice; applySettings(); write(); }], ['Music', null, save.tune ? 'On' : 'Off', () => { save.tune = !save.tune; applySettings(); write(); }], ['Difficulty', null, L().name, step('level', 0, 2)], ['Look speed', null, pct(save.look), step('look', 0, 10)], ['Invert look', null, save.invert ? 'On' : 'Off', () => { save.invert = !save.invert; write(); }], ['Brightness', null, pct(save.bright), step('bright', 0, 10)], ['Detail', null, DETAIL[save.detail], step('detail', 0, 2)], ['Back', back]],
   acts: () => [...ACTS.slice(0, save.high + 1).map((a, i) => [a.name, () => startAct(i), 'Act ' + (i + 1)]), ['Back', back]],
   controls: () => TOUCH ? [['Back', back]] : [...ACTIONS.map(([id, name]) => [name, () => { waiting = id; drawMenu(); }, waiting === id ? 'Press a key' : keyName(id)]), ['Reset keys', () => { save.keys = {}; bindKeys(); write(); drawMenu(); }], ['Back', back]],
   report: () => [['Copy', copyReport, copied], ['Clear', () => { log.length = 0; keepLog(); back(); }], ['Back', back]],
 };
 const HELP = [['Left side', 'Drag to move. Drag far to run, which is loud'], ['Right side', 'Drag to look'], ['Sneak', 'Quiet. Hides you behind low blocks'], ['Fire', 'Hold to charge the emitter'], ['Scan', 'Read the nearest human'], ['Rest', 'Appears in safe rooms. Saves and recharges']];
+const creditLines = () => CREDITS.map(l => { const e = document.createElement(l[0] === '#' ? 'h3' : 'p'); e.textContent = l.replace('#', '') || '\u00a0'; return e; });
 let copied = '';
 async function copyReport() { try { await navigator.clipboard.writeText(report()); copied = 'Copied'; } catch { copied = 'Select the text above'; } drawMenu(); copied = ''; }
 let items = [];
@@ -404,7 +429,8 @@ function drawMenu() {
   const m = $('menu'); m.hidden = page === ''; $('touch').hidden = !TOUCH || page !== ''; if (page === '') return;
   m.classList.toggle('solid', page !== 'main'); items = PAGES[page]().filter(Boolean); m.replaceChildren();
   const el = (t, text) => { const e = document.createElement(t); if (text) e.textContent = text; return e; };
-  if (page === 'main') m.append(el('h1', 'BLAME!'), el('p', 'an adaptation')); else m.append(el('h2', { pause: 'Paused', settings: 'Settings', acts: 'Acts', controls: 'Controls', report: 'Playtest report' }[page]));
+  if (page === 'main') m.append(el('h1', 'BLAME!'), el('p', 'an adaptation')); else m.append(el('h2', { pause: 'Paused', settings: 'Settings', acts: 'Acts', controls: 'Controls', report: 'Playtest report', credits: 'Credits' }[page]));
+  if (page === 'credits') { const r = el('div'); r.id = 'names'; r.append(...creditLines()); m.append(r); }
   if (page === 'report') { const r = el('pre', report()); r.id = 'reporttext'; m.append(r); }
   if (page === 'controls' && !TOUCH) m.append(el('p', 'Choose an action, then press its new key. The mouse looks, and its left button also fires.'));
   if (page === 'controls' && TOUCH) { const d = el('dl'); HELP.forEach(([k, v]) => d.append(el('dt', k), el('dd', v))); m.append(d); }
@@ -446,7 +472,7 @@ addEventListener('keydown', e => {
     }
     if (e.code === 'Escape' || bound[e.code] === 'pause') pause(); return;
   }
-  if (phase === 'ended' && phaseT > 5) return endToTitle();
+  if (phase === 'ended' && phaseT > 14) return endToTitle();
   const id = bound[e.code]; if (!id) return; e.preventDefault(); keys[id] = true;
   ({ jump, sneak, scan, rest, pause })[id]?.();
 });
@@ -461,7 +487,7 @@ document.addEventListener('pointerlockchange', () => { const now = document.poin
 function lookBy(dx, dy, k) { if (!canAct()) return; const s = k * (.2 + .16 * save.look); P.look.yaw += dx * s; P.look.pitch = clamp(P.look.pitch - dy * s * (save.invert ? -1 : 1), -72, 62); }
 const looks = new Map();
 view.addEventListener('pointerdown', e => {
-  sound.wake(); if (phase === 'ended' && phaseT > 5) return endToTitle(); if (page) return; if (phase === 'scene') return endSceneSoon();
+  sound.wake(); if (phase === 'ended' && phaseT > 14) return endToTitle(); if (page) return; if (phase === 'scene') return endSceneSoon();
   if (e.pointerType === 'mouse') { if (locked) { if (e.button === 0) keys.fire = true; } else { grab(); looks.set(e.pointerId, [e.clientX, e.clientY]); } return; }
   looks.set(e.pointerId, [e.clientX, e.clientY]);
 });
@@ -476,7 +502,7 @@ addEventListener('pointermove', e => {
 const lift = e => { looks.delete(e.pointerId); if (e.pointerType === 'mouse') keys.fire = false; if (e.pointerId === stick.id) { stick.id = null; stick.on = stick.far = false; stick.x = stick.y = 0; $('stick').hidden = true; } };
 addEventListener('pointerup', lift); addEventListener('pointercancel', lift); addEventListener('contextmenu', e => e.preventDefault());
 $('touch').addEventListener('pointerdown', e => {
-  sound.wake(); if (phase === 'ended' && phaseT > 5) return endToTitle(); if (e.target.closest('button')) return; if (phase === 'scene') return endSceneSoon();
+  sound.wake(); if (phase === 'ended' && phaseT > 14) return endToTitle(); if (e.target.closest('button')) return; if (phase === 'scene') return endSceneSoon();
   if (e.clientX < innerWidth * .45 && stick.id === null) {
     Object.assign(stick, { on: true, id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 }); const s = $('stick'); s.hidden = false; s.style.left = e.clientX + 'px'; s.style.top = e.clientY + 'px'; s.firstElementChild.style.transform = '';
   } else looks.set(e.pointerId, [e.clientX, e.clientY]);
@@ -545,8 +571,11 @@ function drawMap() {
 const put = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
 function drawText() {
   $('fade').style.opacity = fade; const end = (phase === 'done' || phase === 'ended') && fade > .9, card = phase === 'playing' && page === '' ? clamp(cardT, 0, 1) : end ? 1 : 0;
-  $('card').hidden = !card; $('card').style.opacity = card; if (card) { put('cardn', end ? '' : 'Act ' + (actNo + 1)); put('cardt', end ? act().outro : act().name); }
-  put('line', page ? '' : line); put('prompt', page ? '' : phase === 'scene' ? (TOUCH ? 'Tap to skip' : 'Any key skips') : phase === 'ended' && phaseT > 5 ? (TOUCH ? 'Tap for the title screen' : 'Press any key') : prompt === 'rest' ? (TOUCH ? '' : keyName('rest') + '  rest and save') : prompt);
+  const roll = phase === 'ended' && phaseT > 11, C = $('credits');
+  if (roll && C.hidden) { C.hidden = false; C.firstElementChild.replaceChildren(...creditLines()); } else if (!roll) C.hidden = true;
+  $('card').hidden = !card || roll; $('card').style.opacity = card; if (card) { put('cardn', end ? '' : 'Act ' + (actNo + 1)); put('cardt', end ? act().outro : act().name); }
+  put('line', page ? '' : line); put('prompt', page ? '' : phase === 'scene' ? (TOUCH ? 'Tap to skip' : 'Any key skips') : phase === 'ended' && phaseT > 14 ? (phaseT < 52 ? '' : TOUCH ? 'Tap for the title screen' : 'Any key for the title screen') : prompt === 'rest' ? (TOUCH ? '' : keyName('rest') + '  rest and save') : prompt);
+  $('prompt').classList.toggle('lit', phase === 'playing' && !!prompt);
   $('rest').hidden = !(playing() && prompt === 'rest'); $('dot').hidden = !(P.charge > 0 && playing()); $('sneak').classList.toggle('on', P.sneak); $('fire').classList.toggle('on', P.charge > 0);
 }
 
@@ -556,6 +585,7 @@ function tick(dt) {
   if ((impactT -= dt) <= 0) { impactT = rand(18, 50); sound.play('impact', rand(.12, .35), rand(-.8, .8)); }
   let want = 0;
   if (scene3) {
+    sound.music(scene3.shots[0].scene === 'end' ? 'ending' : '');
     if ((scene3.t += dt) >= scene3.shots[scene3.i].t) nextShot(); fade = Math.max(0, fade - 1.4 * dt); if (!scene3) return;
     units.forEach(u => u.tick(dt)); partner?.tick(dt); people.forEach(q => q.fig.sit(dt)); return;
   }
@@ -563,6 +593,7 @@ function tick(dt) {
   else if (phase === 'lost') { want = 1; if (phaseT > 2.6) { toCheckpoint(); phase = 'playing'; phaseT = 0; } }
   else if (phase === 'done') { want = phaseT > 2 ? 1 : 0; if (phaseT > 7) startAct(actNo + 1, false); }
   else if (phase === 'ended') want = phaseT > 4 ? 1 : 0;
+  sound.music(phase === 'title' ? 'title' : phase === 'ended' || (phase === 'scene' && actNo === 5 && scene3?.shots[0].scene === 'end') ? 'ending' : phase === 'playing' && units.some(u => u.state === 'chase' && u.stun <= 0 && dist2(u.p, P.p) < 5000) ? 'chase' : phase === 'playing' || phase === 'done' ? '' : sound.want);
   fade += clamp(want - fade, -1.1 * dt, 1.1 * dt);
   if (phase !== 'title') tickPlayer(dt);
   city.tick(dt, [P.p, ...units.map(u => u.p)]); units.slice().forEach(u => units.includes(u) && u.tick(dt)); partner?.tick(dt); people.forEach(q => q.fig.sit(dt));

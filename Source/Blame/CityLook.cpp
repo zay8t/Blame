@@ -37,6 +37,9 @@ UMaterialInstanceDynamic* CityLook::Paint(UObject* Outer, ESurface Surface, cons
 		TEXT("/Game/City/M_Concrete.M_Concrete"),
 		TEXT("/Game/City/M_Metal.M_Metal"),
 		TEXT("/Game/City/M_Cloth.M_Cloth"),
+		TEXT("/Game/City/M_Panel.M_Panel"),
+		TEXT("/Game/City/M_Plate.M_Plate"),
+		TEXT("/Game/City/M_Growth.M_Growth"),
 	};
 	// Made by Tools/Unreal/make_materials.py. Without it the game still runs, in flat colours.
 	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, Paths[static_cast<int32>(Surface)], nullptr, LOAD_NoWarn | LOAD_Quiet);

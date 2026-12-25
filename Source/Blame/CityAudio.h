@@ -15,6 +15,9 @@ namespace CityAudio
 	/** Speaks a line if it has a recording. A new line cuts off the last one. Empty text just stops. */
 	void Speak(UWorld* InWorld, const FString& Text);
 	void SetVoices(bool bOn);
+	/** Fades to title, chase or ending music, or to silence with empty text. */
+	void PlayMusic(UWorld* InWorld, const FString& Name);
+	void SetMusic(bool bOn);
 	void Play2D(UWorld* InWorld, ECitySound Sound, float Volume);
 	/** Endless ambient drone. Call FeedDrone every frame to keep it going. */
 	USoundWaveProcedural* StartDrone(UWorld* InWorld);

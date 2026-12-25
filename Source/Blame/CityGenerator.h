@@ -25,6 +25,7 @@ struct FCityCell
 	float WallHeight = 0.f;
 	UStaticMeshComponent* Wall = nullptr;   // kept alive by the actor that owns them
 	UStaticMeshComponent* Floor = nullptr;
+	TArray<UStaticMeshComponent*> Props;    // things leaning on this wall, hidden when it is cut
 
 	/** Parts that slide into the floor: shifting walls and locked doors. */
 	bool IsGate() const { return Mark == TEXT('a') || Mark == TEXT('b') || Mark == TEXT('d'); }
@@ -85,7 +86,8 @@ private:
 	void AddFoundations(const CityActs::FAct& Act);
 	void AddDistantCity();
 	void AddDetail(int32 Row, int32 Col, FCityCell& Cell);
-	void AddLighting();
+	void AddProps(const CityActs::FAct& Act);
+	void AddLighting(const CityActs::FLook& ActLook);
 	void AddLamp(const FVector& At);
 	bool HasLineOnGrid(const FVector& A, const FVector& B) const;
 	bool IsGateOccupied(TCHAR Group) const;
@@ -105,6 +107,7 @@ private:
 
 	TArray<FCityCell> Cells;
 	int32 Rows = 0;
+	float LampPower = 45000.f;
 	TArray<FCityDebris> Debris;
 	FRandomStream Rng;
 	EShift Shift = EShift::Off;

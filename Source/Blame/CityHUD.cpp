@@ -112,10 +112,20 @@ void ACityHUD::DrawHUD()
 		DrawCentred(Mode->GetAct().Outro, H * 0.46f, 1.3f, 0.9f);
 		return;
 	}
+	if (Mode->GetPhase() == ECityPhase::Ended && Mode->GetPhaseTime() > 11.f)
+	{
+		// The credits rise past, then wait for a key.
+		const float Rise = (Mode->GetPhaseTime() - 11.f) * 46.f;
+		DrawCredits(H - Rise);
+		if (Rise > H + 34.f * CityActs::CreditCount)
+		{
+			DrawCentred(TEXT("Enter  title screen"), H * 0.5f, 1.f, 0.6f);
+		}
+		return;
+	}
 	if (Mode->GetPhase() == ECityPhase::Ended && Mode->GetFade() > 0.95f)
 	{
 		DrawCentred(Mode->GetAct().Outro, H * 0.45f, 1.4f, 1.f);
-		DrawCentred(TEXT("Enter  title screen"), H * 0.45f + 80.f, 1.f, 0.6f);
 		return;
 	}
 	if (Mode->GetCardAlpha() > 0.f)
@@ -130,6 +140,20 @@ void ACityHUD::DrawHUD()
 	if (!Mode->GetPrompt().IsEmpty() && Mode->GetFade() < 0.1f)
 	{
 		DrawCentred(Mode->GetPrompt(), H * (Mode->GetPhase() == ECityPhase::Scene ? 0.93f : 0.9f), 1.f, 0.55f);
+	}
+}
+
+void ACityHUD::DrawCredits(float Top)
+{
+	float Y = Top;
+	for (const TCHAR* Entry : CityActs::Credits)
+	{
+		const bool bHeading = Entry[0] == TEXT('#');
+		if (Y > -60.f && Y < Canvas->ClipY && Entry[0] != 0)
+		{
+			DrawCentred(bHeading ? Entry + 1 : Entry, Y, bHeading ? 1.3f : 1.f, bHeading ? 1.f : 0.65f);
+		}
+		Y += bHeading ? 42.f : 32.f;
 	}
 }
 
@@ -151,6 +175,11 @@ void ACityHUD::DrawMenu(const ACityGameMode* Mode)
 		DrawCentred(TEXT("CONTROLS"), H * 0.1f, 1.8f, 0.9f);
 		DrawCentred(TEXT("Choose one and press Enter, then press its new key. A gamepad also works."), H * 0.1f + 60.f, 0.9f, 0.6f);
 		Y = H * 0.1f + 105.f;
+	}
+	else if (Page == EMenuPage::Credits)
+	{
+		DrawCredits(H * 0.05f);
+		Y = H * 0.88f;
 	}
 	else
 	{

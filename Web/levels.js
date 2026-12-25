@@ -106,6 +106,18 @@ const ACTS = [
     ]
    }
   ],
+  "look": {
+   "walls": "concrete",
+   "haze": 1.0,
+   "thick": 1.0,
+   "lamps": 1.0,
+   "stone": 1.0,
+   "props": [
+    "pipes",
+    "rubble",
+    "sign"
+   ]
+  },
   "map": [
    "@@@@@@@@@@@@@@@@@@@@@",
    "@@@@@@@@@...@@@@@@@@@",
@@ -247,6 +259,19 @@ const ACTS = [
     ]
    }
   ],
+  "look": {
+   "walls": "panel",
+   "haze": 1.15,
+   "thick": 0.9,
+   "lamps": 1.1,
+   "stone": 1.15,
+   "props": [
+    "desk",
+    "cabinet",
+    "chair",
+    "sign"
+   ]
+  },
   "map": [
    "@@@@@@@@@@@@@@@@@@@@@",
    "@@@@@@@@@.S.@@@@@@@@@",
@@ -382,6 +407,18 @@ const ACTS = [
     ]
    }
   ],
+  "look": {
+   "walls": "plate",
+   "haze": 0.85,
+   "thick": 1.1,
+   "lamps": 0.95,
+   "stone": 1.0,
+   "props": [
+    "crate",
+    "net",
+    "pipes"
+   ]
+  },
   "map": [
    "@@@@@@@@@@@@@@@@@@@@@",
    "@@@@@@@@@.S.@@@@@@@@@",
@@ -541,6 +578,18 @@ const ACTS = [
     ]
    }
   ],
+  "look": {
+   "walls": "concrete",
+   "haze": 0.42,
+   "thick": 1.35,
+   "lamps": 0.6,
+   "stone": 0.72,
+   "props": [
+    "rubble",
+    "pipes",
+    "sign"
+   ]
+  },
   "map": [
    "@@@@@@@@@@@@@@@@@@@@@",
    "@@@@@@@@@.S.@@@@@@@@@",
@@ -669,6 +718,18 @@ const ACTS = [
     ]
    }
   ],
+  "look": {
+   "walls": "growth",
+   "haze": 0.68,
+   "thick": 1.15,
+   "lamps": 0.8,
+   "stone": 0.9,
+   "props": [
+    "growth",
+    "growth",
+    "pipes"
+   ]
+  },
   "map": [
    "@@@@@@@@@@@@@@@@@@@@@",
    "@@@@@@@@@.S.@@@@@@@@@",
@@ -847,6 +908,18 @@ const ACTS = [
     ]
    }
   ],
+  "look": {
+   "walls": "concrete",
+   "haze": 1.75,
+   "thick": 1.1,
+   "lamps": 1.35,
+   "stone": 1.4,
+   "props": [
+    "rubble",
+    "sign",
+    "crate"
+   ]
+  },
   "map": [
    "@@@@@@@@@@@@@@@@@@@@@",
    "@@@@@@@@@.S.@@@@@@@@@",
@@ -904,3 +977,4 @@ const ACTS = [
   ]
  }
 ];
+const CREDITS = ["#BLAME!", "an adaptation", "", "#A final year project by", "Zainab Naveed", "Syed Qurat ul Ain", "", "Air University, Islamabad", "", "#Based on the manga BLAME! by", "Tsutomu Nihei", "", "A non-commercial student fan work.", "Not made or approved by the rights holders.", "", "#Made with", "Unreal Engine", "Blender", "three.js", "eSpeak NG", "", "Code, models, music and placeholder voices", "made with help from Claude, an AI by Anthropic", "", "Thank you for walking."];

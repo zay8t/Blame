@@ -215,6 +215,50 @@ namespace CityAudio
 		}
 	}
 
+	static TWeakObjectPtr<UAudioComponent> Tune;
+	static FString TuneName;
+	static bool bMusic = true;
+
+	void SetMusic(bool bOn)
+	{
+		if (bMusic != bOn)
+		{
+			bMusic = bOn;
+			TuneName = TEXT("-");   // makes the next PlayMusic call start or stop it
+		}
+	}
+
+	void PlayMusic(UWorld* InWorld, const FString& Name)
+	{
+		// Asking for the same piece again changes nothing, so the ending plays only once.
+		if (Name == TuneName)
+		{
+			return;
+		}
+		TuneName = Name;
+		if (Tune.IsValid())
+		{
+			Tune->FadeOut(3.f, 0.f);
+		}
+		Tune = nullptr;
+		if (!InWorld || !bMusic || Name.IsEmpty())
+		{
+			return;
+		}
+		const FString Path = FString::Printf(TEXT("/Game/City/T_%s.T_%s"), *Name, *Name);
+		if (USoundWave* Piece = LoadObject<USoundWave>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet))
+		{
+			const bool bChase = Name == TEXT("chase");
+			Piece->bLooping = Name != TEXT("ending");
+			UAudioComponent* Player = UGameplayStatics::CreateSound2D(InWorld, Piece);
+			if (Player)
+			{
+				Player->FadeIn(bChase ? 0.8f : 3.f, (bChase ? 0.42f : 0.55f) * Master);
+			}
+			Tune = Player;
+		}
+	}
+
 	void SetVoices(bool bOn)
 	{
 		bVoices = bOn;

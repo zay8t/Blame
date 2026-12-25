@@ -35,7 +35,7 @@ def link(source, target, pin, output=""):
         raise RuntimeError("Could not connect {} to {}.{}".format(source.get_name(), target.get_name(), pin))
 
 
-def build(name, texture, roughness, metallic, world_aligned):
+def build(name, texture, roughness, metallic, world_aligned, floor=None):
     path = FOLDER + "/" + name
     if assets.does_asset_exist(path):
         assets.delete_asset(path)
@@ -44,9 +44,9 @@ def build(name, texture, roughness, metallic, world_aligned):
     def node(kind, x, y):
         return lib.create_material_expression(material, kind, x, y)
 
-    def sample(x, y):
+    def sample(x, y, image=texture):
         result = node(unreal.MaterialExpressionTextureSample, x, y)
-        result.set_editor_property("texture", texture)
+        result.set_editor_property("texture", image)
         return result
 
     def mask(source, channels, x, y):
@@ -68,7 +68,7 @@ def build(name, texture, roughness, metallic, world_aligned):
         facing = node(unreal.MaterialExpressionAbs, -1300, 700)
         link(normal, facing, "")
 
-        top = sample(-900, -300)
+        top = sample(-900, -300, floor or texture)
         link(mask(scaled, "rg", -1200, -300), top, "UVs")
         height = mask(scaled, "b", -1300, 200)
         sides = []
@@ -151,7 +151,11 @@ def import_folder(folder, ending, prefix, options=None):
     unreal.log("{}: imported {} of {}".format(folder, done, len(names)))
 
 
-build("M_Concrete", import_texture("T_Concrete"), 0.88, 0.0, True)
+concrete = import_texture("T_Concrete")
+build("M_Concrete", concrete, 0.88, 0.0, True)
+# The other acts change the walls. Floors stay concrete.
+for look in ("Panel", "Plate", "Growth"):
+    build("M_" + look, import_texture("T_" + look), 0.8, 0.0, True, concrete)
 build("M_Metal", import_texture("T_Metal"), 0.48, 0.25, False)
 build("M_Cloth", import_texture("T_Cloth"), 0.95, 0.0, False)
 # The older FBX importer follows the options above exactly.
@@ -159,6 +163,7 @@ unreal.SystemLibrary.execute_console_command(None, "Interchange.FeatureFlags.Imp
 import_folder("Models", ".fbx", "", model_options)
 import_folder("Voices", ".wav", "V_")
 import_folder("Sounds", ".wav", "S_")
+import_folder("Music", ".wav", "T_")
 # Prepare.bat looks for this file, so it runs again when the number changes.
-with open(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "City", "made-2.txt"), "w") as mark:
+with open(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "City", "made-3.txt"), "w") as mark:
     mark.write("Made by Tools/Unreal/make_materials.py")

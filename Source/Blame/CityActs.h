@@ -42,6 +42,17 @@ namespace CityActs
 		float ToEnd[3];
 	};
 
+	/** How one act looks. The numbers multiply the values in act 1. */
+	struct FLook
+	{
+		const TCHAR* Walls;    // Concrete, Panel, Plate or Growth. Floors are always concrete
+		float Haze;            // how bright the fog is
+		float Thickness;       // how dense the fog is
+		float Lamps;
+		float Stone;           // how pale the walls are
+		const TCHAR* Props;    // Blender parts named prop_..., separated by spaces
+	};
+
 	struct FAct
 	{
 		const TCHAR* Name;
@@ -58,6 +69,7 @@ namespace CityActs
 		const TCHAR* PartnerLine;   // said when the partner joins
 		const FShot* Shots;
 		int32 ShotCount;
+		FLook Look;
 	};
 
 	static const FShot Shots1[] =
@@ -490,17 +502,37 @@ namespace CityActs
 	static const FAct All[] =
 	{
 		{ TEXT("The Wanderer"), TEXT("Find a human who still carries the gene."), TEXT("A trace. Somewhere above."), Map1, UE_ARRAY_COUNT(Map1), People1, UE_ARRAY_COUNT(People1),
-			EPartner::None, false, false, true, TEXT(""), Shots1, UE_ARRAY_COUNT(Shots1) },
+			EPartner::None, false, false, true, TEXT(""), Shots1, UE_ARRAY_COUNT(Shots1),
+			{ TEXT("Concrete"), 1.f, 1.f, 1.f, 1.f, TEXT("pipes rubble sign") } },
 		{ TEXT("The Capitol"), TEXT("Someone here can read the trace."), TEXT("She walks behind you now."), Map2, UE_ARRAY_COUNT(Map2), People2, UE_ARRAY_COUNT(People2),
-			EPartner::Scientist, false, false, false, TEXT("I can read it. I can open doors too. Do not run ahead of me."), Shots2, UE_ARRAY_COUNT(Shots2) },
+			EPartner::Scientist, false, false, false, TEXT("I can read it. I can open doors too. Do not run ahead of me."), Shots2, UE_ARRAY_COUNT(Shots2),
+			{ TEXT("Panel"), 1.15f, 0.9f, 1.1f, 1.15f, TEXT("desk cabinet chair sign") } },
 		{ TEXT("The Electro-Fishers"), TEXT("People live here. It has been a long time."), TEXT("The village lamps go out behind you."), Map3, UE_ARRAY_COUNT(Map3), People3, UE_ARRAY_COUNT(People3),
-			EPartner::Scientist, true, false, false, TEXT("Voices. Real ones."), Shots3, UE_ARRAY_COUNT(Shots3) },
+			EPartner::Scientist, true, false, false, TEXT("Voices. Real ones."), Shots3, UE_ARRAY_COUNT(Shots3),
+			{ TEXT("Plate"), 0.85f, 1.1f, 0.95f, 1.f, TEXT("crate net pipes") } },
 		{ TEXT("The Safeguard Revealed"), TEXT("The visitor from the village is following."), TEXT("You carry what is left of her work."), Map4, UE_ARRAY_COUNT(Map4), People4, UE_ARRAY_COUNT(People4),
-			EPartner::Scientist, true, true, false, TEXT("I know that walk. Keep moving."), Shots4, UE_ARRAY_COUNT(Shots4) },
+			EPartner::Scientist, true, true, false, TEXT("I know that walk. Keep moving."), Shots4, UE_ARRAY_COUNT(Shots4),
+			{ TEXT("Concrete"), 0.42f, 1.35f, 0.6f, 0.72f, TEXT("rubble pipes sign") } },
 		{ TEXT("Transformation"), TEXT("She came back as one of them."), TEXT("She stops at the last door. She cannot cross it."), Map5, UE_ARRAY_COUNT(Map5), People5, UE_ARRAY_COUNT(People5),
-			EPartner::Guardian, true, false, false, TEXT("I remember you. Mostly."), Shots5, UE_ARRAY_COUNT(Shots5) },
+			EPartner::Guardian, true, false, false, TEXT("I remember you. Mostly."), Shots5, UE_ARRAY_COUNT(Shots5),
+			{ TEXT("Growth"), 0.68f, 1.15f, 0.8f, 0.9f, TEXT("growth growth pipes") } },
 		{ TEXT("The Edge"), TEXT("Take the child to the edge of the City."), TEXT("The child breathes in. The City continues."), Map6, UE_ARRAY_COUNT(Map6), People6, UE_ARRAY_COUNT(People6),
-			EPartner::Child, false, false, false, TEXT("Is it far?"), Shots6, UE_ARRAY_COUNT(Shots6) },
+			EPartner::Child, false, false, false, TEXT("Is it far?"), Shots6, UE_ARRAY_COUNT(Shots6),
+			{ TEXT("Concrete"), 1.75f, 1.1f, 1.35f, 1.4f, TEXT("rubble sign crate") } },
 	};
 	static constexpr int32 Count = UE_ARRAY_COUNT(All);
+
+	/** Shown after the last act and from the title screen. A line that starts with # is a heading. */
+	static const TCHAR* const Credits[] =
+	{
+		TEXT("#BLAME!"), TEXT("an adaptation"), TEXT(""),
+		TEXT("#A final year project by"), TEXT("Zainab Naveed"), TEXT("Syed Qurat ul Ain"), TEXT(""),
+		TEXT("Air University, Islamabad"), TEXT(""),
+		TEXT("#Based on the manga BLAME! by"), TEXT("Tsutomu Nihei"), TEXT(""),
+		TEXT("A non-commercial student fan work."), TEXT("Not made or approved by the rights holders."), TEXT(""),
+		TEXT("#Made with"), TEXT("Unreal Engine"), TEXT("Blender"), TEXT("three.js"), TEXT("eSpeak NG"), TEXT(""),
+		TEXT("Code, models, music and placeholder voices"), TEXT("made with help from Claude, an AI by Anthropic"), TEXT(""),
+		TEXT("Thank you for walking."),
+	};
+	static constexpr int32 CreditCount = UE_ARRAY_COUNT(Credits);
 }

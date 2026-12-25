@@ -28,9 +28,9 @@ def add_shape(bm, s, fine=True):
     elif s[0] == 'limb':
         a, b, ra, rb = s[1:]
         q = (b - a).to_track_quat('Z', 'Y')
-        bmesh.ops.create_cone(bm, cap_ends=True, segments=20 if fine else 9, radius1=ra, radius2=rb, depth=(b - a).length, matrix=Matrix.LocRotScale((a + b) / 2, q, None))
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=20 if fine else (5 if max(ra, rb) < 3 else 9), radius1=ra, radius2=rb, depth=(b - a).length, matrix=Matrix.LocRotScale((a + b) / 2, q, None))
         for p, r in ((a, ra), (b, rb)):
-            if not fine and r < 2:
+            if not fine and r < 2.6:
                 continue
             bmesh.ops.create_uvsphere(bm, u_segments=20 if fine else 9, v_segments=12 if fine else 6, radius=r, matrix=Matrix.Translation(p))
     else:
@@ -204,6 +204,37 @@ def weapon():
     # Points along x. The grip is at the origin.
     build('emitter', [block((0, 0, 0), (30, 4.6, 8.6), bevel=1), block((-11, 0, -7.4), (6.4, 3.8, 12), (0, 16, 0), 1), block((19, 0, 1), (15, 3.8, 5.4), bevel=.8), limb((10, 0, 1), (31, 0, 1), 1.9, 1.5), limb((30, 0, 1), (32.5, 0, 1), 2.5, 2.5), block((-2, 0, 5.2), (24, 2.4, 2.4), bevel=.5), block((4, 0, -4.8), (9, 3.4, 3), (0, 0, 0), .6)] + mirror([block((2, 2.6, .6), (17, .8, 4), bevel=.2), block((-12, 2.5, 1), (5, .8, 5), bevel=.2)]))
 
+def props():
+    # Scenery. The origin is on the floor, x points away from the wall behind it.
+    build('prop_pipes', [limb((-14, y, 0), (-14, y, h), r, r) for y, h, r in ((-34, 250, 9), (-10, 290, 6), (8, 230, 5), (30, 270, 11))] + [limb((-14, -34, 250), (-34, -34, 262), 9, 9), limb((-14, 30, 270), (-34, 30, 282), 11, 11), limb((-14, 8, 230), (-34, 8, 236), 5, 5), block((-12, 0, 70), (30, 96, 8), bevel=1), block((-12, 0, 190), (30, 96, 8), bevel=1), limb((-5, 30, 118), (12, 30, 118), 3, 3)] + [limb((12, 30, 118), (12, 30 + 15 * math.cos(a), 118 + 15 * math.sin(a)), 2.1, 2.1) for a in (0, 1.57, 3.14, 4.71)])
+    chunks = []
+    for i in range(15):
+        a, d = i * 2.4, 14 + 5.2 * i
+        s = 40 - 2 * i
+        chunks.append(block((d * math.cos(a) * .55, d * math.sin(a), s * .28), (s, s * .8, s * .6), (17 * i, 31 * i, 53 * i), 2))
+    build('prop_rubble', chunks + [limb((-10, -40, 10), (22, 30, 58), 1.6, 1.6), limb((0, 20, 8), (-20, 52, 62), 1.6, 1.6)])
+    bars = [block((-23.5, -38 + 76 * ((i * 37) % 100) / 100, 262 - 14 * (i // 5) - 3), (1.6, 6 + (i * 13) % 12, 5), bevel=0) for i in range(20)]
+    build('prop_sign', [block((-26, 0, 238), (5, 100, 66), (0, 0, 2), 1.4), limb((-30, -40, 271), (-30, -40, 292), 1.4, 1.4), limb((-30, 40, 271), (-30, 40, 292), 1.4, 1.4)] + bars)
+    build('prop_desk', [block((0, 0, 73), (58, 124, 5), bevel=1), block((0, -48, 36), (52, 24, 70), bevel=1.4), block((0, 57, 36), (52, 4, 70), bevel=1)] + [block((27, -48, 16 + 21 * i), (2, 20, 17), bevel=.6) for i in range(3)]
+          + [block((-10, 12, 98), (6, 48, 34), (0, -8, 0), 1.6), block((-10, 12, 79), (14, 18, 8), bevel=1), block((14, 14, 77), (15, 40, 3), (0, 0, 5), .8), block((8, -46, 80), (24, 18, 9), (0, 0, 17), .5)])
+    build('prop_chair', [block((6, 0, 26), (42, 42, 6), (62, 0, 20), 2), block((-10, 22, 28), (40, 5, 46), (62, 0, 20), 2), limb((6, 0, 26), (24, -24, 14), 2.4, 2.4)] + [limb((24, -24, 14), (24 + 21 * math.cos(a), -24 + 8 * math.sin(a), 14 + 13 * math.sin(a)), 1.8, 1.8) for a in (0, 1.26, 2.5, 3.8, 5)])
+    build('prop_cabinet', [block((-6, -21, 90), (46, 40, 180), bevel=1.6), block((-6, 21, 66), (46, 40, 132), bevel=1.6)] + [block((18, -21, 20 + 35 * i), (3, 35, 31), bevel=.8) for i in range(5)] + [block((18 + 14 * (i == 1), 21, 20 + 32 * i), (3 + 26 * (i == 1), 35, 28), bevel=.8) for i in range(4)] + [block((21 + 26 * (i == 1), 21, 24 + 32 * i), (3, 12, 2), bevel=0) for i in range(4)])
+    build('prop_crate', [block((-2, -26, 27), (54, 54, 54), bevel=2), block((-6, -30, 75), (42, 44, 42), (0, 0, 14), 2), limb((0, 34, 3), (0, 34, 78), 24, 24), limb((0, 34, 24), (0, 34, 27), 26, 26), limb((0, 34, 54), (0, 34, 57), 26, 26)] + [block((26, -26, z), (4, 58, 7), bevel=.8) for z in (8, 46)])
+    build('prop_net', [limb((-16, -62, 0), (-16, -62, 205), 4, 4), limb((-16, 62, 0), (-16, 62, 205), 4, 4), limb((-16, -70, 200), (-16, 70, 200), 4, 4)] + [limb((-16 + 3 * math.sin(k), -56 + 14 * k, 200), (-10 + 6 * math.sin(k * 2.1), -53 + 14 * k + 5 * math.sin(k), 200 - 95 - 40 * abs(math.sin(k * 1.7))), 1.9, 1.5) for k in range(9)]
+          + [limb((-12 + 13 * math.cos(a), -30 + 13 * math.sin(a), 4 + a), (-12 + 13 * math.cos(a + .7), -30 + 13 * math.sin(a + .7), 4.7 + a), 2, 2) for a in [k * .7 for k in range(18)]])
+    build('prop_stove', [limb((0, 0, 14), (0, 0, 66), 25, 25), limb((0, 0, 66), (0, 0, 70), 27, 27), limb((-18, 0, 70), (-18, 0, 250), 6, 6), limb((8, 0, 72), (8, 0, 90), 14, 15), block((24, 0, 36), (6, 22, 17), bevel=1.4)] + [limb((14 * math.cos(a), 14 * math.sin(a), 14), (21 * math.cos(a), 21 * math.sin(a), 0), 2.2, 2.2) for a in (.8, 2.4, 4, 5.5)])
+    sculpt('prop_bedroll', [ball((0, 0, 5), (34, 88, 6)), ball((2, 14, 12), (32, 62, 9)), ball((-2, -68, 13), (20, 16, 9))], 700, 2, 2.4, (1, 1, 1))
+    roots = []
+    for k in range(7):
+        y = -66 + 22 * k; p = Vector((-26, y, 0)); r = 11 + 4 * math.sin(k * 2.3)
+        for i in range(8):
+            q = p + Vector((9 * math.sin(i * 1.1 + k), 11 * math.sin(i * .9 + k * 1.7), 38 + 5 * math.sin(k)))
+            q.x = min(8, max(-32, q.x)); roots.append(limb(p, q, r * (1 - i * .1), r * (.92 - i * .1))); p = q
+    sculpt('prop_growth', roots + [ball((-24, 0, 60), (16, 46, 50)), ball((-22, 26, 150), (13, 30, 38))], 1500, 2.4, 3.0, (.6, .6, 1.4), 2)
+    # A cable that spans one tile along y and sags.
+    line = [Vector((3 * math.sin(i), -200 + 20 * i, -78 * (1 - ((i - 10) / 10) ** 2))) for i in range(21)]
+    build('prop_cable', [limb(line[i], line[i + 1], 2.4, 2.4) for i in range(20)] + [limb(line[i] + Vector((9, 0, -10 * (1 - ((i - 10) / 10) ** 2))), line[i + 1] + Vector((9, 0, -10 * (1 - ((i - 9) / 10) ** 2))), 1.4, 1.4) for i in range(20)])
+
 # joint name: [(mesh, surface)]. Limb joints are used for both sides. Surfaces: cloth, skin, metal, dark, glow
 CLOTH_LIMBS = {'upperarm': [('upperarm', 'cloth')], 'forearm': [('forearm', 'cloth'), ('hand', 'skin')], 'thigh': [('thigh', 'cloth')], 'shin': [('shin', 'cloth')]}
 PLATE_LIMBS = {'upperarm': [('upperarm_thin', 'dark')], 'forearm': [('forearm_plate', 'metal'), ('hand_long', 'dark')], 'thigh': [('thigh_plate', 'metal')], 'shin': [('shin_plate', 'metal')]}
@@ -249,7 +280,7 @@ def export_only():
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    people(); armoured(); machines(); weapon()
+    people(); armoured(); machines(); weapon(); props()
     export_only()
     # Spread the parts out so the file is easy to browse. Positions are ignored by the export.
     for i, o in enumerate(sorted(bpy.data.objects, key=lambda o: o.name)):

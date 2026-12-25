@@ -59,9 +59,16 @@ void ACityGenerator::Build(const CityActs::FAct& Act)
 
 	Rows = Act.Height;
 	Rng.Initialize(4711 + Rows * 13);
-	for (const float Grey : { 0.05f, 0.11f, 0.17f, 0.24f })
+	LampPower *= Act.Look.Lamps;
+	const FString WallName(Act.Look.Walls);
+	CityLook::ESurface Walls = CityLook::ESurface::Concrete;
+	if (WallName == TEXT("Panel")) { Walls = CityLook::ESurface::Panel; }
+	if (WallName == TEXT("Plate")) { Walls = CityLook::ESurface::Plate; }
+	if (WallName == TEXT("Growth")) { Walls = CityLook::ESurface::Growth; }
+	for (const float Tone : { 0.05f, 0.11f, 0.17f, 0.24f })
 	{
-		const CityLook::ESurface Surface = Grey > 0.2f ? CityLook::ESurface::Metal : CityLook::ESurface::Concrete;
+		const float Grey = Tone * Act.Look.Stone;
+		const CityLook::ESurface Surface = Tone > 0.2f ? CityLook::ESurface::Metal : Walls;
 		Shades.Add(CityLook::Paint(this, Surface, FLinearColor(Grey * 0.96f, Grey, Grey * 1.05f)));
 	}
 
@@ -108,7 +115,8 @@ void ACityGenerator::Build(const CityActs::FAct& Act)
 
 	AddFoundations(Act);
 	AddDistantCity();
-	AddLighting();
+	AddProps(Act);
+	AddLighting(Act.Look);
 
 	for (int32 i = 0; i < 140; ++i)
 	{
@@ -227,7 +235,7 @@ void ACityGenerator::AddLamp(const FVector& At)
 	Lamp->SetupAttachment(RootComponent);
 	Lamp->SetRelativeLocation(At + FVector(0.f, 0.f, 545.f));
 	Lamp->SetIntensityUnits(ELightUnits::Unitless);
-	Lamp->SetIntensity(45000.f);
+	Lamp->SetIntensity(LampPower);
 	Lamp->SetLightColor(FLinearColor(0.86f, 0.94f, 1.f));
 	Lamp->SetAttenuationRadius(2400.f);
 	Lamp->MaxDrawDistance = 11000.f;
@@ -235,14 +243,97 @@ void ACityGenerator::AddLamp(const FVector& At)
 	Lamp->RegisterComponent();
 }
 
-void ACityGenerator::AddLighting()
+/** Furnishes the act: props against walls, cables across gaps. Web/city.js uses the same rule, so both versions match. */
+void ACityGenerator::AddProps(const CityActs::FAct& Act)
+{
+	const auto Roll = [](int32 Row, int32 Col, uint32 Salt)
+	{
+		return static_cast<int32>(((static_cast<uint32>(Row + 7) * 73856093u) ^ (static_cast<uint32>(Col + 3) * 19349663u) ^ ((Salt + 1u) * 83492791u)) % 1000u);
+	};
+	const auto IsSolid = [this](int32 Row, int32 Col)
+	{
+		const FCityCell* Data = Find(FIntPoint(Row, Col));
+		return Data && (Data->bUnbreakable || Data->Mark == TEXT('#'));
+	};
+	TArray<FString> ActProps;
+	FString(Act.Look.Props).ParseIntoArray(ActProps, TEXT(" "));
+	const TArray<FString> PocketProps = { TEXT("bedroll"), TEXT("crate"), TEXT("stove") };
+	const float Stone = Act.Look.Stone;
+	UMaterialInstanceDynamic* Metal = CityLook::Paint(this, CityLook::ESurface::Metal, FLinearColor(0.1f * Stone, 0.1f * Stone, 0.106f * Stone));
+	UMaterialInstanceDynamic* Soft = CityLook::Paint(this, CityLook::ESurface::Cloth, FLinearColor(0.08f * Stone, 0.08f * Stone, 0.085f * Stone));
+	UMaterialInstanceDynamic* Black = CityLook::Paint(this, CityLook::ESurface::Cloth, FLinearColor(0.02f, 0.02f, 0.021f));
+
+	for (int32 Row = 0; Row < Rows; ++Row)
+	{
+		if (!FString(Act.Lines[Row]).Contains(TEXT("@")))
+		{
+			continue;
+		}
+		for (int32 Col = 0; Col < CityActs::Width; ++Col)
+		{
+			const FCityCell* Cell = Find(FIntPoint(Row, Col));
+			if (!Cell || !Cell->bFloor || Cell->Mark == TEXT('#') || Cell->IsGate() || Cell->bCover)
+			{
+				continue;
+			}
+			const FVector Base = CellToWorld(FIntPoint(Row, Col));
+			if (IsSolid(Row, Col - 1) && Roll(Row, Col, 0) < (Cell->bPocket ? 350 : 170))
+			{
+				int32 End = Col;
+				while (End < CityActs::Width && !IsSolid(Row, End))
+				{
+					++End;
+				}
+				const int32 Span = End - Col;
+				if (Span <= 9)
+				{
+					const FVector At(Base.X + Roll(Row, Col, 1) % 200 - 100, Base.Y + (Span - 1) * 0.5f * TileSize, 560.f + Roll(Row, Col, 2) % 260);
+					if (UStaticMeshComponent* Cable = CityLook::AddModel(this, RootComponent, TEXT("prop_cable"), Black))
+					{
+						Cable->SetRelativeLocation(At);
+						Cable->SetRelativeScale3D(FVector(1.f, static_cast<float>(Span), 1.f));
+					}
+				}
+			}
+
+			const bool bPlain = Cell->Mark == TEXT('.') || Cell->Mark == TEXT('h') || Cell->Mark == TEXT('s');
+			if (!bPlain || Roll(Row, Col, 3) >= (Cell->bPocket ? 520 : 480))
+			{
+				continue;
+			}
+			struct FSide { int32 Row; int32 Col; float Yaw; };
+			for (const FSide& Side : { FSide{ 1, 0, 180.f }, FSide{ -1, 0, 0.f }, FSide{ 0, 1, -90.f }, FSide{ 0, -1, 90.f } })
+			{
+				if (!IsSolid(Row + Side.Row, Col + Side.Col))
+				{
+					continue;
+				}
+				const TArray<FString>& Set = Cell->bPocket ? PocketProps : ActProps;
+				if (Set.Num() > 0)
+				{
+					const FString& Kind = Set[Roll(Row, Col, 4) % Set.Num()];
+					const bool bSoft = Kind == TEXT("bedroll") || Kind == TEXT("rubble") || Kind == TEXT("growth");
+					if (UStaticMeshComponent* Prop = CityLook::AddModel(this, RootComponent, FString(TEXT("prop_")) + Kind, bSoft ? Soft : Metal))
+					{
+						Prop->SetRelativeLocation(Base + FVector(Side.Row * 168.f, Side.Col * 168.f, 0.f));
+						Prop->SetRelativeRotation(FRotator(0.f, Side.Yaw, 0.f));
+						FindMutable(FIntPoint(Row + Side.Row, Col + Side.Col))->Props.Add(Prop);
+					}
+				}
+				break;
+			}
+		}
+	}
+}
+
+void ACityGenerator::AddLighting(const CityActs::FLook& ActLook)
 {
 	// One faint light from high above. The haze does the rest.
 	UDirectionalLightComponent* Sky = NewObject<UDirectionalLightComponent>(this);
 	Sky->SetMobility(EComponentMobility::Movable);
 	Sky->SetupAttachment(RootComponent);
 	Sky->SetRelativeRotation(FRotator(-68.f, 35.f, 0.f));
-	Sky->SetIntensity(0.4f);
+	Sky->SetIntensity(0.4f * FMath::Lerp(1.f, ActLook.Haze, 0.7f));
 	Sky->SetLightColor(FLinearColor(0.8f, 0.9f, 1.f));
 	Sky->SetCastShadows(false);
 	Sky->RegisterComponent();
@@ -251,9 +342,9 @@ void ACityGenerator::AddLighting()
 	if (FogActor)
 	{
 		UExponentialHeightFogComponent* Fog = FogActor->GetComponent();
-		Fog->SetFogDensity(0.07f);
+		Fog->SetFogDensity(0.07f * ActLook.Thickness);
 		Fog->SetFogHeightFalloff(0.001f);
-		Fog->SetFogInscatteringColor(FLinearColor(0.05f, 0.056f, 0.064f));
+		Fog->SetFogInscatteringColor(FLinearColor(0.05f, 0.056f, 0.064f) * ActLook.Haze);
 		Fog->SetFogMaxOpacity(1.f);
 		Fog->SetStartDistance(500.f);
 		Fog->SetVolumetricFog(true);
@@ -482,6 +573,10 @@ void ACityGenerator::PlaceWall(const FIntPoint& Cell, FCityCell& Data)
 	const float Drop = Data.IsGate() && !Data.bWall ? GateHeight + FloorThickness + 10.f : 0.f;
 	Data.Wall->SetRelativeLocation(Base + FVector(0.f, 0.f, Bottom + Height * 0.5f - Drop));
 	Data.Wall->SetRelativeScale3D(FVector(TileSize, TileSize, Height) / 100.f);
+	for (UStaticMeshComponent* Prop : Data.Props)
+	{
+		Prop->SetVisibility(!Data.bCarved);
+	}
 	Data.Wall->SetVisibility(!bGone);
 	Data.Wall->SetCollisionEnabled(bGone ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
 }

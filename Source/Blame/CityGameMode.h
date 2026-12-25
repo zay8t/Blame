@@ -18,13 +18,13 @@ enum class EUnitKind : uint8;
 
 enum class ECityPhase : uint8 { Title, Scene, Playing, Lost, ActDone, Ended };
 enum class ELoss : uint8 { Caught, Fell, ChildTaken };
-enum class EMenuPage : uint8 { None, Main, Pause, Settings, Acts, Controls };
+enum class EMenuPage : uint8 { None, Main, Pause, Settings, Acts, Controls, Credits };
 enum class EMenuItem : uint8
 {
 	Continue, NewGame, Acts, Settings, Controls, Quit,
 	Resume, Retry, ToTitle,
 	Volume, Sensitivity, InvertY, Brightness, Quality, Fullscreen,
-	Voices, Difficulty, Rebind, ResetKeys,
+	Voices, Music, Credits, Difficulty, Rebind, ResetKeys,
 	PlayAct, Back
 };
 
@@ -65,6 +65,7 @@ public:
 	/** 1 while the act's title card is showing, fading to 0. */
 	float GetCardAlpha() const;
 	float GetTremor() const;
+	float GetPhaseTime() const { return PhaseTime; }
 	float GetFade() const { return Fade; }
 	const FString& GetLine() const { return Line; }
 	const FString& GetPrompt() const { return Prompt; }
@@ -108,6 +109,7 @@ private:
 	FKey KeyFor(int32 Control) const;
 	void MapKey(int32 Control, const FKey& Key, bool bAdd) const;
 	void ChangeKey(int32 Control, const FKey& Key);
+	void Teach(const AWanderer* Player, float DeltaSeconds);
 	void LogPlaytest(const FString& Text) const;
 	void SpawnUnits();
 	ASafeguardUnit* SpawnUnit(EUnitKind Kind, const FVector& From, const FVector& To);
@@ -160,6 +162,9 @@ private:
 	uint64 WaitingFrom = 0;
 	CityActs::EScene SceneKind = CityActs::EScene::Intro;
 	bool bClosing = false;
+	int32 Lesson = 0;            // first steps, act 1 only
+	float LessonTime = -1.f;     // below zero while waiting for its place
+	float LessonYaw = 0.f;
 	bool bPartnerSaved = false;
 	bool bHunterRevealed = false;
 	bool bToldIntro = false;

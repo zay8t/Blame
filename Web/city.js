@@ -22,15 +22,15 @@ for (const k in TEXTURES) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
 }
 /** Projects the concrete texture from three sides, so blocks of any size line up. */
-function worldMaterial() {
+function worldMaterial(walls) {
   const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
   m.onBeforeCompile = s => {
-    s.uniforms.tex = { value: Tex.concrete };
+    s.uniforms.tex = { value: Tex.concrete }; s.uniforms.side = { value: Tex[walls] };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 wp;varying vec3 wn;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 q=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nq=instanceMatrix*q;\n#endif\nwp=(modelMatrix*q).xyz;wn=normal;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tex;varying vec3 wp;varying vec3 wn;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tex;uniform sampler2D side;varying vec3 wp;varying vec3 wn;')
       .replace('#include <map_fragment>', `vec3 u=wp/800.;vec3 a=abs(wn);
-vec3 g=a.y>.5?texture2D(tex,u.xz).rgb:(a.x>.5?texture2D(tex,u.zy).rgb:texture2D(tex,u.xy).rgb);
+vec3 g=a.y>.5?texture2D(tex,u.xz).rgb:(a.x>.5?texture2D(side,u.zy).rgb:texture2D(side,u.xy).rgb);
 diffuseColor.rgb*=g*2.3;
 if(a.y<.5)diffuseColor.rgb*=mix(.55,1.,smoothstep(0.,320.,abs(wp.y)));`);
   };
@@ -141,7 +141,7 @@ class City {
   point(m, other) { const f = this.find(m)[0]; return f ? this.pos(...f) : other; }
 
   build() {
-    const G = [.09, .17, .26, .36];
+    const G = [.09, .17, .26, .36].map(g => g * this.act.look.stone);
     this.cells = [];
     this.act.map.forEach((line, r) => [...line].forEach((m, c) => {
       (this.marks[m] ||= []).push([r, c]);
@@ -171,11 +171,35 @@ class City {
       }
     }
     for (const e of this.find('E')) this.box(add(this.pos(...e), V(0, 0, -20600)), V(900, 900, 41000), G[0]);
-    this.distance(G); this.flush();
+    this.distance(G); this.flush(); this.dress();
 
     const N = 140; this.bits = new THREE.InstancedMesh(SHAPES.cube, new THREE.MeshLambertMaterial({ color: 0x8b9095 }), N);
     this.bits.frustumCulled = false; this.debris = Array.from({ length: N }, () => ({ life: 0, p: V(), v: V(), s: rand(5, 26) })); this.next = 0;
     this.group.add(this.bits); this.drawBits();
+  }
+  /** Furnishes the act: props against walls, cables across gaps. The same rule runs in Unreal, so both versions match. */
+  dress() {
+    const roll = (r, c, k) => ((Math.imul(r + 7, 73856093) ^ Math.imul(c + 3, 19349663) ^ Math.imul(k + 1, 83492791)) >>> 0) % 1000, sets = {}, solid = (r, c) => { const d = this.get(r, c); return d && !d.gate && (d.hard || d.m === '#'); };
+    const add1 = (kind, p, yaw, stretch, wall) => { (sets[kind] ||= []).push({ p, yaw, stretch }); if (wall) (wall.props ||= []).push([kind, sets[kind].length - 1]); };
+    for (const c of this.cells) {
+      if (!c.floor || c.wall || c.gate || c.cover || !this.act.map[c.r].includes('@')) continue;
+      const cable = solid(c.r, c.c - 1) && !solid(c.r, c.c) && roll(c.r, c.c, 0) < (c.pocket ? 350 : 170);
+      if (cable) { let e = c.c; while (e < COLS && !solid(c.r, e)) e++; const n = e - c.c; if (n <= 9) add1('cable', V(c.r * TILE + roll(c.r, c.c, 1) % 200 - 100, (c.c + (n - 1) / 2 - MID) * TILE, 560 + roll(c.r, c.c, 2) % 260), 0, n); }
+      if (!'.hs'.includes(c.m) || roll(c.r, c.c, 3) >= (c.pocket ? 520 : 480)) continue;
+      const side = [[1, 0, 180], [-1, 0, 0], [0, 1, -90], [0, -1, 90]].find(([x, y]) => solid(c.r + x, c.c + y)); if (!side) continue;
+      const set = c.pocket ? ['bedroll', 'crate', 'stove'] : this.act.look.props, kind = set[roll(c.r, c.c, 4) % set.length], o = this.pos(c.r, c.c);
+      add1(kind, V(o.x + side[0] * 168, o.y + side[1] * 168), side[2], 1, this.get(c.r + side[0], c.c + side[1]));
+    }
+    this.props = {}; const grey = { growth: .16, rubble: .3, sign: .3, bedroll: .2 };
+    for (const k in sets) {
+      const g = (grey[k] || .22) * this.act.look.stone, mat = k === 'bedroll' ? clothMat(g) : k === 'rubble' || k === 'growth' || k === 'cable' ? plainMat(k === 'cable' ? .05 : g) : metalMat(g);
+      const m = this.props[k] = new THREE.InstancedMesh(part('prop_' + k), mat, sets[k].length); m.frustumCulled = false; m.userData.list = sets[k];
+      sets[k].forEach((s, i) => this.placeProp(k, i, true)); this.group.add(m);
+    }
+  }
+  placeProp(kind, i, show) {
+    const m = this.props[kind], s = m.userData.list[i], q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -s.yaw * D2R), k = show ? 1 : 0;
+    m.setMatrixAt(i, new THREE.Matrix4().compose(toThree(s.p), q, new THREE.Vector3(kind === 'cable' ? s.stretch * k : k, k, k))); m.instanceMatrix.needsUpdate = true;
   }
   detail(base, top, G) {
     if (this.rng() < .35) this.box(add(base, V(0, 0, this.pick(600, top))), V(450, 450, this.pick(30, 110)), G[this.rng() * 4 | 0]);
@@ -201,7 +225,7 @@ class City {
   }
   flush() {
     const make = (list, geo) => {
-      const m = new THREE.InstancedMesh(geo, City.mat ||= worldMaterial(), list.length); m.frustumCulled = false;
+      const m = new THREE.InstancedMesh(geo, (City.mats ||= {})[this.act.look.walls] ||= worldMaterial(this.act.look.walls), list.length); m.frustumCulled = false;
       list.forEach((b, i) => m.setColorAt(i, new THREE.Color(b.g * .96, b.g, b.g * 1.05))); this.group.add(m); return m;
     };
     this.boxMesh = make(this.boxes, SHAPES.cube); this.pipeMesh = make(this.pipes, SHAPES.cyl);
@@ -216,6 +240,7 @@ class City {
     const b = this.boxes[c.wallBox], base = this.pos(c.r, c.c), low = c.carved ? DOOR : c.gate ? 0 : c.hard ? -1600 : -100, h = c.h - low;
     const drop = c.gate ? (GATE + 110) * (1 - shutAmount) : 0;
     b.c = add(base, V(0, 0, low + h / 2 - drop)); b.s = V(TILE, TILE, h); b.show = !(c.carved && c.gate); this.draw(c.wallBox);
+    c.props?.forEach(([k, i]) => this.placeProp(k, i, !c.carved));
   }
 
   // ---- questions about the grid
@@ -338,7 +363,7 @@ class City {
 
 // ------------------------------------------------------------ sound, all synthesised
 class Sound {
-  constructor() { this.volume = .8; this.voiceOn = true; this.ear = { p: V(), yaw: 0 }; this.cache = {}; }
+  constructor() { this.volume = .8; this.voiceOn = this.musicOn = true; this.want = ''; this.ear = { p: V(), yaw: 0 }; this.cache = {}; }
   /** Must be called from a click, tap or key press. */
   wake() {
     try {
@@ -382,13 +407,20 @@ class Sound {
   async load() {
     if (!this.ctx || !window.CLIPS || this.loaded) return; this.loaded = true; this.voices = {};
     const bring = async (from, to) => { for (const k in from) try { to[k] = await this.ctx.decodeAudioData(Uint8Array.from(atob(from[k]), c => c.charCodeAt(0)).buffer); } catch { /* skip a clip this browser cannot read */ } };
-    await bring(CLIPS.sounds, this.cache); await bring(CLIPS.voices, this.voices);
+    this.tunes = {}; await bring(CLIPS.sounds, this.cache); await bring(CLIPS.voices, this.voices); await bring(CLIPS.music, this.tunes); const w = this.want; this.want = ''; if (w) this.music(w);
   }
   /** Speaks a line if it has a recording. A new line cuts off the last one. */
   speak(text) {
     try { this.talking?.stop(); } catch { /* already over */ } this.talking = null; if (!this.ctx || !this.voiceOn || !text) return;
     const b = this.voices?.[text.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40)]; if (!b) return;
     const s = this.talking = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = b; g.gain.value = .95; s.connect(g).connect(this.out); s.start();
+  }
+  /** Fades to a piece of music, or to silence with ''. Title and chase repeat, the ending plays once. */
+  music(name) {
+    if (name === this.want) return; this.want = name; if (!this.ctx) return; const t = this.ctx.currentTime, old = this.tune;
+    if (old) { old.g.gain.cancelScheduledValues(t); old.g.gain.setValueAtTime(old.g.gain.value, t); old.g.gain.linearRampToValueAtTime(0, t + 3); old.s.stop(t + 3.1); this.tune = null; }
+    const b = name && this.musicOn && this.tunes?.[name]; if (!b) return;
+    const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = b; s.loop = name !== 'ending'; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(name === 'chase' ? .42 : .55, t + (name === 'chase' ? .8 : 3)); s.connect(g).connect(this.out); s.start(); this.tune = { s, g };
   }
   play(name, volume = 1, pan = 0) {
     if (!this.ctx || volume < .005) return;

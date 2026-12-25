@@ -24,6 +24,7 @@ public:
 	UPROPERTY() bool bInvertY = false;
 	UPROPERTY() bool bFullscreen = false;
 	UPROPERTY() bool bVoices = true;
+	UPROPERTY() bool bMusic = true;
 	/** 0 easy, 1 normal, 2 hard. */
 	UPROPERTY() int32 Difficulty = 1;
 	/** Changed keys, in the order of CityKeys::All. Empty means the default. */

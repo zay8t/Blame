@@ -30,19 +30,40 @@ UStaticMesh* CityLook::Shape(EShape Kind)
 	return LoadObject<UStaticMesh>(nullptr, Paths[static_cast<int32>(Kind)]);
 }
 
+namespace
+{
+	UMaterialInterface* LoadSurface(CityLook::ESurface Surface)
+	{
+		static const TCHAR* const Paths[] =
+		{
+			TEXT("/Game/City/M_Concrete.M_Concrete"),
+			TEXT("/Game/City/M_Metal.M_Metal"),
+			TEXT("/Game/City/M_Cloth.M_Cloth"),
+			TEXT("/Game/City/M_Panel.M_Panel"),
+			TEXT("/Game/City/M_Plate.M_Plate"),
+			TEXT("/Game/City/M_Growth.M_Growth"),
+			TEXT("/Game/City/M_Flake.M_Flake"),
+			TEXT("/Game/City/M_Leaf.M_Leaf"),
+			TEXT("/Game/City/M_Smoke.M_Smoke"),
+			TEXT("/Game/City/M_Haze.M_Haze"),
+		};
+		return LoadObject<UMaterialInterface>(nullptr, Paths[static_cast<int32>(Surface)], nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+}
+
+bool CityLook::Has(ESurface Surface)
+{
+	return LoadSurface(Surface) != nullptr;
+}
+
 UMaterialInstanceDynamic* CityLook::Paint(UObject* Outer, ESurface Surface, const FLinearColor& Tint)
 {
-	static const TCHAR* const Paths[] =
-	{
-		TEXT("/Game/City/M_Concrete.M_Concrete"),
-		TEXT("/Game/City/M_Metal.M_Metal"),
-		TEXT("/Game/City/M_Cloth.M_Cloth"),
-		TEXT("/Game/City/M_Panel.M_Panel"),
-		TEXT("/Game/City/M_Plate.M_Plate"),
-		TEXT("/Game/City/M_Growth.M_Growth"),
-	};
 	// Made by Tools/Unreal/make_materials.py. Without it the game still runs, in flat colours.
-	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, Paths[static_cast<int32>(Surface)], nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UMaterialInterface* Base = LoadSurface(Surface);
+	if (!Base && (Surface == ESurface::Flake || Surface == ESurface::Leaf))
+	{
+		Base = LoadSurface(Surface == ESurface::Flake ? ESurface::Metal : ESurface::Cloth);
+	}
 	if (!Base)
 	{
 		Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
@@ -166,7 +187,7 @@ void FCityFigure::Build(AActor* Body, USceneComponent* Parent, const FFigureStyl
 	{
 		return;
 	}
-	UMaterialInstanceDynamic* Metal = Paint(Body, ESurface::Metal, Style.bArmour ? Style.Cloth : FLinearColor(0.09f, 0.092f, 0.096f));
+	UMaterialInstanceDynamic* Metal = Paint(Body, Style.bArmour ? ESurface::Flake : ESurface::Metal, Style.bArmour ? Style.Cloth : FLinearColor(0.09f, 0.092f, 0.096f));
 	UMaterialInstanceDynamic* Dark = Paint(Body, ESurface::Cloth, FLinearColor(0.02f, 0.02f, 0.022f));
 	if (Style.bArmour)
 	{

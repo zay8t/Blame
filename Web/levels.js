@@ -112,6 +112,7 @@ const ACTS = [
    "thick": 1.0,
    "lamps": 1.0,
    "stone": 1.0,
+   "wet": 0.42,
    "props": [
     "pipes",
     "rubble",
@@ -265,6 +266,7 @@ const ACTS = [
    "thick": 0.9,
    "lamps": 1.1,
    "stone": 1.15,
+   "wet": 0.24,
    "props": [
     "desk",
     "cabinet",
@@ -413,6 +415,7 @@ const ACTS = [
    "thick": 1.1,
    "lamps": 0.95,
    "stone": 1.0,
+   "wet": 0.62,
    "props": [
     "crate",
     "net",
@@ -584,6 +587,7 @@ const ACTS = [
    "thick": 1.35,
    "lamps": 0.6,
    "stone": 0.72,
+   "wet": 0.5,
    "props": [
     "rubble",
     "pipes",
@@ -724,6 +728,7 @@ const ACTS = [
    "thick": 1.15,
    "lamps": 0.8,
    "stone": 0.9,
+   "wet": 0.52,
    "props": [
     "growth",
     "growth",
@@ -914,6 +919,7 @@ const ACTS = [
    "thick": 1.1,
    "lamps": 1.35,
    "stone": 1.4,
+   "wet": 0.3,
    "props": [
     "rubble",
     "sign",

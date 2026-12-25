@@ -12,7 +12,9 @@ namespace CityLook
 {
 	enum class EShape : uint8 { Cube, Cylinder, Cone, Sphere };
 	/** Which generated texture set to use. Falls back to a plain colour if it was not generated. */
-	enum class ESurface : uint8 { Concrete, Metal, Cloth, Panel, Plate, Growth };
+	enum class ESurface : uint8 { Concrete, Metal, Cloth, Panel, Plate, Growth, Flake, Leaf, Smoke, Haze };
+	/** True if this material was made. Smoke and Haze have no plain version, so check before adding them. */
+	bool Has(ESurface Surface);
 
 	UStaticMesh* Shape(EShape Kind);
 	UMaterialInstanceDynamic* Paint(UObject* Outer, ESurface Surface, const FLinearColor& Tint);

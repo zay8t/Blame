@@ -40,7 +40,7 @@ void ASafeguardUnit::BuildBody()
 	}
 
 	const bool bSilicon = Kind == EUnitKind::Silicon;
-	UMaterialInstanceDynamic* Skin = Paint(this, ESurface::Metal, bSilicon ? FLinearColor(0.045f, 0.047f, 0.05f) : FLinearColor(0.42f, 0.44f, 0.46f));
+	UMaterialInstanceDynamic* Skin = Paint(this, ESurface::Flake, bSilicon ? FLinearColor(0.045f, 0.047f, 0.05f) : FLinearColor(0.42f, 0.44f, 0.46f));
 	Trunk = AddJoint(this, RootComponent, FVector::ZeroVector);
 
 	// With the Blender parts imported, Block does nothing and Wear dresses each joint instead.

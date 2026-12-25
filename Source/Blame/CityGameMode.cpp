@@ -133,6 +133,7 @@ void ACityGameMode::BuildAct(int32 Index)
 	if (Save)
 	{
 		City->SetBrightness(Save->Brightness);
+		City->SetQuality(Save->Quality);
 	}
 }
 
@@ -487,6 +488,9 @@ FVector ACityGameMode::FireBeam(const FVector& Start, const FVector& Direction, 
 {
 	const FVector End = City->CarveBeam(Start, Direction, Length);
 	CityAudio::Play2D(GetWorld(), ECitySound::BeamBlast, 1.f);
+	City->Splash(Start, 2.f);
+	City->Puff(Start + Direction * 140.f);
+	City->Puff(FVector(End.X, End.Y, FMath::Max(60.0, static_cast<double>(End.Z))));
 
 	for (int32 i = Units.Num() - 1; i >= 0; --i)
 	{
@@ -1185,6 +1189,7 @@ void ACityGameMode::ApplySettings(bool bVideo)
 	CityAudio::SetVoices(Save->bVoices);
 	CityAudio::SetMusic(Save->bMusic);
 	City->SetBrightness(Save->Brightness);
+	City->SetQuality(Save->Quality);
 	if (AWanderer* Player = GetWanderer())
 	{
 		Player->SetLook(Save->Sensitivity, Save->bInvertY);

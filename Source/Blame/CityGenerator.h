@@ -31,6 +31,14 @@ struct FCityCell
 	bool IsGate() const { return Mark == TEXT('a') || Mark == TEXT('b') || Mark == TEXT('d'); }
 };
 
+/** A cloud left by the GBE. It spreads and thins out. */
+struct FCityPuff
+{
+	UStaticMeshComponent* Cloud = nullptr;
+	UMaterialInstanceDynamic* Skin = nullptr;
+	float Age = 100.f;
+};
+
 struct FCityDebris
 {
 	UStaticMeshComponent* Piece = nullptr;
@@ -73,6 +81,11 @@ public:
 	void OpenDoors(const FVector& At, float Radius);
 	/** 0 is dark, 10 is bright, 5 is the intended look. */
 	void SetBrightness(int32 Level);
+	/** Graphics quality, 0 low to 3 epic. Turns reflections and motion blur on where the PC can take them. */
+	void SetQuality(int32 Level);
+	/** Rings on the wet floor. */
+	void Splash(const FVector& At, float Strength);
+	void Puff(const FVector& At);
 	void BurstDebris(const FVector& At, int32 Count, float Speed);
 
 	/** 0 = still, 1 = the City is moving. Drives camera shake. */
@@ -89,6 +102,9 @@ private:
 	void AddProps(const CityActs::FAct& Act);
 	void AddLighting(const CityActs::FLook& ActLook);
 	void AddLamp(const FVector& At);
+	void AddPlant(const FVector& At);
+	void AddStoveAir(const FVector& At);
+	void TickPuffs(float DeltaSeconds);
 	bool HasLineOnGrid(const FVector& A, const FVector& B) const;
 	bool IsGateOccupied(TCHAR Group) const;
 	void PlaceWall(const FIntPoint& Cell, FCityCell& Data);
@@ -109,6 +125,9 @@ private:
 	int32 Rows = 0;
 	float LampPower = 45000.f;
 	TArray<FCityDebris> Debris;
+	TArray<FCityPuff> Puffs;
+	int32 NextPuff = 0;
+	int32 NextDrop = 0;
 	FRandomStream Rng;
 	EShift Shift = EShift::Off;
 	float ShiftTime = 0.f;

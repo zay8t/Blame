@@ -29,19 +29,43 @@ const cam = new THREE.PerspectiveCamera(56, 1, 12, 60000);
 const dome = new THREE.HemisphereLight(0xc4d2de, 0x2a2f34, 1.5); scene.add(dome);
 const sky = new THREE.DirectionalLight(0xd2e0ec, 1.8); sky.position.set(.45, 1, .5); scene.add(sky);
 let LAMP = 4300, pool = Array.from({ length: 4 }, () => { const l = new THREE.PointLight(0xdcebf8, 0, 2600, 1.15); scene.add(l); return l; });
+const suns = new FX.sun(scene, sky);
 const flash = new THREE.PointLight(0xffffff, 0, 7000, 1); scene.add(flash);
 const beam = new THREE.Group(); for (const [w, o] of [[14, 1], [44, .35], [120, .12]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(w / 2, w / 2, 1, 10, 1, true).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide })); m.userData.o = o; beam.add(m); }
 beam.visible = false; scene.add(beam);
 const glowBar = (w, h) => { const m = new THREE.Mesh(SHAPES.cube, new THREE.MeshBasicMaterial({ color: 0xffffff, fog: true })); m.scale.set(w, h, h); return m; };
 
-let scaleNow = 1;
+let scaleNow = 1, pipe = null;
+/** High and Ultra detail use effects.js. If the graphics card cannot, the game falls back to Medium. */
+function setEffects() {
+  const want = Math.max(0, save.detail - 1), was = FX.level;
+  try { if (want && !pipe) { if (!gl.capabilities.isWebGL2 || !gl.extensions.has('EXT_color_buffer_float')) throw 0; pipe = new FX.Pipeline(gl, scene, cam, suns); } FX.level = want; } catch { FX.level = 0; save.detail = Math.min(save.detail, 1); }
+  gl.shadowMap.enabled = !!FX.level; gl.shadowMap.type = THREE.PCFSoftShadowMap; suns.set(!!FX.level);
+  if (!!was !== !!FX.level) { Unit.safeguard = Unit.silicon = null; if (city) { city.restyle(); light(); if (phase === 'title') { buildAct(actNo); title(); } } }
+}
+const puffs = [];                             // smoke from blasts: {p, t}
+let drip = 0, hot = 0;
+/** Tells the renderer where the smoke, heat and water are. */
+function drawEffects(dt) {
+  const here = toThree(P.p), near = p => dist2(p, P.p), vents = city.stoves.filter(p => near(p) < 5000).sort((a, b) => near(a) - near(b)).slice(0, 3);
+  if ((drip -= dt) <= 0) { drip = rand(.12, .5); pipe.splash(new THREE.Vector3(here.x + rand(-700, 700), 0, here.z + rand(-700, 700)), 16, .35); }
+  for (const u of units) { const d = near(u.p); if (d < 900 && (u.wade = (u.wade || 0) + dt * Math.min(1, dist2(u.p, u.wadeAt || u.p) * 60)) > .28) { u.wade = 0; pipe.splash(toThree(u.p), 26, .5); } u.wadeAt = V(u.p.x, u.p.y); }
+  for (let i = puffs.length; i--;) if ((puffs[i].t += dt) > 7) puffs.splice(i, 1);
+  pipe.smoke = [...vents.map(p => ({ p: toThree(add(p, V(0, 0, 248))), r: 16, d: 2.4 })), ...puffs.slice(-3).map(s => ({ p: toThree(add(s.p, V(0, 0, 30 + s.t * 22))), r: 130 + 190 * Math.sqrt(s.t), d: 1.5 * clamp(1 - s.t / 7, 0, 1), ball: true }))];
+  hot = P.charge > 0 || P.beamT > 0 ? 1 : Math.max(0, hot - dt * .35);
+  pipe.haze = [...vents.slice(0, 2).map(p => ({ p: toThree(add(p, V(0, 0, 125))), r: 95 }))]; if (hot > .02) pipe.haze.push({ p: toThree(add(gunAt(), V(0, 0, 24))), r: 95 * hot });
+  FX.u.fxLamp.value.copy(pool[0].position); FX.u.fxLampPower.value = pool[0].intensity;
+  const env = pipe.surroundings(here); if (env) { envNow = env; } if (envNow) for (const u of [...units.map(u => u.node), partner?.fig.root.node, P.gun]) u?.traverse(o => { const m = o.material; if (m?.isMeshPhysicalMaterial && m.envMap !== envNow) { const first = !m.envMap; m.envMap = envNow; if (first) m.needsUpdate = true; } });
+  pipe.render({ dt, player: here, hidden: [], movers: [P.fig.root.node, P.gun, ...units.map(u => u.node), partner?.fig.root.node].filter(o => o?.visible), lamps: pool, shaft: .00016 * act().look.haze });
+}
+let envNow = null;
 function resize() {
-  const w = innerWidth, h = innerHeight; gl.setPixelRatio(Math.min(devicePixelRatio || 1, [1, 1.5, 2][save.detail]) * scaleNow);
+  const w = innerWidth, h = innerHeight; gl.setPixelRatio(Math.min(devicePixelRatio || 1, [1, 1.5, 1.5, 2][save.detail]) * scaleNow);
   gl.setSize(w, h, false); cam.aspect = w / h; cam.fov = w < h ? 74 : 56; cam.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
 const sound = new Sound();
-function applySettings() { sound.voiceOn = save.voice; if (sound.musicOn !== save.tune) { sound.musicOn = save.tune; const w = sound.want; sound.want = '-'; sound.music(w); } if (!save.voice) sound.speak(''); sound.setVolume(save.volume / 10); gl.toneMappingExposure = 1.6 * 2 ** ((save.bright - 5) * .3); resize(); }
+function applySettings() { sound.voiceOn = save.voice; if (sound.musicOn !== save.tune) { sound.musicOn = save.tune; const w = sound.want; sound.want = '-'; sound.music(w); } if (!save.voice) sound.speak(''); sound.setVolume(save.volume / 10); setEffects(); gl.toneMappingExposure = 1.6 * 2 ** ((save.bright - 5) * .3); resize(); }
 
 // ------------------------------------------------------------ state
 let city, units = [], people = [], partner = null, actNo = 0;
@@ -60,7 +84,7 @@ const P = {
 };
 {
   scene.add(P.fig.root.node, P.gun);
-  P.gun.add(new THREE.Mesh(part('emitter'), metalMat(.16)));
+  P.gun.add(new THREE.Mesh(part('emitter'), FX.paint(.16, Tex.metal)));
   for (let i = 0; i < 4; i++) { const b = glowBar(3.4, 1.7); b.position.set(0, 7, 9 - 5.4 * i); P.gun.add(b); P.bars.push(b); }
 }
 const eyeOf = () => add(P.p, V(0, 0, P.sneak ? 85 : 160)), midOf = () => add(P.p, V(0, 0, P.sneak ? 50 : 90));
@@ -94,7 +118,7 @@ function tickPlayer(dt) {
   if (P.beamT > 0) P.yaw = turnTo(P.yaw, P.look.yaw, dt * 14); else if (speed > 20 && !charging) P.yaw = turnTo(P.yaw, Math.atan2(P.v.y, P.v.x) / D2R, dt * 11);
   if (P.ground && speed > 25 && playing()) {
     P.step += speed * dt; const fast = speed > 400;
-    if (P.step > (P.sneak ? 95 : fast ? 190 : 135)) { P.step = 0; sound.play('step', P.sneak ? .07 : fast ? .55 : .22); noise(P.p, P.sneak ? 120 : fast ? 1500 : 550); }
+    if (P.step > (P.sneak ? 95 : fast ? 190 : 135)) { P.step = 0; if (FX.level) pipe.splash(toThree(P.p), fast ? 42 : 28, P.sneak ? .3 : fast ? 1 : .65); sound.play('step', P.sneak ? .07 : fast ? .55 : .22); noise(P.p, P.sneak ? 120 : fast ? 1500 : 550); }
   }
   if (charging) {
     if (!P.charge) sound.play('charge', .7);
@@ -115,7 +139,7 @@ function shoot() {
 const tmpV = new THREE.Vector3(); let camUE = V();
 function gunAt() { P.gun.getWorldPosition(tmpV); return V(-tmpV.z, tmpV.x, tmpV.y); }
 function fireBeam(a, d) {
-  const b = city.carve(a, d, 9000); sound.play('blast', 1);
+  const b = city.carve(a, d, 9000); sound.play('blast', 1); puffs.push({ p: add(a, d, 140), t: 0 }, { p: V(b.x, b.y, Math.max(60, b.z)), t: 0 }); if (FX.level) pipe.splash(toThree(a), 260, 1.6);
   units = units.filter(u => {
     const c = add(u.p, V(0, 0, 140)), ab = V(b.x - a.x, b.y - a.y, b.z - a.z), t = clamp(((c.x - a.x) * ab.x + (c.y - a.y) * ab.y + (c.z - a.z) * ab.z) / (ab.x ** 2 + ab.y ** 2 + ab.z ** 2 || 1), 0, 1);
     return dist3(c, add(a, ab, t)) >= 170 || u.hit();
@@ -133,7 +157,7 @@ class Unit {
   }
   build() {
     const si = this.kind === 'silicon', root = new Joint(null), T = this.trunk = new Joint(root); this.node = root.node;
-    const M = Unit[this.kind] ||= si ? { core: plainMat(.07), shell: metalMat(.26) } : { core: plainMat(.09), shell: metalMat(.66) }, [core, shell, upper, lower] = si ? ['silicon_core', 'silicon_shards', 'silicon_upper', 'silicon_lower'] : ['guard_core', 'guard_shell', 'guard_upper', 'guard_lower'];
+    const M = Unit[this.kind] ||= si ? { core: plainMat(.07), shell: armourMat(.26) } : { core: plainMat(.09), shell: armourMat(.66) }, [core, shell, upper, lower] = si ? ['silicon_core', 'silicon_shards', 'silicon_upper', 'silicon_lower'] : ['guard_core', 'guard_shell', 'guard_upper', 'guard_lower'];
     T.wear(core, M.core).wear(shell, M.shell);
     const hips = si ? [0, 1, 2, 3, 4, 5].map(i => [40 - 38 * (i >> 1), (i % 2 ? 1 : -1) * 30, 78]) : [[12, 30, 180], [12, -30, 180], [-12, 26, 180], [-12, -26, 180]];
     for (const at of hips) { const h = new Joint(T, ...at).wear(upper, M.shell); this.limbs.push(h); this.knees.push(new Joint(h, 0, 0, si ? 64 : -92).wear(lower, M.shell)); }
@@ -283,11 +307,14 @@ class Partner {
 
 // ------------------------------------------------------------ acts
 const FOG_BASE = new THREE.Color(FOG), FOG_DENSE = scene.fog.density, DOME = dome.intensity, SKY = sky.intensity;
+function light() {
+  const look = act().look, fx = FX.level > 0; LAMP = 4300 * look.lamps; dome.intensity = DOME * mix(1, look.haze, .55) * (fx ? 1.7 : 1); sky.intensity = SKY * mix(1, look.haze, .7) * (fx ? 3 : 1);
+}
 function buildAct(i) {
   units.forEach(u => u.gone()); units = []; people.forEach(q => q.fig.root.node.removeFromParent()); people = []; partner?.gone(); partner = null; city?.dispose();
   actNo = clamp(i, 0, ACTS.length - 1); city = new City(act(), scene, sound);
   const look = act().look; scene.fog.color.copy(FOG_BASE).multiplyScalar(look.haze); scene.background.copy(scene.fog.color); scene.fog.density = FOG_DENSE * look.thick;
-  LAMP = 4300 * look.lamps; dome.intensity = DOME * mix(1, look.haze, .55); sky.intensity = SKY * mix(1, look.haze, .7);
+  light(); FX.u.fxWet.value = look.wet; puffs.length = 0; hot = 0; if (pipe) { pipe.envAt = null; pipe.last.clear(); }
   startSpot = city.point('S', V()); rests = city.find('H').map(c => city.pos(...c)); edgeSpot = city.point('E', startSpot);
   let n = 0; act().map.forEach((row, r) => [...row].forEach((m, c) => {
     if ((m !== 'n' && m !== 'N') || n >= act().people.length) return;
@@ -403,13 +430,13 @@ function teach(dt) {
 function mark(p) { const [r, c] = city.cellAt(p); for (let x = -2; x <= 2; x++) for (let y = -2; y <= 2; y++) { const d = city.get(r + x, c + y); if (d) d.seen = true; } }
 
 // ------------------------------------------------------------ menus
-const pct = v => v + ' / 10', DETAIL = ['Low', 'Medium', 'High'];
+const pct = v => v + ' / 10', DETAIL = ['Low', 'Medium', 'High', 'Ultra'];
 const step = (k, a, b) => d => { save[k] = clamp(save[k] + d, a, b); applySettings(); write(); };
 const PAGES = {
   main: () => [save.has && ['Continue', () => startAct(save.act, save.rest), 'Act ' + (save.act + 1)], ['New game', () => startAct(0)], ['Acts', () => open('acts')], ['Difficulty', null, L().name, step('level', 0, 2)], ['Settings', () => open('settings')], ['Controls', () => open('controls')], log.length && ['Playtest report', () => open('report')], ['Credits', () => open('credits')]],
   credits: () => [['Back', back]],
   pause: () => [['Resume', pause], ['Return to checkpoint', () => { pause(); if (scene3) endScene(); toCheckpoint(); fade = 1; }], ['Settings', () => open('settings')], ['Controls', () => open('controls')], ['Title screen', toTitle]],
-  settings: () => [['Volume', null, pct(save.volume), step('volume', 0, 10)], ['Voices', null, save.voice ? 'On' : 'Off', () => { save.voice = !save.voice; applySettings(); write(); }], ['Music', null, save.tune ? 'On' : 'Off', () => { save.tune = !save.tune; applySettings(); write(); }], ['Difficulty', null, L().name, step('level', 0, 2)], ['Look speed', null, pct(save.look), step('look', 0, 10)], ['Invert look', null, save.invert ? 'On' : 'Off', () => { save.invert = !save.invert; write(); }], ['Brightness', null, pct(save.bright), step('bright', 0, 10)], ['Detail', null, DETAIL[save.detail], step('detail', 0, 2)], ['Back', back]],
+  settings: () => [['Volume', null, pct(save.volume), step('volume', 0, 10)], ['Voices', null, save.voice ? 'On' : 'Off', () => { save.voice = !save.voice; applySettings(); write(); }], ['Music', null, save.tune ? 'On' : 'Off', () => { save.tune = !save.tune; applySettings(); write(); }], ['Difficulty', null, L().name, step('level', 0, 2)], ['Look speed', null, pct(save.look), step('look', 0, 10)], ['Invert look', null, save.invert ? 'On' : 'Off', () => { save.invert = !save.invert; write(); }], ['Brightness', null, pct(save.bright), step('bright', 0, 10)], ['Detail', null, DETAIL[save.detail], step('detail', 0, 3)], ['Back', back]],
   acts: () => [...ACTS.slice(0, save.high + 1).map((a, i) => [a.name, () => startAct(i), 'Act ' + (i + 1)]), ['Back', back]],
   controls: () => TOUCH ? [['Back', back]] : [...ACTIONS.map(([id, name]) => [name, () => { waiting = id; drawMenu(); }, waiting === id ? 'Press a key' : keyName(id)]), ['Reset keys', () => { save.keys = {}; bindKeys(); write(); drawMenu(); }], ['Back', back]],
   report: () => [['Copy', copyReport, copied], ['Clear', () => { log.length = 0; keepLog(); back(); }], ['Back', back]],
@@ -441,7 +468,7 @@ function drawMenu() {
 }
 function accept(d = 1) {
   sound.wake(); const it = items[pick]; if (!it) return;
-  if (it[3]) { const k = pick, v = save[{ Volume: 'volume', 'Look speed': 'look', Brightness: 'bright', Detail: 'detail', Difficulty: 'level' }[it[0]]]; it[3](d === 2 ? (v >= (['Detail', 'Difficulty'].includes(it[0]) ? 2 : 10) ? -99 : 1) : d); pick = k; drawMenu(); }
+  if (it[3]) { const k = pick, v = save[{ Volume: 'volume', 'Look speed': 'look', Brightness: 'bright', Detail: 'detail', Difficulty: 'level' }[it[0]]]; it[3](d === 2 ? (v >= ({ Detail: 3, Difficulty: 2 }[it[0]] || 10) ? -99 : 1) : d); pick = k; drawMenu(); }
   else { it[1](); if (page === '') grab(); }
 }
 // A tap on a setting raises it, and starts again from the lowest after the highest.
@@ -602,9 +629,9 @@ let last = 0, slow = 0, frames = 0;
 function frame(now) {
   requestAnimationFrame(frame); const real = (now - last) / 1000, dt = clamp(real, .001, .05); last = now;
   tick(dt); tickCamera(dt); drawPlayer(dt); drawLamps(); drawMap(); drawText();
-  sound.ear.p = midOf(); sound.ear.yaw = P.look.yaw; gl.render(scene, cam);
+  sound.ear.p = midOf(); sound.ear.yaw = P.look.yaw; if (FX.level) drawEffects(dt); else gl.render(scene, cam);
   // Lower the resolution if this device cannot keep up.
-  if (real < .3) { slow += real; if (++frames === 90) { const avg = slow / 90; if (avg > 1 / 32 && scaleNow > .55) { scaleNow -= .15; resize(); } else if (avg < 1 / 55 && scaleNow < 1) { scaleNow = Math.min(1, scaleNow + .05); resize(); } slow = frames = 0; } }
+  if (real < .3) { slow += real; if (++frames === 90) { const avg = slow / 90; if (avg > 1 / 32 && scaleNow > .55) { scaleNow -= .15; resize(); } else if (avg > 1 / 26 && save.detail > 0 && page === '') { save.detail--; scaleNow = 1; applySettings(); write(); say('Detail lowered to keep the game smooth. Change it in Settings.', 4); } else if (avg < 1 / 55 && scaleNow < 1) { scaleNow = Math.min(1, scaleNow + .05); resize(); } slow = frames = 0; } }
 }
 title(); applySettings(); drawMenu(); requestAnimationFrame(t => { last = t; frame(t); });
 

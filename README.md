@@ -2,7 +2,7 @@
 
 A third-person stealth-survival game in six short acts, made in Unreal Engine C++. Non-commercial student fan adaptation of Tsutomu Nihei's manga. All code, sounds and dialogue here are original, and no manga art is included.
 
-**Status: the Unreal version has not been compiled in Unreal yet.** Its code was compiled against stand-in Unreal headers, and an automated test played all six acts from start to finish, along with menus, saving, key changes, cutscenes, enemies and partners. The first real compile may still show errors, and the import of models and voices has not been run in Unreal. The browser version has been played by a bot in a real browser. Difficulty still needs human testers.
+**Status: the Unreal version has not been compiled in Unreal yet.** Its code was compiled against stand-in Unreal headers, and an automated test played all six acts from start to finish, along with menus, saving, key changes, cutscenes, enemies and partners. The first real compile may still show errors, and the import of models, voices and materials has not been run in Unreal. The material shader code was checked with a separate HLSL compiler. The browser version has been played by a bot in a real browser. Difficulty still needs human testers.
 
 ## Play it in a browser
 `Web/` is a lighter version of the same game for phones and laptops that cannot run Unreal. It has the same levels, rules and dialogue. Open `Web/index.html` in a browser (it needs internet for the 3D library).
@@ -55,6 +55,25 @@ Each act has its own walls, light, fog and props. Act names and order come from 
 
 **Difficulty:** Easy, Normal and Hard change how fast enemies notice and chase you, how many charges you carry, and how fast an empty emitter recovers.
 
+## Graphics
+| Feature | Browser (`Web/effects.js`) | Unreal |
+|---|---|---|
+| Photoscanned surfaces | Only if scans are in `SourceArt/Scans` when you export | `Prepare.bat` downloads four from Poly Haven |
+| Clearcoat flakes | Armour and the GBE | `M_Flake` |
+| Dynamic reflections | Puddles mirror the scene (Ultra) | Screen-space, or Lumen at Epic |
+| Parallax occlusion | Walls and floors | `M_Concrete`, `M_Panel`, `M_Plate`, `M_Growth` |
+| Leaf translucency | Plants beside pocket lamps | `M_Leaf` |
+| Cascaded shadows | Three cascades | Four cascades |
+| Ripples | A simulated water surface around the player | Rings worked out in the floor material |
+| Volumetric smoke | Stoves and GBE blasts | `M_Smoke`, drawn in the volumetric fog |
+| Heat haze | Stoves and a hot GBE | `M_Haze` |
+| God rays | Shadowed light in the haze | Volumetric fog |
+| Per-object motion blur | Characters (Ultra) | High and Epic |
+
+**Browser:** Settings, Detail. High and Ultra use these effects and need a real graphics card. Low and Medium do not. The game lowers Detail by itself if it runs slowly.
+
+**Unreal:** if surfaces show as grey checkers, set `PLAIN = True` in `Tools/Unreal/make_materials.py`, delete `Content/City` and run `Prepare.bat` again.
+
 ## Playtesting
 The game records how long each act took and where the player was caught or fell.
 - **Browser:** title screen, **Playtest report**, **Copy**.
@@ -76,7 +95,7 @@ Row and column match the map in `CityActs.h`, counting from 0.
 | Enemy numbers | `Source/Blame/SafeguardUnit.h` |
 | Fog, light, brightness | `AddLighting` in `Source/Blame/CityGenerator.cpp` |
 | Bodies and animation | `Source/Blame/CityLook.cpp` |
-| Textures | `SourceArt/Textures` |
+| Textures | `SourceArt/Textures`, and photoscans in `SourceArt/Scans` |
 
 After changing any art in `SourceArt`, delete `Content/City` and run `Prepare.bat` to import it again.
 

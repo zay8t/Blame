@@ -92,7 +92,15 @@ void AWanderer::BeginPlay()
 		Weapon->SetStaticMesh(Emitter);
 		Weapon->SetRelativeScale3D(FVector::OneVector);
 	}
-	Weapon->SetMaterial(0, CityLook::Paint(this, CityLook::ESurface::Metal, FLinearColor(0.03f, 0.031f, 0.034f)));
+	Weapon->SetMaterial(0, CityLook::Paint(this, CityLook::ESurface::Flake, FLinearColor(0.03f, 0.031f, 0.034f)));
+	if (CityLook::Has(CityLook::ESurface::Haze))
+	{
+		// Air that shimmers around the emitter while it is hot.
+		HotAirSkin = CityLook::Paint(this, CityLook::ESurface::Haze, FLinearColor::White);
+		HotAir = CityLook::AddShape(this, BodyRoot, CityLook::EShape::Sphere, FVector::ZeroVector, FVector(110.f, 110.f, 130.f), HotAirSkin);
+		HotAir->SetCastShadow(false);
+		HotAir->SetVisibility(false);
+	}
 	Refill();
 }
 
@@ -358,6 +366,7 @@ void AWanderer::TickSteps(float DeltaSeconds)
 		StepDistance = 0.f;
 		// What the player hears and what the Safeguard hear come from the same step.
 		CityAudio::PlayAt(GetWorld(), ECitySound::Step, GetActorLocation(), bSneaking ? 0.07f : (bRunning ? 0.55f : 0.22f), 1500.f);
+		Mode->GetCity()->Splash(GetActorLocation(), bSneaking ? 0.3f : (bRunning ? 1.f : 0.6f));
 		Mode->ReportNoise(GetActorLocation(), bSneaking ? 120.f : (bRunning ? 1500.f : 550.f));
 	}
 }
@@ -440,6 +449,14 @@ void AWanderer::DrawGlow(float DeltaSeconds)
 		const FVector At = Weapon->GetComponentLocation() + Ahead * (-9.f + 5.4f * i) + Up * 7.f;
 		const float Bright = 0.5f + 0.5f * Heat;
 		Glow->DrawLine(At - Side, At + Side, FLinearColor(Bright, Bright, Bright), SDPG_World, 1.6f, 0.f);
+	}
+
+	Warmth = BeamLife > 0.f ? 1.f : FMath::Max(Heat, Warmth - DeltaSeconds * 0.35f);
+	if (HotAir)
+	{
+		HotAir->SetVisibility(Warmth > 0.02f);
+		HotAir->SetWorldLocation(Weapon->GetComponentLocation() + FVector(0.f, 0.f, 24.f));
+		HotAirSkin->SetScalarParameterValue(TEXT("Strength"), Warmth);
 	}
 
 	float Light = 60000.f * Heat * Heat;

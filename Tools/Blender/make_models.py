@@ -149,7 +149,7 @@ def people():
     sculpt('hair_short', [ball((-1.2, 0, 14), (11.2, 9.8, 10.2)), ball((8.2, 0, 19.5), (3.8, 6.6, 3)), ball((-7, 0, 5), (4.5, 7.4, 5))] , 420, .8, .9, (1, 1, .6))
 
     chest = [ball((0, 0, 34), (12.5, 18.5, 15)), limb((0, 0, 8), (0, 0, 30), 11.5, 13), ball((0, 0, 2), (11, 14.5, 8)), limb((0, 0, 44), (1, 0, 55), 8, 5.4)] + mirror([ball((0, 14, 42.5), (7.6, 7.4, 6.6))])
-    sculpt('torso', chest + [ball((3, 0, 50), (10, 11.5, 4))], 950, 1.0, 1.1)
+    sculpt('torso', chest + [ball((3, 0, 50), (10, 11.5, 4))], 2000, 1.0, 1.1)
     sculpt('torso_shawl', chest + [limb((0, 0, 14), (0, 0, 50), 17, 11), ball((-3, 0, 36), (17, 25, 16)), ball((0, 0, 12), (18, 21, 8)), ball((3, 0, 51), (12, 14, 6))], 900, 1.1, 2.0)
     sculpt('torso_poncho', chest + [limb((0, 0, 2), (0, 0, 50), 27, 11), ball((0, 0, 51), (12, 13, 5))], 800, 1.1, 1.8)
     sculpt('pelvis', [ball((0, 0, 0), (12.5, 16.5, 11.5)), ball((-3, 0, -3), (11, 15, 9))], 420, 1.0, .7)
@@ -158,14 +158,23 @@ def people():
           + mirror([block((-1, 10.5, 49), (28, 3.6, 1.8), (0, 0, 0), .5), block((13, 10.5, 34), (1.8, 3.6, 30), (0, -9, 0), .5)]))
     coat('coat_long', 74, 118, 15)
     coat('coat_short', 46, 104, 10, 2)
-    sculpt('upperarm', [ball((0, 0, -1), (6.8, 6.4, 7)), limb((0, 0, -2), (0, 0, -27), 5.8, 4.8)], 420, .8, .7)
+    sculpt('upperarm', [ball((0, 0, -1), (6.8, 6.4, 7)), limb((0, 0, -2), (0, 0, -27), 5.8, 4.8)], 850, .8, .7)
     sculpt('forearm', [ball((0, 0, 0), (5.4, 5.2, 5.6)), limb((0, 0, -1), (0, 0, -21), 5.4, 4.1), ball((0, 0, -21.5), (5, 4.8, 3))], 380, .75, .6)
     fingers = [limb((-2.6 + 1.7 * i, 0, -30), (-2.0 + 1.7 * i, -1.2 + .2 * i, -35.5 - (1 if i in (1, 2) else 0)), 1.05, .85) for i in range(4)]
     sculpt('hand', [ball((0, 0, -26.8), (3.8, 2.2, 4.8)), limb((3, -.4, -25.5), (4.6, -1.8, -30.5), 1.3, 1.0)] + fingers, 420, .38, smooth=1)
     sculpt('thigh', [ball((0, 0, 0), (9.4, 8.8, 9)), limb((0, 0, -3), (0, 0, -THIGH), 8.6, 6.2)], 420, .9, .8)
     boot = [limb((0, 0, 0), (0, 0, -14), 6.2, 6.4), limb((-1, 0, -12), (0, 0, -SHIN + 6), 6.8, 4.8), limb((0, 0, -26), (0, 0, -SHIN + 4), 6.4, 5.8), ball((0, 0, -26), (7.2, 7, 2.2)),
             limb((-3, 0, -SHIN), (13, 0, -SHIN - .6), 4.8, 4.2), ball((8, 0, -SHIN - 1.2), (9, 5, 3.6)), block((4, 0, -SHIN - 3.6), (25, 9.6, 3), bevel=1.2)]
-    sculpt('shin', boot, 620, .8, .5)
+    sculpt('shin', boot, 1200, .8, .5)
+
+def gear():
+    # What the wanderer wears over the coat: a harness, bracers and shin guards.
+    def strap(points, width=1.5):
+        return [limb(a, b, width, width) for a, b in zip(points, points[1:])]
+    cross = [(12.5, -13, 47), (15.5, -6, 40), (15.6, 0, 33), (14.6, 7, 25), (11.5, 13.5, 17)]
+    build('gear_chest', strap(cross, 1.3) + strap([(x, -y, z) for x, y, z in cross], 1.3) + [block((16.6, 0, 33), (2.2, 7, 7), bevel=.8), block((14, -8.5, 22), (4, 6.5, 8), (0, -6, 14), .9), block((14.6, 8, 41), (2.6, 4, 5), (0, 8, -18), .6)])
+    build('gear_arm', [limb((0, 0, -7), (0, 0, -21), 5.6, 4.7)] + [limb((0, 0, z), (0, 0, z - 1.6), 6.2, 6.1) for z in (-7, -13, -19)] + [block((4.6, 0, -14), (2.2, 5, 9), bevel=.7)])
+    build('gear_shin', [block((7, 0, -13), (3, 9, 19), (0, 4, 0), 1.6), block((7.6, 0, 1), (4.2, 10, 9), (0, -6, 0), 1.9)] + [limb((0, 0, z), (0, 0, z - 1.8), 7.6, 7.5) for z in (-9, -19)])
 
 def armoured():
     # Smooth masks with one slit. Plates over thin black limbs.
@@ -231,6 +240,18 @@ def props():
             q = p + Vector((9 * math.sin(i * 1.1 + k), 11 * math.sin(i * .9 + k * 1.7), 38 + 5 * math.sin(k)))
             q.x = min(8, max(-32, q.x)); roots.append(limb(p, q, r * (1 - i * .1), r * (.92 - i * .1))); p = q
     sculpt('prop_growth', roots + [ball((-24, 0, 60), (16, 46, 50)), ball((-22, 26, 150), (13, 30, 38))], 1500, 2.4, 3.0, (.6, .6, 1.4), 2)
+    build('prop_plant', [limb((0, 0, 0), (0, 0, 26), 15, 19), limb((0, 0, 26), (0, 0, 29), 21, 21)] + [limb((0, 0, 24), (9 * math.cos(a), 9 * math.sin(a), 24 + h * .6), 1.2, 1) for a, h in ((0, 60), (1.3, 74), (2.5, 52), (3.7, 80), (5, 66))] + [limb((9 * math.cos(a), 9 * math.sin(a), 24 + h * .6), (20 * math.cos(a), 20 * math.sin(a), 24 + h), 1, .7) for a, h in ((0, 60), (1.3, 74), (2.5, 52), (3.7, 80), (5, 66))])
+    bm = bmesh.new()
+    for k in range(26):
+        a, h = (0, 1.3, 2.5, 3.7, 5)[k % 5] + .5 * math.sin(k * 3.3), 34 + (k * 17) % 62
+        base = Vector((math.cos(a), math.sin(a), 0)) * (7 + h * .13) + Vector((0, 0, 24 + h * .8)); out = Vector((math.cos(a + math.sin(k)), math.sin(a + math.sin(k)), .5)).normalized(); side = out.cross(Vector((0, 0, 1))).normalized(); size = 17 + (k * 7) % 11; rows = []
+        for i in range(6):
+            t = i / 5; w = 5.6 * math.sin(math.pi * min(1, t * .9 + .06)) * size / 22; c = base + out * size * t + Vector((0, 0, -12 * t * t))
+            rows.append([bm.verts.new(c - side * w + Vector((0, 0, w * .35))), bm.verts.new(c), bm.verts.new(c + side * w + Vector((0, 0, w * .35)))])
+        for i in range(5):
+            for j in range(2):
+                bm.faces.new((rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j]))
+    finish(new_object('prop_leaves', bm), 80)
     # A cable that spans one tile along y and sags.
     line = [Vector((3 * math.sin(i), -200 + 20 * i, -78 * (1 - ((i - 10) / 10) ** 2))) for i in range(21)]
     build('prop_cable', [limb(line[i], line[i + 1], 2.4, 2.4) for i in range(20)] + [limb(line[i] + Vector((9, 0, -10 * (1 - ((i - 10) / 10) ** 2))), line[i + 1] + Vector((9, 0, -10 * (1 - ((i - 9) / 10) ** 2))), 1.4, 1.4) for i in range(20)])
@@ -239,7 +260,7 @@ def props():
 CLOTH_LIMBS = {'upperarm': [('upperarm', 'cloth')], 'forearm': [('forearm', 'cloth'), ('hand', 'skin')], 'thigh': [('thigh', 'cloth')], 'shin': [('shin', 'cloth')]}
 PLATE_LIMBS = {'upperarm': [('upperarm_thin', 'dark')], 'forearm': [('forearm_plate', 'metal'), ('hand_long', 'dark')], 'thigh': [('thigh_plate', 'metal')], 'shin': [('shin_plate', 'metal')]}
 BODIES = {
-    'wanderer': {**CLOTH_LIMBS, 'pelvis': [('pelvis', 'cloth'), ('belt', 'metal')], 'spine': [('torso', 'cloth'), ('pack', 'metal')], 'head': [('face', 'skin'), ('hood', 'cloth'), ('scarf', 'cloth')], 'coat': [('coat_long', 'cloth')]},
+    'wanderer': {**CLOTH_LIMBS, 'forearm': CLOTH_LIMBS['forearm'] + [('gear_arm', 'metal')], 'shin': CLOTH_LIMBS['shin'] + [('gear_shin', 'metal')], 'pelvis': [('pelvis', 'cloth'), ('belt', 'metal')], 'spine': [('torso', 'cloth'), ('pack', 'metal'), ('gear_chest', 'metal')], 'head': [('face', 'skin'), ('hood', 'cloth'), ('scarf', 'cloth')], 'coat': [('coat_long', 'cloth')]},
     'survivor': {**CLOTH_LIMBS, 'pelvis': [('pelvis', 'cloth')], 'spine': [('torso_shawl', 'cloth')], 'head': [('face', 'skin'), ('hood', 'cloth')], 'coat': [('coat_short', 'cloth')]},
     'scientist': {**CLOTH_LIMBS, 'pelvis': [('pelvis', 'cloth'), ('belt', 'metal')], 'spine': [('torso', 'cloth')], 'head': [('face', 'skin'), ('hair_tied', 'dark')], 'coat': [('coat_long', 'cloth')]},
     'child': {**CLOTH_LIMBS, 'pelvis': [('pelvis', 'cloth')], 'spine': [('torso_poncho', 'cloth')], 'head': [('face', 'skin'), ('hair_short', 'dark')]},
@@ -280,7 +301,7 @@ def export_only():
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    people(); armoured(); machines(); weapon(); props()
+    people(); gear(); armoured(); machines(); weapon(); props()
     export_only()
     # Spread the parts out so the file is easy to browse. Positions are ignored by the export.
     for i, o in enumerate(sorted(bpy.data.objects, key=lambda o: o.name)):

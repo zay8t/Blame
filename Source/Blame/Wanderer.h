@@ -8,6 +8,7 @@
 class ACityGameMode;
 class UCameraComponent;
 class ULineBatchComponent;
+class UMaterialInstanceDynamic;
 class UPointLightComponent;
 class USpringArmComponent;
 class UStaticMeshComponent;
@@ -72,12 +73,15 @@ private:
 	void Shoot();
 	void TickSteps(float DeltaSeconds);
 	void TickWeapon(float DeltaSeconds);
+	float Warmth = 0.f;        // how hot the emitter still is, 0 to 1
 	void DrawGlow(float DeltaSeconds);
 
 	UPROPERTY() TObjectPtr<USceneComponent> BodyRoot;
 	UPROPERTY() TObjectPtr<USpringArmComponent> Boom;
 	UPROPERTY() TObjectPtr<UCameraComponent> Eye;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Weapon;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> HotAir;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> HotAirSkin;
 	UPROPERTY() TObjectPtr<ULineBatchComponent> Glow;
 	UPROPERTY() TObjectPtr<UPointLightComponent> MuzzleLight;
 	UPROPERTY() TObjectPtr<ACityGameMode> Mode;

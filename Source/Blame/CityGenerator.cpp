@@ -27,6 +27,8 @@ namespace
 	constexpr float MovingSeconds = 3.f;
 	constexpr float RestingSeconds = 40.f;
 	constexpr int32 MaxWallsPerShot = 8;
+	constexpr int32 MaxPuffs = 4;
+	constexpr float PuffSeconds = 7.f;
 	constexpr int32 MaxFloorsPerShot = 2;
 	constexpr int32 MidCol = CityActs::Width / 2;
 }
@@ -69,7 +71,9 @@ void ACityGenerator::Build(const CityActs::FAct& Act)
 	{
 		const float Grey = Tone * Act.Look.Stone;
 		const CityLook::ESurface Surface = Tone > 0.2f ? CityLook::ESurface::Metal : Walls;
-		Shades.Add(CityLook::Paint(this, Surface, FLinearColor(Grey * 0.96f, Grey, Grey * 1.05f)));
+		UMaterialInstanceDynamic* Shade = CityLook::Paint(this, Surface, FLinearColor(Grey * 0.96f, Grey, Grey * 1.05f));
+		Shade->SetScalarParameterValue(TEXT("Wet"), Act.Look.Wet);
+		Shades.Add(Shade);
 	}
 
 	Cells.SetNum(Rows * CityActs::Width);
@@ -109,6 +113,7 @@ void ACityGenerator::Build(const CityActs::FAct& Act)
 			if (Cell.Mark == TEXT('L') || Cell.Mark == TEXT('l'))
 			{
 				AddLamp(Base + FVector(150.f, 150.f, 0.f));
+				AddPlant(Base + FVector(95.f, 40.f, 0.f));
 			}
 		}
 	}
@@ -243,6 +248,90 @@ void ACityGenerator::AddLamp(const FVector& At)
 	Lamp->RegisterComponent();
 }
 
+/** The only plants in the City grow under the lamps where people live. */
+void ACityGenerator::AddPlant(const FVector& At)
+{
+	UMaterialInstanceDynamic* Pot = CityLook::Paint(this, CityLook::ESurface::Metal, FLinearColor(0.08f, 0.082f, 0.086f));
+	UMaterialInstanceDynamic* Leaf = CityLook::Paint(this, CityLook::ESurface::Leaf, FLinearColor(0.11f, 0.125f, 0.115f));
+	if (UStaticMeshComponent* Stand = CityLook::AddModel(this, RootComponent, TEXT("prop_plant"), Pot))
+	{
+		Stand->SetRelativeLocation(At);
+	}
+	if (UStaticMeshComponent* Leaves = CityLook::AddModel(this, RootComponent, TEXT("prop_leaves"), Leaf))
+	{
+		Leaves->SetRelativeLocation(At);
+	}
+}
+
+/** Smoke above the chimney and shimmering air around it. */
+void ACityGenerator::AddStoveAir(const FVector& At)
+{
+	if (CityLook::Has(CityLook::ESurface::Smoke))
+	{
+		UMaterialInstanceDynamic* Smoke = CityLook::Paint(this, CityLook::ESurface::Smoke, FLinearColor(0.5f, 0.52f, 0.55f));
+		Smoke->SetScalarParameterValue(TEXT("Density"), 0.05f);
+		CityLook::AddShape(this, RootComponent, CityLook::EShape::Sphere, At + FVector(0.f, 0.f, 400.f), FVector(110.f, 110.f, 340.f), Smoke)->SetCastShadow(false);
+	}
+	if (CityLook::Has(CityLook::ESurface::Haze))
+	{
+		UMaterialInstanceDynamic* Air = CityLook::Paint(this, CityLook::ESurface::Haze, FLinearColor::White);
+		CityLook::AddShape(this, RootComponent, CityLook::EShape::Sphere, At + FVector(0.f, 0.f, 130.f), FVector(150.f, 150.f, 230.f), Air)->SetCastShadow(false);
+	}
+}
+
+void ACityGenerator::Puff(const FVector& At)
+{
+	if (!CityLook::Has(CityLook::ESurface::Smoke))
+	{
+		return;
+	}
+	if (Puffs.Num() < MaxPuffs)
+	{
+		FCityPuff New;
+		New.Skin = CityLook::Paint(this, CityLook::ESurface::Smoke, FLinearColor(0.42f, 0.45f, 0.48f));
+		New.Cloud = CityLook::AddShape(this, RootComponent, CityLook::EShape::Sphere, At, FVector(100.f), New.Skin);
+		New.Cloud->SetCastShadow(false);
+		Puffs.Add(New);
+		NextPuff = Puffs.Num() - 1;
+	}
+	FCityPuff& Item = Puffs[NextPuff];
+	NextPuff = (NextPuff + 1) % MaxPuffs;
+	Item.Age = 0.f;
+	Item.Cloud->SetWorldLocation(At);
+	Item.Cloud->SetVisibility(true);
+}
+
+void ACityGenerator::TickPuffs(float DeltaSeconds)
+{
+	for (FCityPuff& Item : Puffs)
+	{
+		if (Item.Age >= PuffSeconds)
+		{
+			continue;
+		}
+		Item.Age += DeltaSeconds;
+		Item.Cloud->SetRelativeScale3D(FVector(2.6f + 3.8f * FMath::Sqrt(Item.Age)));
+		Item.Cloud->AddWorldOffset(FVector(0.f, 0.f, 22.f * DeltaSeconds));
+		Item.Skin->SetScalarParameterValue(TEXT("Density"), 0.035f * FMath::Max(0.f, 1.f - Item.Age / PuffSeconds));
+		if (Item.Age >= PuffSeconds)
+		{
+			Item.Cloud->SetVisibility(false);
+		}
+	}
+}
+
+void ACityGenerator::Splash(const FVector& At, float Strength)
+{
+	// The floor material draws a spreading ring for each of the last four splashes.
+	static const FName Names[] = { TEXT("Drop0"), TEXT("Drop1"), TEXT("Drop2"), TEXT("Drop3") };
+	const FLinearColor Drop(static_cast<float>(At.X), static_cast<float>(At.Y), static_cast<float>(GetWorld()->GetTimeSeconds()), Strength);
+	for (UMaterialInstanceDynamic* Shade : Shades)
+	{
+		Shade->SetVectorParameterValue(Names[NextDrop], Drop);
+	}
+	NextDrop = (NextDrop + 1) % 4;
+}
+
 /** Furnishes the act: props against walls, cables across gaps. Web/city.js uses the same rule, so both versions match. */
 void ACityGenerator::AddProps(const CityActs::FAct& Act)
 {
@@ -317,6 +406,10 @@ void ACityGenerator::AddProps(const CityActs::FAct& Act)
 					{
 						Prop->SetRelativeLocation(Base + FVector(Side.Row * 168.f, Side.Col * 168.f, 0.f));
 						Prop->SetRelativeRotation(FRotator(0.f, Side.Yaw, 0.f));
+						if (Kind == TEXT("stove"))
+						{
+							AddStoveAir(Base + FVector(Side.Row * 168.f, Side.Col * 168.f, 0.f));
+						}
 						FindMutable(FIntPoint(Row + Side.Row, Col + Side.Col))->Props.Add(Prop);
 					}
 				}
@@ -328,14 +421,32 @@ void ACityGenerator::AddProps(const CityActs::FAct& Act)
 
 void ACityGenerator::AddLighting(const CityActs::FLook& ActLook)
 {
-	// One faint light from high above. The haze does the rest.
+	// The light that casts shadows, in four cascades: sharp near the player, softer far away. Its beams show in the haze.
+	UDirectionalLightComponent* Sun = NewObject<UDirectionalLightComponent>(this);
+	Sun->SetMobility(EComponentMobility::Movable);
+	Sun->SetupAttachment(RootComponent);
+	Sun->SetRelativeRotation(FRotator(-58.f, 35.f, 0.f));
+	Sun->SetIntensity(0.9f * FMath::Lerp(1.f, ActLook.Haze, 0.7f));
+	Sun->SetLightColor(FLinearColor(0.8f, 0.9f, 1.f));
+	Sun->SetCastShadows(true);
+	Sun->DynamicShadowDistanceMovableLight = 14000.f;
+	Sun->DynamicShadowCascades = 4;
+	Sun->CascadeDistributionExponent = 2.5f;
+	Sun->bCastVolumetricShadow = true;
+	Sun->VolumetricScatteringIntensity = 3.f;
+	Sun->bEnableLightShaftBloom = true;
+	Sun->BloomScale = 0.06f;
+	Sun->RegisterComponent();
+
+	// A faint fill without shadows, so nothing goes fully black.
 	UDirectionalLightComponent* Sky = NewObject<UDirectionalLightComponent>(this);
 	Sky->SetMobility(EComponentMobility::Movable);
 	Sky->SetupAttachment(RootComponent);
 	Sky->SetRelativeRotation(FRotator(-68.f, 35.f, 0.f));
-	Sky->SetIntensity(0.4f * FMath::Lerp(1.f, ActLook.Haze, 0.7f));
+	Sky->SetIntensity(0.28f * FMath::Lerp(1.f, ActLook.Haze, 0.7f));
 	Sky->SetLightColor(FLinearColor(0.8f, 0.9f, 1.f));
 	Sky->SetCastShadows(false);
+	Sky->VolumetricScatteringIntensity = 0.f;     // the haze takes one directional light, and that is the sun
 	Sky->RegisterComponent();
 
 	FogActor = GetWorld()->SpawnActor<AExponentialHeightFog>();
@@ -370,7 +481,29 @@ void ACityGenerator::AddLighting(const CityActs::FLook& ActLook)
 	S.BloomIntensity = 1.1f;
 	S.bOverride_FilmGrainIntensity = true;
 	S.FilmGrainIntensity = 0.35f;
+	S.bOverride_MotionBlurAmount = true;
+	S.bOverride_MotionBlurMax = true;
+	S.MotionBlurMax = 4.f;
+	S.bOverride_ReflectionMethod = true;
+	S.bOverride_DynamicGlobalIlluminationMethod = true;
+	S.bOverride_ScreenSpaceReflectionIntensity = true;
+	S.ScreenSpaceReflectionIntensity = 100.f;
+	S.bOverride_ScreenSpaceReflectionMaxRoughness = true;
+	S.ScreenSpaceReflectionMaxRoughness = 0.4f;
+	SetQuality(1);
 	Look->RegisterComponent();
+}
+
+void ACityGenerator::SetQuality(int32 Level)
+{
+	if (Look)
+	{
+		// Epic uses Lumen for light and reflections. Medium and High reflect only what is on screen. Low does neither.
+		FPostProcessSettings& S = Look->Settings;
+		S.ReflectionMethod = Level >= 3 ? EReflectionMethod::Lumen : (Level >= 1 ? EReflectionMethod::ScreenSpace : EReflectionMethod::None);
+		S.DynamicGlobalIlluminationMethod = Level >= 3 ? EDynamicGlobalIlluminationMethod::Lumen : EDynamicGlobalIlluminationMethod::None;
+		S.MotionBlurAmount = Level >= 2 ? 0.4f : 0.f;
+	}
 }
 
 void ACityGenerator::SetBrightness(int32 Level)
@@ -840,6 +973,7 @@ void ACityGenerator::Tick(float DeltaSeconds)
 	Clock += DeltaSeconds;
 	TickShift(DeltaSeconds);
 	TickDebris(DeltaSeconds);
+	TickPuffs(DeltaSeconds);
 	for (int32 i = 0; i < Builders.Num(); ++i)
 	{
 		// Slow travel along the City, then back again.

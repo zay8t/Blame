@@ -25,6 +25,7 @@ Read README.md first. The six acts, enemies, partners, cutscenes, voices, diffic
 - Levels, dialogue and cutscene shots are text in CityActs.h. Run Tools/check_levels.py after editing.
 - Models come from Tools/Blender/make_models.py, voices from Tools/make_voices.mjs, textures from Tools/make_textures.py. Tools/Unreal/make_materials.py imports them.
 - Web/ is the browser version. Run Tools/export_web.py after changing levels, models, voices or sounds. Keep numbers in Web/game.js matched to Source/Blame.
+- High-end drawing is in Web/effects.js (browser) and Tools/Unreal/make_materials.py (Unreal). README.md lists each effect. Every detailed Unreal material has a plain fallback, so keep that.
 - Playtest reports give the act, time and tile of each death. Use them before changing difficulty.
 
 ## Open decisions (ask the team, do not decide alone)

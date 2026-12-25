@@ -24,6 +24,16 @@ for (const k in TEXTURES) {
 /** Projects the concrete texture from three sides, so blocks of any size line up. */
 function worldMaterial(walls) {
   const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  if (FX.level) {
+    m.defines = { FX_FLOOR: 1 };
+    m.onBeforeCompile = s => {
+      Object.assign(s.uniforms, FX.u, { tex: { value: Tex.concrete }, side: { value: Tex[walls] }, texFine: { value: Tex.concreteScan || Tex.concrete }, sideFine: { value: Tex[walls + 'Scan'] || Tex[walls] } });
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + FX.worldVertex).replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 q=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nq=instanceMatrix*q;\n#endif\nwp=(modelMatrix*q).xyz;wn=normal;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + FX.worldHead).replace('#include <map_fragment>', FX.worldColour).replace('#include <normal_fragment_begin>', FX.worldNormal).replace('#include <opaque_fragment>', FX.worldOut);
+    };
+    m.customProgramCacheKey = () => 'fx' + walls; return m;
+  }
+  m.customProgramCacheKey = () => 'plain' + walls;
   m.onBeforeCompile = s => {
     s.uniforms.tex = { value: Tex.concrete }; s.uniforms.side = { value: Tex[walls] };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 wp;varying vec3 wn;')
@@ -36,8 +46,11 @@ if(a.y<.5)diffuseColor.rgb*=mix(.55,1.,smoothstep(0.,320.,abs(wp.y)));`);
   };
   return m;
 }
-const clothMat = grey => new THREE.MeshLambertMaterial({ map: Tex.cloth, color: new THREE.Color(grey, grey * 1.02, grey * 1.06) });
-const metalMat = grey => new THREE.MeshPhongMaterial({ map: Tex.metal, color: new THREE.Color(grey, grey * 1.02, grey * 1.06), specular: 0x4a5056, shininess: 34 });
+const bumps = (t, n) => FX.level ? { bumpMap: t, bumpScale: n } : {};
+const clothMat = grey => new THREE.MeshLambertMaterial({ map: Tex.cloth, ...bumps(Tex.cloth, 2.2), color: new THREE.Color(grey, grey * 1.02, grey * 1.06) });
+const metalMat = grey => new THREE.MeshPhongMaterial({ map: Tex.metal, ...bumps(Tex.metal, 1.6), color: new THREE.Color(grey, grey * 1.02, grey * 1.06), specular: 0x4a5056, shininess: 34 });
+/** Machine armour: clearcoat paint with metal flakes at high detail. */
+const armourMat = grey => FX.level ? FX.paint(grey, Tex.metal) : metalMat(grey);
 const plainMat = grey => new THREE.MeshLambertMaterial({ color: new THREE.Color(grey, grey * 1.01, grey * 1.03) });
 const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
 
@@ -67,14 +80,14 @@ class Joint {
   at(x, y, z) { this.node.position.set(y, z, -x); return this; }
   turn(pitch = 0, yaw = 0, roll = 0) { this.node.rotation.set(pitch * D2R, -yaw * D2R, -roll * D2R, 'YXZ'); return this; }
   /** Hangs a Blender part on this joint. */
-  wear(name, mat) { this.node.add(new THREE.Mesh(part(name), mat)); return this; }
+  wear(name, mat) { const m = new THREE.Mesh(part(name), mat); m.castShadow = m.receiveShadow = true; this.node.add(m); return this; }
 }
 const THIGH = 44, SHIN = 44, FOOT = 5;
 
 /** Same body and animation as FCityFigure in the Unreal version. */
 class Figure {
   constructor(body, cloth, scale = 1) {
-    const mats = { cloth: clothMat(cloth), skin: plainMat(.42), metal: metalMat(body === 'guardian' || body === 'hunter' ? cloth : .2), dark: plainMat(.045) };
+    const mats = { cloth: clothMat(cloth), skin: plainMat(.42), metal: body === 'guardian' || body === 'hunter' ? armourMat(cloth) : metalMat(.2), dark: plainMat(.045) };
     const parts = MODELS.bodies[body], dress = (joint, name) => { for (const [mesh, surface] of parts[name] || []) joint.wear(mesh, mats[surface]); return joint; };
     const root = this.root = new Joint(null); root.node.scale.setScalar(scale);
     const pel = this.pelvis = dress(new Joint(root, 0, 0, 93), 'pelvis'), sp = this.spine = dress(new Joint(pel, 0, 0, 6), 'spine'); this.head = dress(new Joint(sp, 2, 0, 56), 'head');
@@ -190,10 +203,11 @@ class City {
       const set = c.pocket ? ['bedroll', 'crate', 'stove'] : this.act.look.props, kind = set[roll(c.r, c.c, 4) % set.length], o = this.pos(c.r, c.c);
       add1(kind, V(o.x + side[0] * 168, o.y + side[1] * 168), side[2], 1, this.get(c.r + side[0], c.c + side[1]));
     }
-    this.props = {}; const grey = { growth: .16, rubble: .3, sign: .3, bedroll: .2 };
+    for (const m of this.find('l')) { const o = this.pos(...m); for (const k of ['plant', 'leaves']) add1(k, V(o.x + 95, o.y + 40), 0, 1); }
+    this.stoves = (sets.stove || []).map(s => s.p); this.props = {}; const grey = { growth: .16, rubble: .3, sign: .3, bedroll: .2 };
     for (const k in sets) {
-      const g = (grey[k] || .22) * this.act.look.stone, mat = k === 'bedroll' ? clothMat(g) : k === 'rubble' || k === 'growth' || k === 'cable' ? plainMat(k === 'cable' ? .05 : g) : metalMat(g);
-      const m = this.props[k] = new THREE.InstancedMesh(part('prop_' + k), mat, sets[k].length); m.frustumCulled = false; m.userData.list = sets[k];
+      const g = (grey[k] || .22) * this.act.look.stone, mat = k === 'leaves' ? FX.leaf() : k === 'bedroll' ? clothMat(g) : k === 'rubble' || k === 'growth' || k === 'cable' ? plainMat(k === 'cable' ? .05 : g) : metalMat(g);
+      const m = this.props[k] = new THREE.InstancedMesh(part('prop_' + k), mat, sets[k].length); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.userData.list = sets[k];
       sets[k].forEach((s, i) => this.placeProp(k, i, true)); this.group.add(m);
     }
   }
@@ -206,6 +220,7 @@ class City {
     if (this.rng() < .3) this.box(add(base, V(this.pick(-150, 150), (this.rng() < .5 ? -1 : 1) * 215, 250 + top / 2)), V(38, 38, top - 500), G[1], true);
   }
   distance(G) {
+    this.farFrom = this.boxes.length;      // everything after this is scenery that casts no shadow
     const L = this.rows * TILE;
     for (let i = 0; i < 230; i++) {
       const side = this.rng() < .5 ? -1 : 1, away = 5200 + 42000 * this.rng() ** 2, s = V(this.pick(500, 4200), this.pick(500, 3200), this.pick(16000, 70000));
@@ -223,18 +238,21 @@ class City {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: City.halo, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: .55 }));
     s.scale.setScalar(900); s.position.copy(toThree(add(p, V(0, 0, 528)))); this.group.add(s); (this.halos ||= []).push(s);
   }
+  wallMaterial() { return (City.mats ||= {})[this.act.look.walls + (FX.level ? 1 : 0)] ||= worldMaterial(this.act.look.walls); }
+  /** Swaps materials when the detail setting changes. */
+  restyle() { for (const m of [this.boxMesh, this.farMesh, this.pipeMesh]) m.material = this.wallMaterial(); }
   flush() {
     const make = (list, geo) => {
-      const m = new THREE.InstancedMesh(geo, (City.mats ||= {})[this.act.look.walls] ||= worldMaterial(this.act.look.walls), list.length); m.frustumCulled = false;
-      list.forEach((b, i) => m.setColorAt(i, new THREE.Color(b.g * .96, b.g, b.g * 1.05))); this.group.add(m); return m;
+      const m = new THREE.InstancedMesh(geo, this.wallMaterial(), list.length); m.frustumCulled = false;
+      list.forEach((b, i) => m.setColorAt(i, new THREE.Color(b.g * .96, b.g, b.g * 1.05))); m.receiveShadow = true; this.group.add(m); return m;
     };
-    this.boxMesh = make(this.boxes, SHAPES.cube); this.pipeMesh = make(this.pipes, SHAPES.cyl);
+    this.boxMesh = make(this.boxes.slice(0, this.farFrom), SHAPES.cube); this.farMesh = make(this.boxes.slice(this.farFrom), SHAPES.cube); this.boxMesh.castShadow = true; this.farMesh.receiveShadow = false; this.pipeMesh = make(this.pipes, SHAPES.cyl);
     this.boxes.forEach((b, i) => this.draw(i)); this.pipes.forEach((b, i) => this.draw(i, true));
   }
   draw(i, round) {
-    const mesh = round ? this.pipeMesh : this.boxMesh; if (!mesh) return;
+    const far = !round && i >= this.farFrom, mesh = round ? this.pipeMesh : far ? this.farMesh : this.boxMesh; if (!mesh) return;
     const b = (round ? this.pipes : this.boxes)[i], m = City.tmp ||= new THREE.Matrix4(), k = b.show ? 1 : 0;
-    m.makeScale(b.s.y * k, b.s.z * k, b.s.x * k); m.setPosition(b.c.y, b.c.z, -b.c.x); mesh.setMatrixAt(i, m); mesh.instanceMatrix.needsUpdate = true;
+    m.makeScale(b.s.y * k, b.s.z * k, b.s.x * k); m.setPosition(b.c.y, b.c.z, -b.c.x); mesh.setMatrixAt(far ? i - this.farFrom : i, m); mesh.instanceMatrix.needsUpdate = true;
   }
   placeWall(c, shutAmount = c.wall ? 1 : 0) {
     const b = this.boxes[c.wallBox], base = this.pos(c.r, c.c), low = c.carved ? DOOR : c.gate ? 0 : c.hard ? -1600 : -100, h = c.h - low;

@@ -28,7 +28,8 @@ namespace
 	constexpr float ReinforceSeconds = 20.f;
 	constexpr float CardSeconds = 5.f;
 	constexpr float PartnerRange = 1000.f;   // how close a partner must be to finish an act
-	constexpr int32 MaxUnits = 12;
+	constexpr int32 MaxUnits = 12;           // near the player. The rest of the act is not counted
+	constexpr float NearCity = 12000.f;
 	const TCHAR* const SaveSlot = TEXT("BlameSave");
 
 	const FCityLevel Levels[] =
@@ -197,6 +198,7 @@ void ACityGameMode::StartPlay()
 	{
 		BuildAct(0);
 	}
+	Save->Records.SetNumZeroed(CityActs::Count);
 	Save->Keys.SetNum(CityKeys::Count);
 	for (int32 i = 0; i < CityKeys::Count; ++i)
 	{
@@ -418,6 +420,10 @@ void ACityGameMode::SpawnUnits()
 			SpawnUnit(EUnitKind::Safeguard, City->CellToWorld(From[i]), City->CellToWorld(To[i]));
 		}
 	}
+	for (const FIntPoint& Cell : City->FindMarks(TEXT('w')))
+	{
+		SpawnUnit(EUnitKind::Sentry, City->CellToWorld(Cell), City->CellToWorld(Cell));
+	}
 	for (const FIntPoint& Cell : City->FindMarks(TEXT('s')))
 	{
 		SpawnUnit(EUnitKind::Silicon, City->CellToWorld(Cell), City->CellToWorld(Cell));
@@ -441,6 +447,19 @@ void ACityGameMode::ReturnToCheckpoint()
 	ReinforceTime = 0.f;
 	bHunterRevealed = false;
 	PlacePartner();
+	const TArray<FIntPoint>& Trigger = City->FindMarks(TEXT('R'));
+	if (RestIndex >= 0 && Trigger.Num() > 0 && RestSpot(RestIndex).X > City->CellToWorld(Trigger[0]).X)
+	{
+		// The hunter is already out, a long way back. Its entrance is not played again.
+		bHunterRevealed = true;
+		const FVector Entrance = FindPoint(TEXT('X'), StartSpot);
+		SpawnUnit(EUnitKind::Hunter, Entrance, StartSpot);
+		if (GetAct().bPartnerDiesAtReveal && Partner)
+		{
+			Partner->PlaceAt(Entrance, true);
+			Partner->Die();
+		}
+	}
 	if (AWanderer* Player = GetWanderer())
 	{
 		Player->Revive(RestSpot(RestIndex), 0.f);
@@ -513,7 +532,16 @@ FVector ACityGameMode::FireBeam(const FVector& Start, const FVector& Direction, 
 void ACityGameMode::SendReinforcement()
 {
 	const AWanderer* Player = GetWanderer();
-	if (!Player || Units.Num() >= MaxUnits)
+	if (!Player)
+	{
+		return;
+	}
+	int32 Close = 0;
+	for (const ASafeguardUnit* Unit : Units)
+	{
+		Close += IsValid(Unit) && FVector::Dist2D(Unit->GetActorLocation(), Player->GetActorLocation()) < NearCity ? 1 : 0;
+	}
+	if (Close >= MaxUnits)
 	{
 		return;
 	}
@@ -523,17 +551,23 @@ void ACityGameMode::SendReinforcement()
 		for (const FIntPoint& Cell : City->FindMarks(Mark))
 		{
 			const FVector At = City->CellToWorld(Cell);
-			TArray<FVector> Route;
-			if (FVector::Dist2D(At, Player->GetActorLocation()) > 2000.f && City->FindPath(At, LastBlast, Route))
+			const float Distance = FVector::Dist2D(At, Player->GetActorLocation());
+			if (Distance > 2000.f && Distance < NearCity)
 			{
 				Options.Add(At);
 			}
 		}
 	}
-	if (Options.Num() > 0)
+	while (Options.Num() > 0)
 	{
-		const FVector At = Options[FMath::RandRange(0, Options.Num() - 1)];
-		SpawnUnit(EUnitKind::Safeguard, At, LastBlast)->Investigate(LastBlast);
+		const int32 Pick = FMath::RandRange(0, Options.Num() - 1);
+		TArray<FVector> Route;
+		if (City->FindPath(Options[Pick], LastBlast, Route))
+		{
+			SpawnUnit(EUnitKind::Safeguard, Options[Pick], LastBlast)->Investigate(LastBlast);
+			return;
+		}
+		Options.RemoveAt(Pick);
 	}
 }
 
@@ -542,7 +576,7 @@ bool ACityGameMode::GuardianStrike(const FVector& From)
 	for (int32 i = Units.Num() - 1; i >= 0; --i)
 	{
 		ASafeguardUnit* Unit = Units[i];
-		if (IsValid(Unit) && Unit->GetKind() != EUnitKind::Hunter && Unit->GetState() == EUnitState::Chase && FVector::Dist2D(Unit->GetActorLocation(), From) < 1000.f)
+		if (IsValid(Unit) && Unit->GetKind() != EUnitKind::Hunter && Unit->GetKind() != EUnitKind::Sentry && Unit->GetState() == EUnitState::Chase && FVector::Dist2D(Unit->GetActorLocation(), From) < 1000.f)
 		{
 			Unit->Destruct();
 			Units.RemoveAt(i);
@@ -611,6 +645,34 @@ void ACityGameMode::TryRest()
 		RestBlink = 2.5f;
 		Say(TEXT("You sleep. The City keeps building."), 4.f);
 		CityAudio::Play2D(GetWorld(), ECitySound::Rest, 0.6f);
+	}
+}
+
+int32 ACityGameMode::CountRecords(int32 Index) const
+{
+	return Save && Save->Records.IsValidIndex(Index) ? FMath::CountBits(static_cast<uint64>(static_cast<uint32>(Save->Records[Index]))) : 0;
+}
+
+/** Charge cells are taken only when there is room for them. Records are read by walking up to them. */
+void ACityGameMode::TakeFinds(AWanderer* Player)
+{
+	const FVector At = Player->GetActorLocation();
+	if (Player->NeedsCharge() && City->TakeFind(At, TEXT('g')) >= 0)
+	{
+		Player->AddCharge();
+		CityAudio::Play2D(GetWorld(), ECitySound::Rest, 0.5f);
+		if (LineTime <= 0.f)
+		{
+			Line = TEXT("One more charge.");
+			LineTime = 2.5f;
+		}
+	}
+	const int32 Record = LineTime <= 0.f ? City->TakeFind(At, TEXT('i')) : -1;
+	if (Record >= 0 && Record < GetAct().RecordCount)
+	{
+		Say(GetAct().Records[Record], 6.f);
+		Save->Records[ActIndex] |= 1 << Record;
+		WriteSave();
 	}
 }
 
@@ -767,6 +829,7 @@ void ACityGameMode::TickPlaying(float DeltaSeconds)
 		}
 	}
 
+	TakeFinds(Player);
 	Teach(Player, DeltaSeconds);
 
 	if (ReinforceTime > 0.f)
@@ -920,7 +983,7 @@ TArray<FMenuEntry> ACityGameMode::GetMenu() const
 	case EMenuPage::Acts:
 		for (int32 i = 0; i <= Save->HighestAct; ++i)
 		{
-			Put(EMenuItem::PlayAct, FString::Printf(TEXT("%d  %s"), i + 1, CityActs::All[i].Name), i);
+			Put(EMenuItem::PlayAct, FString::Printf(TEXT("%d  %s   records %d / %d"), i + 1, CityActs::All[i].Name, CountRecords(i), CityActs::All[i].RecordCount), i);
 		}
 		Put(EMenuItem::Back, TEXT("Back"));
 		break;

@@ -289,6 +289,17 @@ void AWanderer::Landed(const FHitResult& Hit)
 	}
 }
 
+bool AWanderer::NeedsCharge() const
+{
+	return Mode && Charges < Mode->GetLevel().Charges;
+}
+
+void AWanderer::AddCharge()
+{
+	++Charges;
+	TrickleTime = 0.f;
+}
+
 void AWanderer::Refill()
 {
 	Charges = Mode ? Mode->GetLevel().Charges : 3;

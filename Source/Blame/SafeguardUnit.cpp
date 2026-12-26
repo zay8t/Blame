@@ -5,6 +5,7 @@
 #include "Partner.h"
 #include "Wanderer.h"
 #include "Components/LineBatchComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -12,6 +13,9 @@
 namespace
 {
 	constexpr float EyeHeight = 262.f;
+	constexpr float ActiveDistance = 13000.f;
+	constexpr float AlarmRadius = 5000.f;
+	constexpr float AlarmSeconds = 7.f;
 }
 
 ASafeguardUnit::ASafeguardUnit()
@@ -36,6 +40,37 @@ void ASafeguardUnit::BuildBody()
 		Style.bCoat = false;
 		Style.bArmour = true;
 		Figure.Build(this, RootComponent, Style);
+		return;
+	}
+
+	if (Kind == EUnitKind::Sentry)
+	{
+		// A mast with one lens. Made of plain shapes, so it needs no Blender part.
+		UMaterialInstanceDynamic* Shell = Paint(this, ESurface::Flake, FLinearColor(0.2f, 0.21f, 0.22f));
+		AddShape(this, RootComponent, EShape::Cylinder, FVector(0.f, 0.f, 8.f), FVector(90.f, 90.f, 16.f), Shell);
+		AddShape(this, RootComponent, EShape::Cylinder, FVector(0.f, 0.f, 120.f), FVector(16.f, 16.f, 240.f), Shell);
+		for (int32 i = 0; i < 3; ++i)
+		{
+			const float Turn = i * 2.0944f;
+			AddShape(this, RootComponent, EShape::Cone, FVector(34.f * FMath::Cos(Turn), 34.f * FMath::Sin(Turn), 45.f), FVector(12.f, 12.f, 90.f), Shell);
+		}
+		Trunk = AddJoint(this, RootComponent, FVector(0.f, 0.f, EyeHeight));
+		AddShape(this, Trunk, EShape::Cylinder, FVector::ZeroVector, FVector(58.f, 58.f, 34.f), Shell);
+		AddShape(this, Trunk, EShape::Cube, FVector(-34.f, 0.f, 8.f), FVector(46.f, 12.f, 60.f), Shell);
+		Gaze = NewObject<USpotLightComponent>(this);
+		Gaze->SetMobility(EComponentMobility::Movable);
+		Gaze->SetupAttachment(Trunk);
+		Gaze->SetRelativeLocation(FVector(34.f, 0.f, 0.f));
+		Gaze->SetRelativeRotation(FRotator(-7.f, 0.f, 0.f));
+		Gaze->SetIntensityUnits(ELightUnits::Unitless);
+		Gaze->SetIntensity(60000.f);
+		Gaze->SetLightColor(FLinearColor(0.86f, 0.94f, 1.f));
+		Gaze->SetAttenuationRadius(2400.f);
+		Gaze->SetInnerConeAngle(18.f);
+		Gaze->SetOuterConeAngle(32.f);
+		Gaze->SetCastShadows(false);
+		Gaze->VolumetricScatteringIntensity = 4.f;
+		Gaze->RegisterComponent();
 		return;
 	}
 
@@ -121,6 +156,32 @@ void ASafeguardUnit::Setup(EUnitKind InKind, ACityGenerator* InCity, const FVect
 	{
 		SetState(EUnitState::Chase);
 	}
+	else if (Kind == EUnitKind::Sentry)
+	{
+		// The light shows what it can see.
+		SightRange = 2300.f;
+		SightRangeCrouched = 1500.f;
+		SightConeCosine = 0.85f;
+		// It watches the way with the longest view.
+		float Best = -1.f;
+		for (int32 i = 0; i < 4; ++i)
+		{
+			const FIntPoint Step(i == 0 ? 1 : (i == 1 ? -1 : 0), i == 2 ? 1 : (i == 3 ? -1 : 0));
+			FIntPoint Cell = City->WorldToCell(PatrolA);
+			int32 Length = 0;
+			while (Length < 7 && City->Find(FIntPoint(Cell.X + Step.X, Cell.Y + Step.Y)) && !City->Find(FIntPoint(Cell.X + Step.X, Cell.Y + Step.Y))->bWall)
+			{
+				Cell = FIntPoint(Cell.X + Step.X, Cell.Y + Step.Y);
+				++Length;
+			}
+			if (Length > Best)
+			{
+				Best = static_cast<float>(Length);
+				Facing0 = i == 0 ? 0.f : (i == 1 ? 180.f : (i == 2 ? 90.f : -90.f));
+			}
+		}
+		StateTime = FMath::FRandRange(0.f, 12.f);
+	}
 	else if (Kind == EUnitKind::Silicon)
 	{
 		SetActorRotation(FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f));
@@ -149,7 +210,7 @@ void ASafeguardUnit::SetState(EUnitState NewState)
 	{
 		CityAudio::PlayAt(GetWorld(), ECitySound::Scrape, GetActorLocation(), 1.f, 3500.f);
 	}
-	if (NewState == EUnitState::Chase && Kind != EUnitKind::Silicon)
+	if (NewState == EUnitState::Chase && Kind != EUnitKind::Silicon && Kind != EUnitKind::Sentry)
 	{
 		CityAudio::PlayAt(GetWorld(), ECitySound::UnitShriek, GetActorLocation() + FVector(0.f, 0.f, EyeHeight), 1.f, 5000.f);
 	}
@@ -163,7 +224,7 @@ void ASafeguardUnit::SetState(EUnitState NewState)
 
 void ASafeguardUnit::HearNoise(const FVector& At, float Radius)
 {
-	if (Kind == EUnitKind::Hunter)
+	if (Kind == EUnitKind::Hunter || Kind == EUnitKind::Sentry)
 	{
 		return;
 	}
@@ -333,6 +394,10 @@ void ASafeguardUnit::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+	if (IsFar(Target))
+	{
+		return;
+	}
 	if (!Mode->IsPlaying())
 	{
 		Animate(0.f, DeltaSeconds);
@@ -351,22 +416,80 @@ void ASafeguardUnit::Tick(float DeltaSeconds)
 	{
 	case EUnitKind::Silicon: TickSilicon(Target, DeltaSeconds); break;
 	case EUnitKind::Hunter:  TickHunter(Target, DeltaSeconds); break;
+	case EUnitKind::Sentry:  TickSentry(Target, DeltaSeconds); break;
 	default:                 TickSafeguard(Target, Child, DeltaSeconds); break;
 	}
-	if (State == EUnitState::Chase && StunTime <= 0.f)
+	if (State == EUnitState::Chase && StunTime <= 0.f && Kind != EUnitKind::Sentry)
 	{
 		TryCatch(Target, Child);
 	}
 
 	// Clicking gets faster with danger: the player can hear the state.
 	ClickTime -= DeltaSeconds;
-	if (ClickTime <= 0.f && !IsAsleep())
+	if (ClickTime <= 0.f && !IsAsleep() && Kind != EUnitKind::Sentry)
 	{
 		static const float Gaps[] = { 2.6f, 1.1f, 0.28f, 0.8f };
 		ClickTime = Gaps[static_cast<int32>(State)] * FMath::FRandRange(0.85f, 1.15f) * (Kind == EUnitKind::Hunter ? 2.f : 1.f);
 		CityAudio::PlayAt(GetWorld(), ECitySound::UnitClick, Start + FVector(0.f, 0.f, EyeHeight), State == EUnitState::Chase ? 0.9f : 0.6f, 3400.f);
 	}
 	Animate(DeltaSeconds > 0.f ? FVector::Dist2D(GetActorLocation(), Start) / DeltaSeconds : 0.f, DeltaSeconds);
+}
+
+bool ASafeguardUnit::IsFar(const AWanderer* Target)
+{
+	const bool bFar = Kind != EUnitKind::Hunter && Target && FVector::Dist2D(Target->GetActorLocation(), GetActorLocation()) > ActiveDistance;
+	if (bFar != IsHidden())
+	{
+		SetActorHiddenInGame(bFar);
+		if (bFar)
+		{
+			Glow->Flush();
+			Alert = 0.f;
+			SetState(EUnitState::Patrol);
+		}
+	}
+	return bFar;
+}
+
+void ASafeguardUnit::TickSentry(const AWanderer* Target, float DeltaSeconds)
+{
+	if (State == EUnitState::Chase)
+	{
+		// The alarm. It stares, then forgets.
+		if (Target && CanSee(Target))
+		{
+			LastKnown = Target->GetActorLocation();
+		}
+		const FRotator Look = (LastKnown - GetActorLocation()).GetSafeNormal2D().Rotation();
+		SetActorRotation(FMath::RInterpTo(GetActorRotation(), Look, DeltaSeconds, 3.f));
+		if (StateTime > AlarmSeconds)
+		{
+			Alert = 0.f;
+			SetState(EUnitState::Patrol);
+		}
+		return;
+	}
+	const FRotator Sweep(0.f, Facing0 + 65.f * FMath::Sin(StateTime * 0.45f), 0.f);
+	const bool bSees = CanSee(Target);
+	if (!bSees)
+	{
+		Alert = FMath::Max(0.f, Alert - 0.35f * DeltaSeconds);
+		SetActorRotation(FMath::RInterpTo(GetActorRotation(), Sweep, DeltaSeconds, 3.f));
+		return;
+	}
+	// It stops on what it sees. That pause is the time to get out of the light.
+	StateTime -= DeltaSeconds;
+	LastKnown = Target->GetActorLocation();
+	Alert = FMath::Min(1.f, Alert + 0.8f * Notice * DeltaSeconds);
+	if (Alert >= 1.f)
+	{
+		SetState(EUnitState::Chase);
+		CityAudio::PlayAt(GetWorld(), ECitySound::UnitShriek, GetActorLocation() + FVector(0.f, 0.f, EyeHeight), 1.f, 6000.f);
+		if (ACityGameMode* Mode = GetWorld()->GetAuthGameMode<ACityGameMode>())
+		{
+			Mode->ReportNoise(LastKnown, AlarmRadius);
+		}
+	}
 }
 
 void ASafeguardUnit::TickSilicon(const AWanderer* Target, float DeltaSeconds)
@@ -602,6 +725,14 @@ void ASafeguardUnit::Animate(float Speed, float DeltaSeconds)
 
 	if (!Trunk)
 	{
+		return;
+	}
+	if (Kind == EUnitKind::Sentry)
+	{
+		const float Lit = State == EUnitState::Chase ? (FMath::Sin(GetWorld()->GetTimeSeconds() * 22.f) > 0.f ? 1.f : 0.3f) : 0.5f + 0.5f * Alert;
+		Gaze->SetIntensity(90000.f * Lit);
+		const FVector Lens = GetActorLocation() + Ahead * 31.f + FVector(0.f, 0.f, EyeHeight);
+		Glow->DrawLine(Lens - Side * 8.f, Lens + Side * 8.f, FLinearColor(Lit, Lit, Lit), SDPG_World, 5.f, 0.f);
 		return;
 	}
 	Stride += Speed * DeltaSeconds * (Kind == EUnitKind::Silicon ? 0.035f : 0.022f);

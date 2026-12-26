@@ -11,6 +11,7 @@ const T = 'TEXT\\("([^"]*)"\\)'; let person = 0;
 for (const m of src.matchAll(new RegExp(`\\{ ${T}, ${T} \\}`, 'g'))) { say(m[1], ['old', 'woman', 'man', 'woman'][person++ % 4]); say(m[2], 'device'); }
 for (const m of src.matchAll(new RegExp(`EScene::\\w+, ${T}`, 'g'))) say(m[1], m[1].startsWith('Take my notes') ? 'scientist' : 'narrator');
 for (const m of src.slice(src.indexOf('FAct All[]')).matchAll(new RegExp(`\\{ ${T}, ${T}, ${T}, Map.*?EPartner::(\\w+).*?${T}, Shots`, 'gs'))) { say(m[2], 'device'); say(m[3], 'narrator'); say(m[5], m[4].toLowerCase()); }
+for (const m of src.matchAll(/const Records\d\[\] =\s*\{([\s\S]*?)\n\t\};/g)) for (const r of m[1].matchAll(new RegExp(T, 'g'))) say(r[1], 'narrator');
 for (const t of ['Unregistered human removed.', 'NO HUMAN IN RANGE']) say(t, 'device');
 for (const t of ['There is no bottom.', 'They took the child.', 'You sleep. The City keeps building.']) say(t, 'narrator');
 say('Open. Quickly.', 'scientist');

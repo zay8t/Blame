@@ -114,6 +114,8 @@ private:
 	void SpawnUnits();
 	ASafeguardUnit* SpawnUnit(EUnitKind Kind, const FVector& From, const FVector& To);
 	void SendReinforcement();
+	int32 CountRecords(int32 Index) const;
+	void TakeFinds(AWanderer* Player);
 	void RevealHunter();
 	void ReturnToCheckpoint();
 	void PlacePartner();

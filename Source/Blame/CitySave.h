@@ -15,6 +15,8 @@ public:
 	/** Which rest point in the act, or -1 for its start. */
 	UPROPERTY() int32 RestIndex = -1;
 	UPROPERTY() int32 HighestAct = 0;
+	/** Records read in each act, one bit each. */
+	UPROPERTY() TArray<int32> Records;
 
 	// Settings run from 0 to 10, except Quality (0 low to 3 epic).
 	UPROPERTY() int32 Volume = 8;

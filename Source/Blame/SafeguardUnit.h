@@ -1,6 +1,7 @@
 // Everything that hunts the player.
 //   Safeguard  patrols, hears, sees, chases, searches, then gives up.
 //   Silicon    sleeps until it hears or feels someone, rushes, tires, then crawls back to sleep.
+//   Sentry     stands still and sweeps its gaze. If it sees the player it calls everything nearby.
 //   Hunter     always knows roughly where the player is. The GBE only stuns it.
 #pragma once
 #include "CoreMinimal.h"
@@ -12,8 +13,9 @@ class ACityGenerator;
 class APartner;
 class AWanderer;
 class ULineBatchComponent;
+class USpotLightComponent;
 
-enum class EUnitKind : uint8 { Safeguard, Silicon, Hunter };
+enum class EUnitKind : uint8 { Safeguard, Silicon, Hunter, Sentry };
 enum class EUnitState : uint8 { Patrol, Suspicious, Chase, Search };
 
 UCLASS()
@@ -57,6 +59,9 @@ private:
 	bool SeesPoint(const FVector& Body, bool bLow, float TopHeight, const AActor* Target) const;
 	void TickSafeguard(const AWanderer* Target, const APartner* Child, float DeltaSeconds);
 	void TickSilicon(const AWanderer* Target, float DeltaSeconds);
+	void TickSentry(const AWanderer* Target, float DeltaSeconds);
+	/** Far units stop and are not drawn. They carry on when the player comes near. */
+	bool IsFar(const AWanderer* Target);
 	void TickHunter(const AWanderer* Target, float DeltaSeconds);
 	void TryCatch(const AWanderer* Target, const APartner* Child);
 	void RushAt(const FVector& Prey, float Speed, float DeltaSeconds);
@@ -71,6 +76,7 @@ private:
 	UPROPERTY() TArray<TObjectPtr<USceneComponent>> Limbs;
 	UPROPERTY() TArray<TObjectPtr<USceneComponent>> Knees;
 	UPROPERTY() TObjectPtr<USceneComponent> Trunk;
+	UPROPERTY() TObjectPtr<USpotLightComponent> Gaze;
 	FCityFigure Figure;
 
 	EUnitKind Kind = EUnitKind::Safeguard;
@@ -89,6 +95,7 @@ private:
 	float Stride = 0.f;
 	float StunTime = 0.f;
 	float Rise = 0.f;
+	float Facing0 = 0.f;  // the middle of a sentry's sweep
 	float Notice = 1.f;   // from the difficulty level
 	float Pace = 1.f;
 	bool bTowardB = true;

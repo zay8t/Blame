@@ -30,6 +30,9 @@ public:
 	/** Moves the player to a checkpoint with a full weapon. */
 	void Revive(const FVector& At, float Yaw);
 	void Refill();
+	/** One more shot, from a charge cell. */
+	bool NeedsCharge() const;
+	void AddCharge();
 	bool IsSneaking() const { return bSneaking; }
 	bool IsOnGround() const;
 	/** Where the feet are, for whoever follows the player. */

@@ -30,12 +30,18 @@ void ACityHUD::Stroke(const FVector2D& A, const FVector2D& B, int32 Seed)
 void ACityHUD::DrawSketchMap(const ACityGenerator* City)
 {
 	const int32 Rows = City->GetRows();
-	const float Size = FMath::Min((Canvas->ClipY - 80.f) / Rows, 18.f);
+	// The acts are long, so the map follows the player.
+	constexpr int32 Span = 56;
+	const APawn* Walker = GetOwningPawn();
+	const int32 Here0 = Walker ? City->WorldToCell(Walker->GetActorLocation()).X : 0;
+	const int32 From = FMath::Clamp(Here0 - Span / 2, 0, FMath::Max(0, Rows - Span));
+	const int32 Shown = FMath::Min(Span, Rows);
+	const float Size = FMath::Min3((Canvas->ClipY - 80.f) / Shown, (Canvas->ClipX - 100.f) / CityActs::Width, 18.f);
 	const float Left = (Canvas->ClipX - Size * CityActs::Width) * 0.5f;
-	const float Bottom = (Canvas->ClipY + Size * Rows) * 0.5f;
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.82f), Left - 40.f, Bottom - Size * Rows - 20.f, Size * CityActs::Width + 80.f, Size * Rows + 40.f);
+	const float Bottom = (Canvas->ClipY + Size * Shown) * 0.5f;
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.82f), Left - 40.f, Bottom - Size * Shown - 20.f, Size * CityActs::Width + 80.f, Size * Shown + 40.f);
 
-	for (int32 Row = 0; Row < Rows; ++Row)
+	for (int32 Row = From; Row < From + Shown; ++Row)
 	{
 		for (int32 Col = 0; Col < CityActs::Width; ++Col)
 		{
@@ -47,7 +53,7 @@ void ACityHUD::DrawSketchMap(const ACityGenerator* City)
 			}
 			// Forward is up. Outline only the edges of open floor.
 			const float X = Left + Col * Size;
-			const float Y = Bottom - (Row + 1) * Size;
+			const float Y = Bottom - (Row - From + 1) * Size;
 			const int32 Seed = Row * 100 + Col;
 			const auto IsOpen = [City](int32 R, int32 C)
 			{
@@ -69,7 +75,7 @@ void ACityHUD::DrawSketchMap(const ACityGenerator* City)
 	{
 		const FIntPoint At = City->WorldToCell(Pawn->GetActorLocation());
 		const float X = Left + (At.Y + 0.5f) * Size;
-		const float Y = Bottom - (At.X + 0.5f) * Size;
+		const float Y = Bottom - (At.X - From + 0.5f) * Size;
 		Stroke(FVector2D(X - 5.f, Y - 5.f), FVector2D(X + 5.f, Y + 5.f), 7);
 		Stroke(FVector2D(X - 5.f, Y + 5.f), FVector2D(X + 5.f, Y - 5.f), 8);
 	}

@@ -6,10 +6,40 @@
 #include "CityGenerator.generated.h"
 
 class AExponentialHeightFog;
+class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
+class UPointLightComponent;
 class UPostProcessComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
+
+/** One block among thousands drawn together. */
+struct FCityPiece
+{
+	int32 Batch = -1;
+	int32 Index = -1;
+	FTransform Home;
+	bool IsSet() const { return Batch >= 0; }
+};
+
+/** Blocks that share a shape and a material. The graphics card draws each batch in one go. */
+struct FCityBatch
+{
+	UInstancedStaticMeshComponent* Mesh = nullptr;
+	TArray<FTransform> Waiting;     // collected while building, added all at once
+	int32 Count = 0;
+};
+
+/** Something to find: a charge cell or a record. */
+struct FCityFind
+{
+	TCHAR Mark = TEXT('g');
+	int32 Index = 0;                // records count in map order
+	FVector At = FVector::ZeroVector;
+	UStaticMeshComponent* Body = nullptr;
+	UPointLightComponent* Light = nullptr;
+	bool bTaken = false;
+};
 
 struct FCityCell
 {
@@ -23,9 +53,10 @@ struct FCityCell
 	bool bFloorGone = false;   // the GBE cut the floor away
 	bool bExplored = false;
 	float WallHeight = 0.f;
-	UStaticMeshComponent* Wall = nullptr;   // kept alive by the actor that owns them
-	UStaticMeshComponent* Floor = nullptr;
-	TArray<UStaticMeshComponent*> Props;    // things leaning on this wall, hidden when it is cut
+	UStaticMeshComponent* Gate = nullptr;   // gates move, so each is its own part. Kept alive by the actor
+	FCityPiece Wall;
+	FCityPiece Floor;
+	TArray<FCityPiece> Props;               // things leaning on this wall, hidden when it is cut
 
 	/** Parts that slide into the floor: shifting walls and locked doors. */
 	bool IsGate() const { return Mark == TEXT('a') || Mark == TEXT('b') || Mark == TEXT('d'); }
@@ -67,7 +98,7 @@ public:
 	FIntPoint WorldToCell(const FVector& At) const;
 	FVector CellToWorld(const FIntPoint& Cell) const;
 	const FCityCell* Find(const FIntPoint& Cell) const;
-	TArray<FIntPoint> FindMarks(TCHAR Mark) const;
+	const TArray<FIntPoint>& FindMarks(TCHAR Mark) const;
 	bool IsWalkable(const FIntPoint& Cell, bool bForUnit) const;
 	bool IsPocket(const FVector& At) const;
 	FIntPoint NearestWalkable(const FIntPoint& Cell) const;
@@ -76,6 +107,8 @@ public:
 	/** Cuts walls and floors along the beam. Returns where the beam stops. */
 	FVector CarveBeam(const FVector& Start, const FVector& Direction, float Length);
 	void Explore(const FVector& At);
+	/** Picks up a charge cell (g) or reads a record (i) within reach. Returns its number, or -1. */
+	int32 TakeFind(const FVector& At, TCHAR Mark);
 	void BeginShifting();
 	bool IsNearLockedDoor(const FVector& At, float Radius) const;
 	void OpenDoors(const FVector& At, float Radius);
@@ -96,6 +129,16 @@ private:
 
 	FCityCell* FindMutable(const FIntPoint& Cell);
 	UStaticMeshComponent* AddBlock(const FVector& Center, const FVector& Size, int32 Shade, bool bSolid, bool bRound = false);
+	/** Adds a still block to a batch. Set bShadow false for far scenery. */
+	FCityPiece AddPiece(const FVector& Center, const FVector& Size, int32 Shade, bool bSolid, bool bRound = false, bool bShadow = true);
+	/** Adds a Blender part to a batch. */
+	FCityPiece AddProp(const FString& Name, UMaterialInstanceDynamic* Skin, const FTransform& Where);
+	FCityPiece AddToBatch(const FString& Key, UStaticMesh* Mesh, UMaterialInstanceDynamic* Skin, bool bSolid, bool bShadow, const FTransform& Where);
+	void MovePiece(const FCityPiece& Piece, const FTransform& Where);
+	void ShowPiece(const FCityPiece& Piece, bool bShow);
+	void FlushBatches();
+	void AddFind(TCHAR Mark, int32 Index, const FVector& At);
+	void MarkShafts();
 	void AddFoundations(const CityActs::FAct& Act);
 	void AddDistantCity();
 	void AddDetail(int32 Row, int32 Col, FCityCell& Cell);
@@ -121,7 +164,16 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Shades;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Builders;
 
+	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> BatchMeshes;   // keeps the batches alive
+	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Lamps;
+
 	TArray<FCityCell> Cells;
+	TArray<bool> Shafts;            // tiles with nothing at all below them
+	TMap<int32, TArray<FIntPoint>> Marks;   // by letter
+	TArray<FCityBatch> Batches;
+	TMap<FString, int32> BatchNames;
+	TArray<FCityFind> Finds;
+	bool bFlushed = false;
 	int32 Rows = 0;
 	float LampPower = 45000.f;
 	TArray<FCityDebris> Debris;

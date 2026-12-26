@@ -37,11 +37,17 @@ def link(source, target, pin, output=""):
         raise RuntimeError("Could not connect {} to {}.{}".format(source.get_name(), target.get_name(), pin))
 
 
+def batchable(material):
+    """The City is drawn as thousands of copies at once, and a packaged game needs to be told so."""
+    material.set_editor_property("used_with_instanced_static_meshes", True)
+
+
 def build(name, texture, roughness, metallic, world_aligned, floor=None):
     path = FOLDER + "/" + name
     if assets.does_asset_exist(path):
         assets.delete_asset(path)
     material = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
+    batchable(material)
 
     def node(kind, x, y):
         return lib.create_material_expression(material, kind, x, y)
@@ -203,6 +209,7 @@ class Sheet:
         if assets.does_asset_exist(self.path):
             assets.delete_asset(self.path)
         self.material = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
+        batchable(self.material)
         for key, value in settings.items():
             self.material.set_editor_property(key, value)
         self.row = 0
@@ -418,5 +425,5 @@ import_folder("Voices", ".wav", "V_")
 import_folder("Sounds", ".wav", "S_")
 import_folder("Music", ".wav", "T_")
 # Prepare.bat looks for this file, so it runs again when the number changes.
-with open(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "City", "made-4.txt"), "w") as mark:
+with open(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "City", "made-5.txt"), "w") as mark:
     mark.write("Made by Tools/Unreal/make_materials.py")

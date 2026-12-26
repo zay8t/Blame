@@ -11,7 +11,7 @@ const turnTo = (from, to, t) => from + ((((to - from) % 360) + 540) % 360 - 180)
 // ------------------------------------------------------------ saved progress and settings
 const KEY = 'blame-save-1';
 const save = Object.assign({ has: false, act: 0, rest: -1, high: 0, volume: 8, voice: true, tune: true, level: 1, keys: {}, look: 5, bright: 5, invert: false, detail: TOUCH ? 1 : 2 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
-save.act = clamp(save.act | 0, 0, ACTS.length - 1); save.high = clamp(save.high | 0, 0, ACTS.length - 1);
+save.act = clamp(save.act | 0, 0, ACTS.length - 1); save.high = clamp(save.high | 0, 0, ACTS.length - 1); if (!save.has && save.high === 5) save.high = 6;   // finished when the game had six acts
 // Older saves used true and false for the single rest point.
 save.rest = save.rest === true ? 0 : save.rest === false ? -1 : save.rest | 0; save.level = clamp(save.level | 0, 0, 2); if (!Array.isArray(save.records)) save.records = []; ACTS.forEach((_, i) => { save.records[i] |= 0; }); if (!save.keys || typeof save.keys !== 'object') save.keys = {};
 const write = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* private window: play on without saving */ } };
@@ -41,7 +41,7 @@ function setEffects() {
   const want = Math.max(0, save.detail - 1), was = FX.level;
   try { if (want && !pipe) { if (!gl.capabilities.isWebGL2 || !gl.extensions.has('EXT_color_buffer_float')) throw 0; pipe = new FX.Pipeline(gl, scene, cam, suns); } FX.level = want; } catch { FX.level = 0; save.detail = Math.min(save.detail, 1); }
   gl.shadowMap.enabled = !!FX.level; gl.shadowMap.type = THREE.PCFSoftShadowMap; suns.set(!!FX.level);
-  if (!!was !== !!FX.level) { Unit.safeguard = Unit.silicon = Unit.sentry = null; if (city) { city.restyle(); light(); if (phase === 'title') { buildAct(actNo); title(); } } }
+  if (!!was !== !!FX.level) { Unit.safeguard = Unit.silicon = Unit.sentry = Unit.listener = null; if (city) { city.restyle(); light(); if (phase === 'title') { buildAct(actNo); title(); } } }
 }
 const puffs = [];                             // smoke from blasts: {p, t}
 let drip = 0, hot = 0;
@@ -91,7 +91,7 @@ const eyeOf = () => add(P.p, V(0, 0, P.sneak ? 85 : 160)), midOf = () => add(P.p
 const canAct = () => playing() && P.out <= 0;
 function refill() { P.charges = L().charges; P.strain = 0; P.trickle = 0; }
 function revive(at) { refill(); Object.assign(P, { p: V(at.x, at.y, 0), v: V(), z: 0, yaw: 0, sneak: false, ground: true, charge: 0, out: 0, beamT: 0 }); P.look = { yaw: 0, pitch: -6 }; keys.fire = false; camPos = null; }
-function noise(at, r) { if (city.isPocket(at) && r < 3000) return; units.forEach(u => u.hear(at, r)); }
+function noise(at, r) { if (city.isPocket(at) && r < 3000) return; if (r < 2500 && city.roaring(at)) r *= .35; units.forEach(u => u.hear(at, r)); }
 
 function tickPlayer(dt) {
   P.scan -= dt; P.strain = Math.max(0, P.strain - .01 * dt); if (P.out > 0) P.out -= dt;
@@ -104,10 +104,10 @@ function tickPlayer(dt) {
   }
   if (run && P.sneak && keys.run) P.sneak = false;
   const charging = keys.fire && canAct() && P.charges > 0 && P.beamT <= 0;
-  const top = charging ? 120 : P.sneak ? 160 : run ? 600 : 300, f = fwd(P.look.yaw), r = V(-f.y, f.x), grip = P.ground ? 9 : 1.6;
+  const flood = city.flood(P.p), top = (charging ? 120 : P.sneak ? 160 : run ? 600 : 300) * (P.sneak ? 1 : mix(1, .6, flood)), f = fwd(P.look.yaw), r = V(-f.y, f.x), grip = P.ground ? 9 : 1.6;
   P.v.x = ease(P.v.x, (f.x * mx + r.x * my) * top, dt, grip); P.v.y = ease(P.v.y, (f.y * mx + r.y * my) * top, dt, grip);
   const speed = Math.hypot(P.v.x, P.v.y);
-  P.p.x += P.v.x * dt; P.p.y += P.v.y * dt;
+  P.p.x += P.v.x * dt; P.p.y += (P.v.y + (playing() ? city.gust(P.p, P.sneak) : 0)) * dt;
   P.z -= 980 * dt; P.p.z += P.z * dt;
   const was = P.ground; P.ground = false;
   if (P.p.z <= 0 && P.p.z > -45 && P.z <= 0 && city.ground(P.p)) {
@@ -118,7 +118,7 @@ function tickPlayer(dt) {
   if (P.beamT > 0) P.yaw = turnTo(P.yaw, P.look.yaw, dt * 14); else if (speed > 20 && !charging) P.yaw = turnTo(P.yaw, Math.atan2(P.v.y, P.v.x) / D2R, dt * 11);
   if (P.ground && speed > 25 && playing()) {
     P.step += speed * dt; const fast = speed > 400;
-    if (P.step > (P.sneak ? 95 : fast ? 190 : 135)) { P.step = 0; if (FX.level) pipe.splash(toThree(P.p), fast ? 42 : 28, P.sneak ? .3 : fast ? 1 : .65); sound.play('step', P.sneak ? .07 : fast ? .55 : .22); noise(P.p, P.sneak ? 120 : fast ? 1500 : 550); }
+    if (P.step > (P.sneak ? 95 : fast ? 190 : 135)) { P.step = 0; if (flood > .3) sound.play('tide', .05); if (FX.level) pipe.splash(toThree(P.p), fast ? 42 : 28, P.sneak ? .3 : fast ? 1 : .65); sound.play('step', P.sneak ? .07 : fast ? .55 : .22); noise(P.p, P.sneak ? 120 : (fast ? 1500 : 550) * mix(1, 1.6, flood)); }
   }
   if (charging) {
     if (!P.charge) sound.play('charge', .7);
@@ -167,6 +167,10 @@ class Unit {
       const cone = new THREE.Mesh(Unit.ray ||= new THREE.ConeGeometry(.56, 1, 20, 1, true).translate(0, -.5, 0).rotateX(Math.PI / 2 - .13), new THREE.MeshBasicMaterial({ color: 0xdcebf8, transparent: true, opacity: .05, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
       cone.scale.setScalar(1500); cone.position.z = -30; this.trunk.node.add(cone); this.cone = cone; return;
     }
+    if (this.kind === 'listener') {
+      const root = new Joint(null), T = this.trunk = new Joint(root), M = Unit.listener ||= { core: plainMat(.045), shell: armourMat(.13) }; this.node = root.node; T.wear('listener_core', M.core).wear('listener_horn', M.shell);
+      for (const at of [[18, 34, 180], [18, -34, 180], [-26, 34, 180], [-26, -34, 180]]) { const h = new Joint(T, ...at).wear('guard_upper', M.shell); this.limbs.push(h); this.knees.push(new Joint(h, 0, 0, -92).wear('guard_lower', M.shell)); } return;
+    }
     const si = this.kind === 'silicon', root = new Joint(null), T = this.trunk = new Joint(root); this.node = root.node;
     const M = Unit[this.kind] ||= si ? { core: plainMat(.07), shell: armourMat(.26) } : { core: plainMat(.09), shell: armourMat(.66) }, [core, shell, upper, lower] = si ? ['silicon_core', 'silicon_shards', 'silicon_upper', 'silicon_lower'] : ['guard_core', 'guard_shell', 'guard_upper', 'guard_lower'];
     T.wear(core, M.core).wear(shell, M.shell);
@@ -177,21 +181,28 @@ class Unit {
   get asleep() { return this.kind === 'silicon' && this.state === 'patrol'; }
   set(s) {
     if (s === this.state) return;
-    if (s === 'wary' && this.kind === 'silicon') sound.at('scrape', this.p, 1, 3500);
-    if (s === 'chase' && this.kind !== 'silicon' && this.kind !== 'sentry') sound.at('shriek', this.p, 1, 5000);
+    if ((s === 'wary' && this.kind === 'silicon') || (s === 'chase' && this.kind === 'listener')) sound.at('scrape', this.p, 1, 3500);
+    if (s === 'chase' && this.kind !== 'silicon' && this.kind !== 'listener' && this.kind !== 'sentry') sound.at('shriek', this.p, 1, 5000);
     this.state = s; this.t = this.unseen = this.repath = 0; this.pause = s === 'wary' ? .7 : 0; this.path = [];
   }
   hear(at, r) {
-    const d = dist2(at, this.p); if (this.kind === 'hunter' || this.kind === 'sentry') return;
+    r *= city.hearing(); const d = dist2(at, this.p); if (this.kind === 'hunter' || this.kind === 'sentry') return;
+    if (this.kind === 'listener') {
+      const reach = Math.min(r * 1.7, 7000); if (d >= reach) return; this.last = V(at.x, at.y);
+      // One far sound makes it turn. A second, or a close one, makes it run.
+      if (this.state === 'chase') { this.t = 0; this.repath = Math.min(this.repath, .05); } else this.set(this.state !== 'patrol' || d < reach * .45 ? 'chase' : 'wary'); return;
+    }
     if (this.kind === 'silicon') { if (this.state === 'patrol' && d < Math.min(r * 1.4, 2600)) { this.last = at; this.set('wary'); } return; }
     if (this.state !== 'chase' && d < r) this.look(at);
   }
   look(at) { this.last = V(at.x, at.y); this.alert = Math.max(this.alert, .4); if (this.state === 'wary') { this.t = 0; this.go(at); } else this.set('wary'); }
+  /** Something clattered over there. It forgets the player and goes to look. */
+  distract(at) { this.alert = 0; this.state = 'patrol'; this.set('wary'); this.last = at; }
   hit() { if (this.kind === 'hunter') { this.stun = 8; sound.at('down', this.p, 1, 4000); return true; } this.destroy(); return false; }
   destroy() { sound.at('down', this.p, 1, 4000); city.burst(add(this.p, V(0, 0, 150)), 30, 700); this.gone(); }
   sees(at, low, top) {
     if (city.isPocket(at)) return false;
-    const e = add(this.p, V(0, 0, 262)), d = dist3(e, at); if (d > (low ? 1500 : this.kind === 'sentry' ? 2300 : 2600)) return false;
+    const e = add(this.p, V(0, 0, 262)), d = dist3(e, at); if (d > (low ? 1500 : this.kind === 'sentry' ? 2300 : 2600) * city.sight(low)) return false;
     const f = fwd(this.yaw), L = dist2(at, this.p) || 1;
     if (this.state !== 'chase' && ((at.x - this.p.x) * f.x + (at.y - this.p.y) * f.y) / L < (this.kind === 'sentry' ? .85 : .35) && d > 300) return false;
     return !city.blocked(e, at) || !city.blocked(e, add(at, V(0, 0, top)));
@@ -216,7 +227,7 @@ class Unit {
     const x = this.p.x, y = this.p.y;
     if (playing()) {
       this.t += dt; this.repath -= dt; this.pause -= dt; this[this.kind](dt);
-      if (this.state === 'chase' && this.stun <= 0 && this.kind !== 'sentry') {
+      if ((this.state === 'chase' || (this.kind === 'listener' && this.state === 'search')) && this.stun <= 0 && this.kind !== 'sentry') {
         const touch = q => dist2(q, this.p) < 130 && Math.abs(q.z) < 200 && !city.isPocket(q);
         if (touch(P.p)) lose('caught'); else if (partner?.kind === 'Child' && partner.with && touch(partner.p)) lose('child');
       }
@@ -245,6 +256,16 @@ class Unit {
       else if ((this.move(640 * L().chase, dt) && this.unseen > 1) || this.unseen > 8) this.set('search');
     } else if (this.t > 10) { this.alert = 0; this.set('patrol'); }
     else if (this.move(300, dt) && this.repath <= 0) { this.repath = 1.6; this.go(add(this.last, V(rand(-1100, 1100), rand(-1100, 1100)))); }
+  }
+  listener(dt) {
+    const about = (at, r) => add(at, V(rand(-r, r), rand(-r, r)));
+    if (this.state === 'patrol') { if (!this.path.length && this.repath <= 0) { this.repath = rand(5, 10); this.go(about(this.a, 1000)); } this.move(120, dt); }
+    else if (this.state === 'wary') {
+      if (this.pause > 0) { this.yaw = turnTo(this.yaw, yawTo(this.p, this.last), dt * 5); return; }
+      if (this.repath <= 0) { this.repath = 1; this.go(this.last); } if ((this.move(280, dt) && this.t > 1.5) || this.t > 20) this.set('search');
+    } else if (this.state === 'chase') { if (this.repath <= 0) { this.repath = .25; this.go(this.last); } if ((this.move(680 * L().chase, dt) && this.t > .4) || this.t > 12) this.set('search'); }
+    // It feels around where the sound was. Anyone who stands still further off is safe.
+    else if (this.t > 6) this.set('patrol'); else if (this.move(200, dt) && this.repath <= 0) { this.repath = 1.2; this.go(about(this.last, 500)); }
   }
   silicon(dt) {
     const d = dist2(P.p, this.p), open = !city.isPocket(P.p);
@@ -277,11 +298,13 @@ class Unit {
     this.clock += dt; const t = this.clock, near = dist2(this.p, P.p) < 14000; this.node.visible = this.eye.visible = near; if (!near) return;
     let z = 262, x = 28, glow = this.state === 'chase' ? 1 : .22 + .6 * this.alert;
     if (this.fig) { this.fig.animate(speed, this.stun > 0 ? 1 : 0, 0, 0, false, dt); z = this.stun > 0 ? 150 : 212; x = 24; glow = this.stun > 0 ? .08 : 1; }
+    else if (this.kind === 'listener') { z = 236; x = 40; glow = this.state === 'chase' ? .7 : 0; }
     else if (this.kind === 'sentry') { x = 31; glow = this.state === 'chase' ? (Math.sin(t * 22) > 0 ? 1 : .3) : .5 + .5 * this.alert; this.cone.material.opacity = .1 * glow; }
     else if (this.kind === 'silicon') {
       const R = this.rise; this.stride += speed * dt * .035; this.trunk.at(0, 0, mix(-44, 6, R) + 2 * Math.sin(t * 1.3)); z = 74 * R; x = 80; glow = R > .2 ? R : 0;
       this.limbs.forEach((l, i) => { const o = i % 2 ? 1 : -1, s = Math.sin(this.stride + (i % 3) * 2.1 + (i % 2) * Math.PI) * Math.min(1, speed / 200); l.turn(0, 26 * s, o * mix(84, 46 - 10 * s, R)); this.knees[i].turn(0, 0, o * mix(25, 116, R)); });
-    } else {
+    }
+    if (this.kind === 'safeguard' || this.kind === 'listener') {
       this.stride += speed * dt * .022; const sw = Math.min(26, speed * .09);
       this.limbs.forEach((l, i) => { const o = i === 0 || i === 3 ? 0 : Math.PI, up = Math.max(0, Math.cos(this.stride + o)); l.turn(sw * Math.sin(this.stride + o) + sw * .5 * up, 0, i % 2 ? -5 : 5); this.knees[i].turn(-sw * 1.5 * up); });
       this.trunk.at(0, 0, 2.5 * Math.sin(this.stride * 2) + 1.2 * Math.sin(t * .9)).turn(-Math.min(9, speed * .014), this.state === 'search' ? 24 * Math.sin(t * 1.9) : 0);
@@ -292,9 +315,13 @@ class Unit {
 }
 
 // ------------------------------------------------------------ partner
-const LOOKS = { Scientist: ['scientist', .5], Guardian: ['guardian', .8, 1.1], Child: ['child', .36, .66] };
+const LOOKS = { Scientist: ['scientist', .5], Guardian: ['guardian', .8, 1.1], Child: ['child', .36, .66], Keeper: ['keeper', .3] };
 class Partner {
-  constructor(kind) { this.kind = kind; this.fig = new Figure(...LOOKS[kind]); scene.add(this.fig.root.node); this.put(startSpot, false); }
+  constructor(kind) { this.kind = kind; this.fig = new Figure(...LOOKS[kind]); scene.add(this.fig.root.node);
+    if (kind === 'Keeper') {   // the one lamp that never goes out
+      const g = new THREE.Mesh(part('gear_lantern_glow'), glowMat), s = new THREE.Sprite(new THREE.SpriteMaterial({ map: City.glow(), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: .7 })); s.scale.setScalar(260); s.position.set(21.6, 66, -3); this.fig.spine.node.add(g, s); this.lamp = Object.assign(V(), { home: true, dimmed: .55 }); city.lamps.push(this.lamp);
+    }
+    this.put(startSpot, false); }
   put(at, joined) { Object.assign(this, { p: V(at.x, at.y), yaw: 180, joined, dead: false, skill: 0, trail: [], speed: 0 }); }
   get with() { return this.joined && !this.dead; }
   die() { this.dead = true; this.fig.fall(); }
@@ -306,7 +333,7 @@ class Partner {
       if (playing()) { this.follow(dt); this.help(dt); }
       this.fig.animate(this.speed, P.sneak ? 1 : 0, 0, 0, false, dt);
     }
-    this.fig.place(this.p, this.yaw);
+    this.fig.place(this.p, this.yaw); if (this.lamp) Object.assign(this.lamp, { x: this.p.x, y: this.p.y, z: this.joined ? 175 : 95 });
   }
   /** Walks exactly where the player walked, which is always safe ground. */
   follow(dt) {
@@ -321,6 +348,9 @@ class Partner {
     if (this.kind === 'Scientist') {
       if (!city.lockedNear(this.p, 800)) this.skill = 0;
       else if (this.skill > 3) { this.skill = 0; city.openDoors(this.p, 800); say('Open. Quickly.', 3); }
+    } else if (this.kind === 'Keeper' && this.skill > 20) {
+      const u = units.find(u => (u.kind === 'safeguard' || u.kind === 'listener') && u.state === 'chase' && dist2(u.p, this.p) < 1800); if (!u) return;
+      const spot = city.pos(...city.near(...city.cellAt(add(u.p, fwd(yawTo(P.p, u.p)), 1600)))); city.burst(add(spot, V(0, 0, 60)), 10, 260); sound.at('switch', spot, 1, 4000); u.distract(spot); this.skill = 0; say('Over there. Go.', 2.5);
     } else if (this.kind === 'Guardian' && this.skill > 25) {
       const i = units.findIndex(u => u.kind !== 'hunter' && u.kind !== 'sentry' && u.state === 'chase' && dist2(u.p, this.p) < 1000);
       if (i >= 0) { units[i].destroy(); units.splice(i, 1); this.skill = 0; }
@@ -330,8 +360,8 @@ class Partner {
 
 // ------------------------------------------------------------ acts
 const FOG_BASE = new THREE.Color(FOG), FOG_DENSE = scene.fog.density, DOME = dome.intensity, SKY = sky.intensity;
-function light() {
-  const look = act().look, fx = FX.level > 0; LAMP = 4300 * look.lamps; dome.intensity = DOME * mix(1, look.haze, .55) * (fx ? 1.7 : 1); sky.intensity = SKY * mix(1, look.haze, .7) * (fx ? 3 : 1);
+function light(dark = 1) {
+  const look = act().look, fx = FX.level > 0; LAMP = 4300 * look.lamps; dome.intensity = dark * DOME * mix(1, look.haze, .55) * (fx ? 1.7 : 1); sky.intensity = dark * SKY * mix(1, look.haze, .7) * (fx ? 3 : 1);
 }
 function buildAct(i) {
   units.forEach(u => u.gone()); units = []; people.forEach(q => q.fig.root.node.removeFromParent()); people = []; partner?.gone(); partner = null; city?.dispose();
@@ -349,6 +379,7 @@ function buildAct(i) {
 function startAct(i, rest = -1) {
   rest = Math.min(rest, 9); lesson = rest >= 0 ? 6 : 0; learning = null; tale = { act: i + 1, level: L().name, secs: 0, deaths: [], shots: 0, rests: 0, done: false }; log.push(tale); if (log.length > 40) log.shift();
   buildAct(i); phase = 'playing'; phaseT = 0; cardT = 5; rest = Math.min(rest, rests.length - 1); atRest = rest; toldIntro = rest >= 0; partnerSaved = act().fromStart || (rest >= 0 && !!partner);
+  if (rest >= 0) city.finds?.forEach(f => { if (f.m === 'k' && f.p.x < rests[rest].x) city.throwOne(f); });   // thrown before this save
   open(''); line = ''; toCheckpoint(); fade = 1; Object.assign(save, { has: true, act: actNo, rest, high: Math.max(save.high, actNo) }); write(); if (rest < 0) playScene('intro');
 }
 function finishAct() {
@@ -363,6 +394,7 @@ function toCheckpoint() {
   city.restore(); units.forEach(u => u.gone()); units = []; reinforceT = 0; hunterOut = false;
   for (const [a, b] of ['12', '34', '56', '78']) city.find(a).forEach((x, i) => { const y = city.find(b)[i]; if (y) units.push(new Unit('safeguard', city.pos(...x), city.pos(...y))); });
   for (const c of city.find('w')) units.push(new Unit('sentry', city.pos(...c)));
+  for (const c of city.find('e')) units.push(new Unit('listener', city.pos(...c)));
   for (const c of city.find('s')) units.push(new Unit('silicon', city.pos(...c)));
   const at = rests[atRest] || startSpot; partner?.put(partnerSaved ? add(at, V(0, 130)) : city.point('C', startSpot), partnerSaved);
   // Past the reveal the hunter is already out, a long way back. Its entrance is not played again.
@@ -371,7 +403,7 @@ function toCheckpoint() {
 }
 function lose(why) {
   if (phase !== 'playing') return; phase = 'lost'; phaseT = 0; keys.fire = false; tale.deaths.push([why, ...city.cellAt(P.p)]); keepLog();
-  say({ fell: 'There is no bottom.', child: 'They took the child.', caught: 'Unregistered human removed.' }[why], 3); sound.play(why === 'fell' ? 'impact' : 'shriek', .8);
+  say({ fell: 'There is no bottom.', child: 'They took the child.', caught: 'Unregistered human removed.', burned: 'The heat takes everything.' }[why], 3); sound.play(why === 'fell' ? 'impact' : why === 'burned' ? 'steam' : 'shriek', .8);
 }
 function scan() {
   if (!canAct() || P.scan > 0) return; P.scan = 2; sound.play('scan', .4);
@@ -380,6 +412,11 @@ function scan() {
   say(q.scan, 4); if (act().scan && dist2(q.p, edgeSpot) < 1500) finishAct();
 }
 function rest() {
+  const f = canAct() && city.switchNear(P.p);
+  if (f) {
+    city.throwOne(f); sound.at('switch', f.p, 1, 4000); const left = city.switches(false), done = city.switches(true);
+    if (city.switchDoors()) { say('Something opens, further on.', 4); sound.play('rumble', .8); } else { line = `${done} of ${done + left}.`; lineT = 3; } noise(P.p, 2600); return;
+  }
   if (!canAct() || dist2(P.p, nearRest()) >= 350) return;
   note('rests'); atRest = rests.indexOf(nearRest()); partnerSaved = !!partner?.with; refill(); Object.assign(save, { act: actNo, rest: act().fromStart || !partner || partnerSaved ? atRest : -1 }); write();
   blink = 2.5; say('You sleep. The City keeps building.', 4); sound.play('rest', .6);
@@ -405,10 +442,13 @@ function tickAct(dt) {
     const g = units.find(u => u.kind === 'safeguard' && dist2(u.p, s.p) < 220); if (!g) return true;
     g.look(s.p); s.destroy(); return false;
   });
+  const under = city.cellAt(at); if (city.toFire(...under) <= 0 && at.z < 300 && dist2(at, city.pos(...under)) < 180) return lose('burned');
   const edge = dist2(at, edgeSpot);
-  if (dist2(at, nearRest()) < 350) prompt = 'rest';
+  if (city.switchNear(at)) prompt = 'switch';
+  else if (dist2(at, nearRest()) < 350) prompt = 'rest';
   else if (act().scan && edge < 900) prompt = TOUCH ? 'Scan' : keyName('scan') + '  scan';
-  else if (!act().scan && edge < 300) { if (partner && !partner.dead && (!partner.joined || dist2(partner.p, at) > 1000)) prompt = 'Not alone.'; else finishAct(); }
+  else if (!act().scan && edge < 300) { if (city.switches(false)) prompt = 'Shut. Switches left behind: ' + city.switches(false); else if (partner && !partner.dead && (!partner.joined || dist2(partner.p, at) > 1000)) prompt = 'Not alone.'; else finishAct(); }
+  if (!prompt && city.hz.soon && city.hz.n < 3) prompt = { Wind: 'Wind. Get behind a wall, or sneak to hold on', Tide: 'The water is rising. Slow and loud, but sneak and it hides you', Dark: 'The lamps are failing. They will see less and hear more' }[act().hazard];
   takeFinds(); teach(dt);
   if (reinforceT > 0 && (reinforceT -= dt) <= 0 && units.filter(u => dist2(u.p, at) < NEAR).length < 12) {
     const spots = [...'P12345678'].flatMap(m => city.find(m)).map(c => city.pos(...c)).filter(p => dist2(p, at) > 2000 && dist2(p, at) < NEAR).sort(() => Math.random() - .5), spot = spots.find(p => city.path(p, lastBlast));
@@ -611,8 +651,9 @@ function drawPlayer(dt) {
   flash.intensity = light;
 }
 function drawLamps() {
-  const near = [...city.lamps].sort((a, b) => dist2(a, P.p) - dist2(b, P.p));
-  pool.forEach((l, i) => { const p = near[i], d = p ? dist2(p, P.p) : 1e9; l.intensity = p ? LAMP * clamp((7500 - d) / 2500, 0, 1) : 0; if (p) l.position.copy(toThree(p)); });
+  const dim = city.dim; if (act().hazard === 'Dark' && (dim < 1 || drawLamps.was < 1)) light(mix(.3, 1, dim)); drawLamps.was = dim;
+  const near = [...city.lamps.filter(l => l.home || dim > .05), ...(city.fires || []).slice(0, 4)].sort((a, b) => dist2(a, P.p) - dist2(b, P.p));
+  pool.forEach((l, i) => { const p = near[i], d = p ? dist2(p, P.p) : 1e9; l.intensity = p ? LAMP * (p.home ? p.dimmed || 1 : dim) * clamp((7500 - d) / 2500, 0, 1) : 0; if (p) l.position.copy(toThree(p)); });
 }
 function drawMap() {
   const c = $('map'), on = keys.map && playing(); c.hidden = !on; if (!on) return;
@@ -634,9 +675,9 @@ function drawText() {
   const roll = phase === 'ended' && phaseT > 11, C = $('credits');
   if (roll && C.hidden) { C.hidden = false; C.firstElementChild.replaceChildren(...creditLines()); } else if (!roll) C.hidden = true;
   $('card').hidden = !card || roll; $('card').style.opacity = card; if (card) { put('cardn', end ? '' : 'Act ' + (actNo + 1)); put('cardt', end ? act().outro : act().name); }
-  put('line', page ? '' : line); put('prompt', page ? '' : phase === 'scene' ? (TOUCH ? 'Tap to skip' : 'Any key skips') : phase === 'ended' && phaseT > 14 ? (phaseT < 52 ? '' : TOUCH ? 'Tap for the title screen' : 'Any key for the title screen') : prompt === 'rest' ? (TOUCH ? '' : keyName('rest') + '  rest and save') : prompt);
+  put('line', page ? '' : line); put('prompt', page ? '' : phase === 'scene' ? (TOUCH ? 'Tap to skip' : 'Any key skips') : phase === 'ended' && phaseT > 14 ? (phaseT < 52 ? '' : TOUCH ? 'Tap for the title screen' : 'Any key for the title screen') : prompt === 'rest' ? (TOUCH ? '' : keyName('rest') + '  rest and save') : prompt === 'switch' ? (TOUCH ? '' : keyName('rest') + '  throw the switch') : prompt);
   $('prompt').classList.toggle('lit', phase === 'playing' && !!prompt);
-  $('rest').hidden = !(playing() && prompt === 'rest'); $('dot').hidden = !(P.charge > 0 && playing()); $('sneak').classList.toggle('on', P.sneak); $('fire').classList.toggle('on', P.charge > 0);
+  $('rest').hidden = !(playing() && (prompt === 'rest' || prompt === 'switch')); $('dot').hidden = !(P.charge > 0 && playing()); $('sneak').classList.toggle('on', P.sneak); $('fire').classList.toggle('on', P.charge > 0);
 }
 
 function tick(dt) {
@@ -651,9 +692,9 @@ function tick(dt) {
   }
   if (phase === 'playing') { tale.secs += dt; cardT -= dt; tickAct(dt); if (phase === 'scene') return; want = blink > .8 || P.out > 0 ? 1 : 0; }
   else if (phase === 'lost') { want = 1; if (phaseT > 2.6) { toCheckpoint(); phase = 'playing'; phaseT = 0; } }
-  else if (phase === 'done') { want = phaseT > 2 ? 1 : 0; if (phaseT > 7) startAct(actNo + 1, false); }
+  else if (phase === 'done') { want = phaseT > 2 ? 1 : 0; if (phaseT > 7) startAct(actNo + 1); }
   else if (phase === 'ended') want = phaseT > 4 ? 1 : 0;
-  sound.music(phase === 'title' ? 'title' : phase === 'ended' || (phase === 'scene' && actNo === 5 && scene3?.shots[0].scene === 'end') ? 'ending' : phase === 'playing' && units.some(u => u.state === 'chase' && u.stun <= 0 && dist2(u.p, P.p) < 5000) ? 'chase' : phase === 'playing' || phase === 'done' ? '' : sound.want);
+  sound.music(phase === 'title' ? 'title' : phase === 'ended' ? 'ending' : phase === 'playing' && units.some(u => u.state === 'chase' && u.stun <= 0 && dist2(u.p, P.p) < 5000) ? 'chase' : phase === 'playing' || phase === 'done' ? '' : sound.want);
   fade += clamp(want - fade, -1.1 * dt, 1.1 * dt);
   if (phase !== 'title') tickPlayer(dt);
   city.tick(dt, [P.p, ...units.map(u => u.p)]); units.slice().forEach(u => units.includes(u) && u.tick(dt)); partner?.tick(dt); people.forEach(q => q.fig.sit(dt));

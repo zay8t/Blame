@@ -34,6 +34,18 @@ namespace
 	constexpr int32 MidCol = CityActs::Width / 2;
 	constexpr float HalfCity = CityActs::Width * 200.f;   // half the width of the map
 	constexpr float HideDepth = 90000.f;    // hidden blocks wait this far down. A scale of zero would upset the physics
+	constexpr float VentPeriod = 7.f;
+	constexpr float VentWarning = 1.3f;
+	constexpr float VentFires = 5.6f;       // seconds into the period
+	constexpr int32 MaxJets = 36;
+	constexpr int32 MaxJetLights = 5;
+	constexpr float GustSpeed = 270.f;      // the player walks at 300
+	constexpr float WaterHeight = 55.f;
+
+	/** Seconds of calm, of warning and of hazard, and how long it takes to rise and fall. In the order of EHazard. */
+	struct FHazardTiming { float Calm; float Warning; float Active; float Ramp; };
+	constexpr FHazardTiming HazardTimings[] = { { 0.f, 0.f, 0.f, 1.f }, { 14.f, 3.f, 5.f, 0.6f }, { 26.f, 5.f, 16.f, 3.f }, { 18.f, 2.5f, 11.f, 0.8f } };
+
 	constexpr int32 ShaftTiles = 30;        // holes at least this large have no bottom
 }
 
@@ -84,6 +96,7 @@ void ACityGenerator::Build(const CityActs::FAct& Act)
 	for (int32 Row = 0; Row < Rows; ++Row)
 	{
 		const FString Line(Act.Lines[Row]);
+		RoomRows.Add(Line.Contains(TEXT("@")));
 		for (int32 Col = 0; Col < CityActs::Width; ++Col)
 		{
 			FCityCell& Cell = Cells[Row * CityActs::Width + Col];
@@ -135,7 +148,7 @@ void ACityGenerator::Build(const CityActs::FAct& Act)
 			{
 				AddPlant(Base + FVector(95.f, 40.f, 0.f));
 			}
-			if (Cell.Mark == TEXT('g') || Cell.Mark == TEXT('i'))
+			if (Cell.Mark == TEXT('g') || Cell.Mark == TEXT('i') || Cell.Mark == TEXT('k'))
 			{
 				AddFind(Cell.Mark, Marks[Cell.Mark].Num() - 1, Base);
 			}
@@ -146,6 +159,7 @@ void ACityGenerator::Build(const CityActs::FAct& Act)
 	AddFoundations(Act);
 	AddDistantCity();
 	AddProps(Act);
+	AddHazard(Act);
 	FlushBatches();
 	AddLighting(Act.Look);
 
@@ -381,6 +395,12 @@ void ACityGenerator::AddFind(TCHAR Mark, int32 Index, const FVector& At)
 	Item.Mark = Mark;
 	Item.Index = Index;
 	Item.At = At;
+	if (Mark == TEXT('k'))
+	{
+		AddSwitch(Item);
+		Finds.Add(Item);
+		return;
+	}
 	// A record is a leaning post. A charge cell is a small bright drum on a stand.
 	if (bCell)
 	{
@@ -415,6 +435,365 @@ void ACityGenerator::AddFind(TCHAR Mark, int32 Index, const FVector& At)
 	Item.Light->MaxDistanceFadeRange = 2000.f;
 	Item.Light->RegisterComponent();
 	Finds.Add(Item);
+}
+
+void ACityGenerator::AddSwitch(FCityFind& Item)
+{
+	// A cabinet with one long lever.
+	const FVector Pivot = Item.At + FVector(0.f, 0.f, 112.f);
+	if (!AddProp(TEXT("switch_base"), Shades[3], FTransform(FRotator::ZeroRotator, Item.At)).IsSet())
+	{
+		AddPiece(Item.At + FVector(20.f, 0.f, 70.f), FVector(50.f, 80.f, 140.f), 3, false);
+	}
+	Item.Body = AddBlock(Pivot, FVector(8.f, 8.f, 90.f), 1, false);
+	if (UStaticMesh* Mesh = CityLook::Model(TEXT("switch_lever")))
+	{
+		Item.Body->SetStaticMesh(Mesh);
+		Item.Body->SetRelativeScale3D(FVector(1.f));
+	}
+	Item.Body->SetRelativeRotation(FRotator(40.f, 0.f, 0.f));
+	Item.Light = NewObject<UPointLightComponent>(this);
+	Item.Light->SetMobility(EComponentMobility::Movable);
+	Item.Light->SetupAttachment(RootComponent);
+	Item.Light->SetRelativeLocation(Item.At + FVector(-60.f, 0.f, 190.f));
+	Item.Light->SetIntensityUnits(ELightUnits::Unitless);
+	Item.Light->SetIntensity(12000.f);
+	Item.Light->SetLightColor(FLinearColor(0.86f, 0.94f, 1.f));
+	Item.Light->SetAttenuationRadius(900.f);
+	Item.Light->SetCastShadows(false);
+	Item.Light->MaxDrawDistance = 12000.f;
+	Item.Light->MaxDistanceFadeRange = 2000.f;
+	Item.Light->RegisterComponent();
+}
+
+// ---------------------------------------------------------------- switches
+
+int32 ACityGenerator::CountSwitches(bool bThrown) const
+{
+	int32 Total = 0;
+	for (const FCityFind& Item : Finds)
+	{
+		Total += Item.Mark == TEXT('k') && Item.bTaken == bThrown ? 1 : 0;
+	}
+	return Total;
+}
+
+bool ACityGenerator::IsNearSwitch(const FVector& At) const
+{
+	for (const FCityFind& Item : Finds)
+	{
+		if (Item.Mark == TEXT('k') && !Item.bTaken && FVector::Dist2D(Item.At, At) < 260.f && FMath::Abs(At.Z) < 300.f)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool ACityGenerator::ThrowSwitch(const FVector& At, bool& bOutOpened)
+{
+	bOutOpened = false;
+	for (FCityFind& Item : Finds)
+	{
+		if (Item.Mark == TEXT('k') && !Item.bTaken && FVector::Dist2D(Item.At, At) < 260.f && FMath::Abs(At.Z) < 300.f)
+		{
+			Item.bTaken = true;
+			Item.Body->SetRelativeRotation(FRotator(-40.f, 0.f, 0.f));
+			Item.Light->SetIntensity(2500.f);
+			CityAudio::PlayAt(GetWorld(), ECitySound::Switch, Item.At, 1.f, 4000.f);
+			bOutOpened = OpenSwitchDoors();
+			return true;
+		}
+	}
+	return false;
+}
+
+void ACityGenerator::SetSwitchesAbove(float X)
+{
+	for (FCityFind& Item : Finds)
+	{
+		if (Item.Mark == TEXT('k') && Item.At.X < X)
+		{
+			Item.bTaken = true;
+			Item.Body->SetRelativeRotation(FRotator(-40.f, 0.f, 0.f));
+			Item.Light->SetIntensity(2500.f);
+		}
+	}
+}
+
+/** Opens every door that has no waiting switch above it. Returns true if one moved. */
+bool ACityGenerator::OpenSwitchDoors()
+{
+	bool bMoved = false;
+	if (FindMarks(TEXT('k')).Num() == 0)
+	{
+		return false;
+	}
+	for (const FIntPoint& Cell : FindMarks(TEXT('d')))
+	{
+		FCityCell* Data = FindMutable(Cell);
+		const FVector At = CellToWorld(Cell);
+		const bool bWaiting = Finds.ContainsByPredicate([&At](const FCityFind& Item) { return Item.Mark == TEXT('k') && !Item.bTaken && Item.At.X < At.X; });
+		if (Data->bWall && !bWaiting)
+		{
+			Data->bWall = false;
+			PlaceWall(Cell, *Data);
+			bMoved = true;
+		}
+	}
+	return bMoved;
+}
+
+// ---------------------------------------------------------------- hazards
+
+void ACityGenerator::AddHazard(const CityActs::FAct& Act)
+{
+	Hazard = Act.Hazard;
+	if (Hazard == EHazard::Tide)
+	{
+		// One thin slab of water for each run of floor. The whole batch rises and falls together. Bridges and pockets stay dry.
+		UMaterialInstanceDynamic* Water = CityLook::Paint(this, CityLook::ESurface::Concrete, FLinearColor(0.012f, 0.013f, 0.015f));
+		Water->SetScalarParameterValue(TEXT("Wet"), 1.f);
+		for (int32 Row = 0; Row < Rows; ++Row)
+		{
+			for (int32 Col = 0; Col < CityActs::Width; ++Col)
+			{
+				const int32 First = Col;
+				while (IsFloodable(FIntPoint(Row, Col)))
+				{
+					++Col;
+				}
+				if (Col > First)
+				{
+					const FVector Middle = (CellToWorld(FIntPoint(Row, First)) + CellToWorld(FIntPoint(Row, Col - 1))) * 0.5f;
+					WaterBatch = AddToBatch(TEXT("water"), CubeShape, Water, false, false, FTransform(FRotator::ZeroRotator, Middle, FVector(TileSize, TileSize * (Col - First), 10.f) / 100.f)).Batch;
+				}
+			}
+		}
+	}
+	for (const FIntPoint& Cell : FindMarks(TEXT('v')))
+	{
+		if (!AddProp(TEXT("vent_grate"), Shades[3], FTransform(FRotator::ZeroRotator, CellToWorld(Cell))).IsSet())
+		{
+			AddPiece(CellToWorld(Cell) + FVector(0.f, 0.f, 3.f), FVector(260.f, 260.f, 6.f), 3, false);
+		}
+	}
+	if (FindMarks(TEXT('v')).Num() > 0)
+	{
+		const bool bSmoke = CityLook::Has(CityLook::ESurface::Smoke);
+		for (int32 i = 0; i < MaxJets; ++i)
+		{
+			UMaterialInstanceDynamic* Fire = CityLook::Paint(this, bSmoke ? CityLook::ESurface::Smoke : CityLook::ESurface::Cloth, FLinearColor(0.85f, 0.9f, 0.95f));
+			Fire->SetScalarParameterValue(TEXT("Density"), 0.12f);
+			UStaticMeshComponent* Jet = CityLook::AddShape(this, RootComponent, bSmoke ? CityLook::EShape::Sphere : CityLook::EShape::Cylinder, FVector::ZeroVector, FVector(100.f), Fire);
+			Jet->SetCastShadow(false);
+			Jet->SetVisibility(false);
+			Jets.Add(Jet);
+		}
+		for (int32 i = 0; i < MaxJetLights; ++i)
+		{
+			UPointLightComponent* Lit = NewObject<UPointLightComponent>(this);
+			Lit->SetMobility(EComponentMobility::Movable);
+			Lit->SetupAttachment(RootComponent);
+			Lit->SetIntensityUnits(ELightUnits::Unitless);
+			Lit->SetIntensity(30000.f);
+			Lit->SetLightColor(FLinearColor(1.f, 0.97f, 0.92f));
+			Lit->SetAttenuationRadius(1300.f);
+			Lit->SetCastShadows(false);
+			Lit->RegisterComponent();
+			Lit->SetVisibility(false);
+			JetLights.Add(Lit);
+		}
+	}
+}
+
+/** Water covers the floors of rooms. */
+bool ACityGenerator::IsFloodable(const FIntPoint& Cell) const
+{
+	const FCityCell* Data = Find(Cell);
+	return Data && Data->bFloor && !Data->bPocket && Data->Mark != TEXT('#') && RoomRows.IsValidIndex(Cell.X) && RoomRows[Cell.X];
+}
+
+void ACityGenerator::TickHazard(float DeltaSeconds)
+{
+	if (Hazard == EHazard::None)
+	{
+		return;
+	}
+	const FHazardTiming& Timing = HazardTimings[static_cast<int32>(Hazard)];
+	const float Begins = Timing.Calm + Timing.Warning;
+	const float Total = Begins + Timing.Active;
+	HazardTime += DeltaSeconds;
+	if (HazardTime >= Total)
+	{
+		HazardTime -= Total;
+		++HazardCount;
+	}
+	const bool bWas = bHazardComing;
+	bHazardComing = HazardTime >= Timing.Calm && HazardTime < Begins;
+	HazardLevel = HazardTime < Begins ? 0.f : FMath::Clamp(FMath::Min(HazardTime - Begins, Total - HazardTime) / Timing.Ramp, 0.f, 1.f);
+	if (bHazardComing && !bWas)
+	{
+		CityAudio::Play2D(GetWorld(), Hazard == EHazard::Wind ? ECitySound::Gust : (Hazard == EHazard::Tide ? ECitySound::Tide : ECitySound::UnitDown), 0.8f);
+	}
+
+	if (Hazard == EHazard::Wind)
+	{
+		// Grit flies past, so the direction can be seen. A little comes first.
+		GustTime -= DeltaSeconds;
+		const APawn* Walker = UGameplayStatics::GetPlayerPawn(this, 0);
+		if (Walker && GustTime <= 0.f && (bHazardComing || HazardLevel > 0.f))
+		{
+			GustTime = bHazardComing ? 0.14f : 0.04f;
+			const float Side = HazardCount % 2 == 0 ? 1.f : -1.f;
+			BurstDebris(Walker->GetActorLocation() + FVector(FMath::FRandRange(-900.f, 900.f), Side * -900.f, FMath::FRandRange(0.f, 420.f)), 1, 60.f);
+			FCityDebris& Last = Debris[(NextDebris + Debris.Num() - 1) % Debris.Num()];
+			Last.Velocity = FVector(0.f, Side * (bHazardComing ? 900.f : 2300.f), 160.f);
+		}
+	}
+	else if (Hazard == EHazard::Tide && Batches.IsValidIndex(WaterBatch))
+	{
+		Batches[WaterBatch].Mesh->SetRelativeLocation(FVector(0.f, 0.f, FMath::Lerp(-30.f, WaterHeight - 5.f, HazardLevel)));
+	}
+	else if (Hazard == EHazard::Dark)
+	{
+		// The lamps where people live stay on.
+		const float Want = bHazardComing ? (FMath::FRand() < 0.25f ? 0.25f : 1.f) : 1.f - HazardLevel;
+		if (FMath::Abs(Want - LampScale) > 0.02f)
+		{
+			LampScale = Want;
+			for (UPointLightComponent* Lamp : Lamps)
+			{
+				if (!IsPocket(Lamp->GetRelativeLocation()))
+				{
+					Lamp->SetIntensity(LampPower * LampScale);
+				}
+			}
+		}
+	}
+}
+
+FVector ACityGenerator::GetGust(const FVector& At, bool bLow) const
+{
+	if (Hazard != EHazard::Wind || HazardLevel <= 0.f || IsPocket(At))
+	{
+		return FVector::ZeroVector;
+	}
+	const float Side = HazardCount % 2 == 0 ? 1.f : -1.f;
+	float Force = GustSpeed * HazardLevel * (bLow ? 0.2f : 1.f);
+	for (float D = 200.f; D <= 1000.f; D += 200.f)
+	{
+		const FCityCell* Upwind = Find(WorldToCell(At - FVector(0.f, Side * D, 0.f)));
+		if (Upwind && Upwind->bWall && !Upwind->bCarved)
+		{
+			Force = 0.f;      // out of the wind
+			break;
+		}
+	}
+	return FVector(0.f, Side * Force, 0.f);
+}
+
+float ACityGenerator::GetFlood(const FVector& At) const
+{
+	return Hazard == EHazard::Tide && At.Z < 260.f && IsFloodable(WorldToCell(At)) ? HazardLevel : 0.f;
+}
+
+float ACityGenerator::GetSightScale(bool bLow) const
+{
+	if (Hazard == EHazard::Dark)
+	{
+		return FMath::Lerp(1.f, 0.42f, HazardLevel);
+	}
+	return Hazard == EHazard::Tide && bLow ? FMath::Lerp(1.f, 0.5f, HazardLevel) : 1.f;
+}
+
+float ACityGenerator::GetHearScale() const
+{
+	return Hazard == EHazard::Dark ? FMath::Lerp(1.f, 1.5f, HazardLevel) : 1.f;
+}
+
+float ACityGenerator::SecondsToFire(const FIntPoint& Cell) const
+{
+	const FCityCell* Data = Find(Cell);
+	if (!Data || Data->Mark != TEXT('v') || Data->bFloorGone)
+	{
+		return 1000.f;
+	}
+	const float Now = FMath::Fmod(VentTime + (Cell.X * 7 + Cell.Y * 3) % 5 * 1.4f, VentPeriod);
+	return FMath::Max(0.f, VentFires - Now);
+}
+
+bool ACityGenerator::IsRoaring(const FVector& At) const
+{
+	const FIntPoint Middle = WorldToCell(At);
+	for (int32 X = -2; X <= 2; ++X)
+	{
+		for (int32 Y = -2; Y <= 2; ++Y)
+		{
+			if (SecondsToFire(FIntPoint(Middle.X + X, Middle.Y + Y)) <= 0.f)
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+void ACityGenerator::TickVents(float DeltaSeconds)
+{
+	const APawn* Walker = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (Jets.Num() == 0 || !Walker)
+	{
+		return;
+	}
+	VentTime += DeltaSeconds;
+	SteamTime -= DeltaSeconds;
+	// The nearest vents get a jet, ring by ring. A thin one is the warning.
+	const FIntPoint Middle = WorldToCell(Walker->GetActorLocation());
+	int32 Used = 0;
+	int32 Lit = 0;
+	for (int32 Ring = 0; Ring < 16 && Used < Jets.Num(); ++Ring)
+	{
+		for (int32 X = -Ring; X <= Ring && Used < Jets.Num(); ++X)
+		{
+			for (int32 Y = -Ring; Y <= Ring && Used < Jets.Num(); Y += FMath::Abs(X) == Ring ? 1 : FMath::Max(1, 2 * Ring))
+			{
+				const FIntPoint Cell(Middle.X + X, Middle.Y + Y);
+				const float Wait = SecondsToFire(Cell);
+				if (Wait > VentWarning)
+				{
+					continue;
+				}
+				const bool bFire = Wait <= 0.f;
+				const float Tall = bFire ? FMath::FRandRange(620.f, 760.f) : 70.f + 90.f * (VentWarning - Wait);
+				const float Broad = bFire ? 230.f : 60.f;
+				const FVector At = CellToWorld(Cell);
+				Jets[Used]->SetRelativeLocation(At + FVector(0.f, 0.f, Tall * 0.45f));
+				Jets[Used]->SetRelativeScale3D(FVector(Broad, Broad, Tall) / 100.f);
+				Jets[Used]->SetVisibility(true);
+				++Used;
+				if (bFire && Lit < JetLights.Num())
+				{
+					JetLights[Lit]->SetRelativeLocation(At + FVector(0.f, 0.f, 220.f));
+					JetLights[Lit]->SetVisibility(true);
+					++Lit;
+				}
+				if (bFire && Ring < 5 && SteamTime <= 0.f)
+				{
+					SteamTime = 1.f;
+					CityAudio::PlayAt(GetWorld(), ECitySound::Steam, At, 0.7f, 2600.f);
+				}
+			}
+		}
+	}
+	for (int32 i = Used; i < Jets.Num(); ++i)
+	{
+		Jets[i]->SetVisibility(false);
+	}
+	for (int32 i = Lit; i < JetLights.Num(); ++i)
+	{
+		JetLights[i]->SetVisibility(false);
+	}
 }
 
 int32 ACityGenerator::TakeFind(const FVector& At, TCHAR Mark)
@@ -1052,6 +1431,8 @@ void ACityGenerator::Restore()
 	Shift = EShift::Off;
 	ShiftTime = 0.f;
 	ShutGroup = TEXT('b');
+	HazardTime = 0.f;       // a new try starts in the calm
+	HazardCount = 0;
 	for (FCityFind& Item : Finds)
 	{
 		if (Item.Mark == TEXT('g') && Item.bTaken)
@@ -1079,6 +1460,7 @@ void ACityGenerator::Restore()
 			PlaceWall(FIntPoint(i / CityActs::Width, i % CityActs::Width), Cell);
 		}
 	}
+	OpenSwitchDoors();
 }
 
 void ACityGenerator::BurstDebris(const FVector& At, int32 Count, float Speed)
@@ -1270,8 +1652,16 @@ void ACityGenerator::Tick(float DeltaSeconds)
 	TickShift(DeltaSeconds);
 	TickDebris(DeltaSeconds);
 	TickPuffs(DeltaSeconds);
+	TickHazard(DeltaSeconds);
+	TickVents(DeltaSeconds);
+	// When the last switch is thrown the builders stop. All but one.
+	const bool bStill = FindMarks(TEXT('k')).Num() > 0 && CountSwitches(false) == 0;
 	for (int32 i = 0; i < Builders.Num(); ++i)
 	{
+		if (bStill && i > 0)
+		{
+			break;
+		}
 		// Slow travel along the City, then back again.
 		const float Travel = Rows * TileSize;
 		const float Along = FMath::Abs(FMath::Fmod(Clock * (90.f + 25.f * i) + i * 5200.f, Travel * 2.f) - Travel);

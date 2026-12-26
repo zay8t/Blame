@@ -81,6 +81,37 @@ void ASafeguardUnit::BuildBody()
 		return;
 	}
 
+	if (Kind == EUnitKind::Listener)
+	{
+		// A great horn on four long legs, and nothing that could be called a face.
+		UMaterialInstanceDynamic* Shell = Paint(this, ESurface::Flake, FLinearColor(0.1f, 0.103f, 0.108f));
+		UMaterialInstanceDynamic* Core = Paint(this, ESurface::Cloth, FLinearColor(0.03f, 0.031f, 0.033f));
+		Trunk = AddJoint(this, RootComponent, FVector::ZeroVector);
+		const bool bHorn = AddModel(this, Trunk, TEXT("listener_horn"), Shell) != nullptr;
+		AddModel(this, Trunk, TEXT("listener_core"), Core);
+		if (!bHorn)
+		{
+			AddShape(this, Trunk, EShape::Cone, FVector(20.f, 0.f, 236.f), FVector(110.f, 110.f, 130.f), Shell, FRotator(90.f, 0.f, 0.f));
+			AddShape(this, Trunk, EShape::Cube, FVector(-10.f, 0.f, 190.f), FVector(40.f, 44.f, 60.f), Core);
+		}
+		for (int32 i = 0; i < 4; ++i)
+		{
+			USceneComponent* Hip = AddJoint(this, Trunk, FVector(i < 2 ? 18.f : -26.f, i % 2 == 0 ? 34.f : -34.f, 180.f));
+			USceneComponent* Bend = AddJoint(this, Hip, FVector(0.f, 0.f, -92.f));
+			if (!AddModel(this, Hip, TEXT("guard_upper"), Shell))
+			{
+				AddShape(this, Hip, EShape::Cylinder, FVector(0.f, 0.f, -46.f), FVector(7.f, 7.f, 92.f), Shell);
+			}
+			if (!AddModel(this, Bend, TEXT("guard_lower"), Shell))
+			{
+				AddShape(this, Bend, EShape::Cone, FVector(0.f, 0.f, -46.f), FVector(8.f, 8.f, 92.f), Shell, FRotator(180.f, 0.f, 0.f));
+			}
+			Limbs.Add(Hip);
+			Knees.Add(Bend);
+		}
+		return;
+	}
+
 	const bool bSilicon = Kind == EUnitKind::Silicon;
 	UMaterialInstanceDynamic* Skin = Paint(this, ESurface::Flake, bSilicon ? FLinearColor(0.045f, 0.047f, 0.05f) : FLinearColor(0.42f, 0.44f, 0.46f));
 	Trunk = AddJoint(this, RootComponent, FVector::ZeroVector);
@@ -189,7 +220,7 @@ void ASafeguardUnit::Setup(EUnitKind InKind, ACityGenerator* InCity, const FVect
 		}
 		StateTime = FMath::FRandRange(0.f, 12.f);
 	}
-	else if (Kind == EUnitKind::Silicon)
+	else if (Kind == EUnitKind::Silicon || Kind == EUnitKind::Listener)
 	{
 		SetActorRotation(FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f));
 	}
@@ -213,11 +244,11 @@ void ASafeguardUnit::SetState(EUnitState NewState)
 	{
 		return;
 	}
-	if (NewState == EUnitState::Suspicious && Kind == EUnitKind::Silicon)
+	if ((NewState == EUnitState::Suspicious && Kind == EUnitKind::Silicon) || (NewState == EUnitState::Chase && Kind == EUnitKind::Listener))
 	{
 		CityAudio::PlayAt(GetWorld(), ECitySound::Scrape, GetActorLocation(), 1.f, 3500.f);
 	}
-	if (NewState == EUnitState::Chase && Kind != EUnitKind::Silicon && Kind != EUnitKind::Sentry)
+	if (NewState == EUnitState::Chase && Kind != EUnitKind::Silicon && Kind != EUnitKind::Listener && Kind != EUnitKind::Sentry)
 	{
 		CityAudio::PlayAt(GetWorld(), ECitySound::UnitShriek, GetActorLocation() + FVector(0.f, 0.f, EyeHeight), 1.f, 5000.f);
 	}
@@ -235,7 +266,27 @@ void ASafeguardUnit::HearNoise(const FVector& At, float Radius)
 	{
 		return;
 	}
+	Radius *= City ? City->GetHearScale() : 1.f;
 	const float Distance = FVector::Dist(At, GetActorLocation());
+	if (Kind == EUnitKind::Listener)
+	{
+		const float Reach = FMath::Min(Radius * ListenerHearing, 7000.f);
+		if (Distance < Reach)
+		{
+			LastKnown = At;
+			if (State == EUnitState::Chase)
+			{
+				StateTime = 0.f;
+				RepathTime = FMath::Min(RepathTime, 0.05f);
+			}
+			else
+			{
+				// One far sound makes it turn. A second, or a close one, makes it run.
+				SetState(State != EUnitState::Patrol || Distance < Reach * 0.45f ? EUnitState::Chase : EUnitState::Suspicious);
+			}
+		}
+		return;
+	}
 	if (Kind == EUnitKind::Silicon)
 	{
 		// It only feels nearby floor vibration, but it feels it well.
@@ -267,6 +318,14 @@ void ASafeguardUnit::Investigate(const FVector& At)
 	}
 }
 
+void ASafeguardUnit::Distract(const FVector& At)
+{
+	Alert = 0.f;
+	State = EUnitState::Patrol;
+	SetState(EUnitState::Suspicious);
+	LastKnown = At;
+}
+
 void ASafeguardUnit::Destruct()
 {
 	CityAudio::PlayAt(GetWorld(), ECitySound::UnitDown, GetActorLocation(), 1.f, 4000.f);
@@ -290,7 +349,7 @@ bool ASafeguardUnit::SeesPoint(const FVector& Body, bool bLow, float TopHeight, 
 	}
 	const FVector Eye = GetActorLocation() + FVector(0.f, 0.f, EyeHeight);
 	const float Distance = FVector::Dist(Eye, Body);
-	if (Distance > (bLow ? SightRangeCrouched : SightRange))
+	if (Distance > (bLow ? SightRangeCrouched : SightRange) * City->GetSightScale(bLow))
 	{
 		return false;
 	}
@@ -422,11 +481,13 @@ void ASafeguardUnit::Tick(float DeltaSeconds)
 	switch (Kind)
 	{
 	case EUnitKind::Silicon: TickSilicon(Target, DeltaSeconds); break;
+	case EUnitKind::Listener: TickListener(DeltaSeconds); break;
 	case EUnitKind::Hunter:  TickHunter(Target, DeltaSeconds); break;
 	case EUnitKind::Sentry:  TickSentry(Target, DeltaSeconds); break;
 	default:                 TickSafeguard(Target, Child, DeltaSeconds); break;
 	}
-	if (State == EUnitState::Chase && StunTime <= 0.f && Kind != EUnitKind::Sentry)
+	const bool bGrabs = State == EUnitState::Chase || (Kind == EUnitKind::Listener && State == EUnitState::Search);
+	if (bGrabs && StunTime <= 0.f && Kind != EUnitKind::Sentry)
 	{
 		TryCatch(Target, Child);
 	}
@@ -456,6 +517,65 @@ bool ASafeguardUnit::IsFar(const AWanderer* Target)
 		}
 	}
 	return bFar;
+}
+
+void ASafeguardUnit::TickListener(float DeltaSeconds)
+{
+	const FVector Here = GetActorLocation();
+	switch (State)
+	{
+	case EUnitState::Patrol:
+		// It drifts around its own corner of the floor, and stops often.
+		if (Path.Num() == 0 && RepathTime <= 0.f)
+		{
+			RepathTime = FMath::FRandRange(5.f, 10.f);
+			GoTo(PatrolA + FVector(FMath::FRandRange(-1000.f, 1000.f), FMath::FRandRange(-1000.f, 1000.f), 0.f));
+		}
+		Walk(120.f, DeltaSeconds);
+		break;
+
+	case EUnitState::Suspicious:
+		if (PauseTime > 0.f)
+		{
+			SetActorRotation(FMath::RInterpTo(GetActorRotation(), (LastKnown - Here).GetSafeNormal2D().Rotation(), DeltaSeconds, 5.f));
+			break;
+		}
+		if (RepathTime <= 0.f)
+		{
+			RepathTime = 1.f;
+			GoTo(LastKnown);
+		}
+		if ((Walk(280.f, DeltaSeconds) && StateTime > 1.5f) || StateTime > 20.f)
+		{
+			SetState(EUnitState::Search);
+		}
+		break;
+
+	case EUnitState::Chase:
+		if (RepathTime <= 0.f)
+		{
+			RepathTime = 0.25f;
+			GoTo(LastKnown);
+		}
+		if ((Walk(ListenerSpeed * Pace, DeltaSeconds) && StateTime > 0.4f) || StateTime > 12.f)
+		{
+			SetState(EUnitState::Search);
+		}
+		break;
+
+	default:
+		// It feels around where the sound was. Anyone who stands still further off is safe.
+		if (StateTime > 6.f)
+		{
+			SetState(EUnitState::Patrol);
+		}
+		else if (Walk(200.f, DeltaSeconds) && RepathTime <= 0.f)
+		{
+			RepathTime = 1.2f;
+			GoTo(LastKnown + FVector(FMath::FRandRange(-500.f, 500.f), FMath::FRandRange(-500.f, 500.f), 0.f));
+		}
+		break;
+	}
 }
 
 void ASafeguardUnit::TickSentry(const AWanderer* Target, float DeltaSeconds)
@@ -779,6 +899,15 @@ void ASafeguardUnit::Animate(float Speed, float DeltaSeconds)
 	Trunk->SetRelativeRotation(FRotator(-FMath::Min(9.f, Speed * 0.014f), State == EUnitState::Search ? 24.f * FMath::Sin(Time * 1.9f) : 0.f, 0.f));
 
 	// One horizontal eye line. Its brightness is the only alert indicator.
+	if (Kind == EUnitKind::Listener)
+	{
+		if (State == EUnitState::Chase)
+		{
+			const FVector Throat = GetActorLocation() + Ahead * 40.f + FVector(0.f, 0.f, 236.f);
+			Glow->DrawLine(Throat - Side * 3.f, Throat + Side * 3.f, FLinearColor(0.7f, 0.7f, 0.7f), SDPG_World, 5.f, 0.f);
+		}
+		return;
+	}
 	const float Bright = State == EUnitState::Chase ? 1.f : 0.2f + 0.6f * Alert;
 	const FVector Face = GetActorLocation() + Ahead * 27.f + FVector(0.f, 0.f, EyeHeight);
 	Glow->DrawLine(Face - Side * 9.f, Face + Side * 9.f, FLinearColor(Bright, Bright, Bright), SDPG_World, 2.5f, 0.f);

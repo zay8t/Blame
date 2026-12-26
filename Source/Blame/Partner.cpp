@@ -2,6 +2,7 @@
 #include "CityGameMode.h"
 #include "CityGenerator.h"
 #include "Wanderer.h"
+#include "Components/PointLightComponent.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -12,6 +13,7 @@ namespace
 	constexpr float DoorSeconds = 3.f;
 	constexpr float DoorRange = 800.f;   // must exceed FollowDistance plus half a tile, or doors never open
 	constexpr float GuardSeconds = 25.f;
+	constexpr float LureSeconds = 20.f;
 }
 
 APartner::APartner()
@@ -37,6 +39,21 @@ void APartner::Setup(EPartner InKind, const FVector& At, bool bInJoined)
 		Style.Scale = 1.1f;
 		Style.bHood = false;
 		Style.bArmour = true;
+		break;
+	case EPartner::Keeper:
+		Style.Body = TEXT("keeper");
+		Style.Cloth = FLinearColor(0.12f, 0.122f, 0.125f);
+		// The one lamp that never goes out.
+		Lantern = NewObject<UPointLightComponent>(this);
+		Lantern->SetMobility(EComponentMobility::Movable);
+		Lantern->SetupAttachment(RootComponent);
+		Lantern->SetRelativeLocation(FVector(-30.f, 28.f, 165.f));
+		Lantern->SetIntensityUnits(ELightUnits::Unitless);
+		Lantern->SetIntensity(16000.f);
+		Lantern->SetLightColor(FLinearColor(1.f, 0.97f, 0.92f));
+		Lantern->SetAttenuationRadius(1500.f);
+		Lantern->SetCastShadows(false);
+		Lantern->RegisterComponent();
 		break;
 	default:
 		Style.Body = TEXT("child");
@@ -145,6 +162,11 @@ void APartner::Tick(float DeltaSeconds)
 		else if (Kind == EPartner::Guardian && SkillTime > GuardSeconds && Mode->GuardianStrike(GetActorLocation()))
 		{
 			SkillTime = 0.f;
+		}
+		else if (Kind == EPartner::Keeper && SkillTime > LureSeconds && Mode->KeeperLure(GetActorLocation()))
+		{
+			SkillTime = 0.f;
+			Mode->Say(TEXT("Over there. Go."), 2.5f);
 		}
 	}
 	const AWanderer* Player = Cast<AWanderer>(UGameplayStatics::GetPlayerPawn(this, 0));

@@ -333,8 +333,19 @@ void AWanderer::Tick(float DeltaSeconds)
 	ScanCooldown -= DeltaSeconds;
 	const bool bCharging = bFireHeld && CanAct();
 	UCharacterMovementComponent* Move = GetCharacterMovement();
-	Move->MaxWalkSpeed = bCharging ? 120.f : (bSprinting ? SprintSpeed : WalkSpeed);
+	ACityGenerator* City = Mode->GetCity();
+	const float Flood = City ? City->GetFlood(GetFeet()) : 0.f;
+	const float Drag = FMath::Lerp(1.f, 0.6f, Flood);
+	Move->MaxWalkSpeed = Drag * (bCharging ? 120.f : (bSprinting ? SprintSpeed : WalkSpeed));
 	Move->MaxWalkSpeedCrouched = bCharging ? 80.f : SneakSpeed;
+	if (City && Mode->IsPlaying())
+	{
+		const FVector Gust = City->GetGust(GetActorLocation(), bSneaking);
+		if (!Gust.IsNearlyZero())
+		{
+			AddActorWorldOffset(Gust * DeltaSeconds, true);
+		}
+	}
 
 	TickWeapon(DeltaSeconds);
 	TickSteps(DeltaSeconds);
@@ -378,7 +389,8 @@ void AWanderer::TickSteps(float DeltaSeconds)
 		// What the player hears and what the Safeguard hear come from the same step.
 		CityAudio::PlayAt(GetWorld(), ECitySound::Step, GetActorLocation(), bSneaking ? 0.07f : (bRunning ? 0.55f : 0.22f), 1500.f);
 		Mode->GetCity()->Splash(GetActorLocation(), bSneaking ? 0.3f : (bRunning ? 1.f : 0.6f));
-		Mode->ReportNoise(GetActorLocation(), bSneaking ? 120.f : (bRunning ? 1500.f : 550.f));
+		const float Flood = Mode->GetCity()->GetFlood(GetFeet());
+		Mode->ReportNoise(GetActorLocation(), bSneaking ? 120.f : (bRunning ? 1500.f : 550.f) * FMath::Lerp(1.f, 1.6f, Flood));
 	}
 }
 

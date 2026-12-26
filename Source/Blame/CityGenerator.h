@@ -30,7 +30,7 @@ struct FCityBatch
 	int32 Count = 0;
 };
 
-/** Something to find: a charge cell or a record. */
+/** Something to find: a charge cell, a record or a switch. */
 struct FCityFind
 {
 	TCHAR Mark = TEXT('g');
@@ -38,7 +38,7 @@ struct FCityFind
 	FVector At = FVector::ZeroVector;
 	UStaticMeshComponent* Body = nullptr;     // the bright part of a cell, or the whole record
 	UPointLightComponent* Light = nullptr;
-	bool bTaken = false;
+	bool bTaken = false;                      // a switch that has been thrown stays thrown
 };
 
 struct FCityCell
@@ -121,6 +121,33 @@ public:
 	void Puff(const FVector& At);
 	void BurstDebris(const FVector& At, int32 Count, float Speed);
 
+	// The act's hazard, and the vents.
+	EHazard GetHazardKind() const { return Hazard; }
+	/** 0 while calm, 1 at its worst. */
+	float GetHazard() const { return HazardLevel; }
+	/** True for the few seconds of warning before it. */
+	bool IsHazardComing() const { return bHazardComing; }
+	int32 GetHazardCount() const { return HazardCount; }
+	/** How fast the wind carries someone standing here, in cm/s. */
+	FVector GetGust(const FVector& At, bool bLow) const;
+	/** 0 on dry floor, 1 in deep water. */
+	float GetFlood(const FVector& At) const;
+	/** How far eyes and ears reach just now, against their normal reach. */
+	float GetSightScale(bool bLow) const;
+	float GetHearScale() const;
+	/** 0 while the vent on this tile is firing. A large number if there is no vent. */
+	float SecondsToFire(const FIntPoint& Cell) const;
+	/** True close to a firing vent, where nobody can hear a footstep. */
+	bool IsRoaring(const FVector& At) const;
+
+	// Switches. A door opens when every switch above it on the map has been thrown.
+	int32 CountSwitches(bool bThrown) const;
+	bool IsNearSwitch(const FVector& At) const;
+	/** Returns true if there was one to throw. bOutOpened tells whether a door opened. */
+	bool ThrowSwitch(const FVector& At, bool& bOutOpened);
+	/** For a saved game: those above this point were thrown before. */
+	void SetSwitchesAbove(float X);
+
 	/** 0 = still, 1 = the City is moving. Drives camera shake. */
 	float GetTremor() const { return Tremor; }
 
@@ -140,6 +167,12 @@ private:
 	void ShowPiece(const FCityPiece& Piece, bool bShow);
 	void FlushBatches();
 	void AddFind(TCHAR Mark, int32 Index, const FVector& At);
+	void AddSwitch(FCityFind& Item);
+	void AddHazard(const CityActs::FAct& Act);
+	void TickHazard(float DeltaSeconds);
+	void TickVents(float DeltaSeconds);
+	bool OpenSwitchDoors();
+	bool IsFloodable(const FIntPoint& Cell) const;
 	void MarkShafts();
 	void AddFoundations(const CityActs::FAct& Act);
 	void AddDistantCity();
@@ -170,11 +203,24 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Lamps;
 
 	TArray<FCityCell> Cells;
+	TArray<bool> RoomRows;          // rows with outer walls. The others are bridges
 	TArray<bool> Shafts;            // tiles with nothing at all below them
 	TMap<int32, TArray<FIntPoint>> Marks;   // by letter
 	TArray<FCityBatch> Batches;
 	TMap<FString, int32> BatchNames;
 	TArray<FCityFind> Finds;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Jets;    // fire from the vents nearest the player
+	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> JetLights;
+	EHazard Hazard = EHazard::None;
+	float HazardTime = 0.f;
+	float HazardLevel = 0.f;
+	int32 HazardCount = 0;
+	bool bHazardComing = false;
+	float LampScale = 1.f;
+	float VentTime = 0.f;
+	float SteamTime = 0.f;
+	float GustTime = 0.f;
+	int32 WaterBatch = -1;
 	bool bFlushed = false;
 	int32 Rows = 0;
 	float LampPower = 45000.f;

@@ -5,7 +5,7 @@
 
 class USoundWaveProcedural;
 
-enum class ECitySound : uint8 { Step, UnitClick, UnitShriek, UnitDown, Scrape, BeamCharge, BeamBlast, Rumble, Impact, Scan, Rest, Count };
+enum class ECitySound : uint8 { Step, UnitClick, UnitShriek, UnitDown, Scrape, BeamCharge, BeamBlast, Rumble, Impact, Scan, Rest, Gust, Steam, Tide, Switch, Count };
 
 namespace CityAudio
 {

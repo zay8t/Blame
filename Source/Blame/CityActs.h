@@ -1,4 +1,4 @@
-// The six acts: people, dialogue, cutscenes and looks. The layouts are in CityMaps.h, which Tools/grow_city.py makes.
+// The twelve acts: people, dialogue, cutscenes and looks. The layouts are in CityMaps.h, which Tools/grow_city.py makes.
 // In a map, one character = one 4 m x 4 m tile. Every line must be 61 characters. The player walks DOWN the map (+X).
 //
 //  (space) abyss        @ outer wall (GBE cannot break)   # wall (GBE breaks it)
@@ -14,14 +14,29 @@
 //  X hunter appears here, once the player walks past row R
 //  w sentry: stands still and sweeps its gaze. If it sees the player it calls every unit nearby
 //  g charge cell: one shot for the GBE            i record: old writing on a post. Records are in map order
+//  v vent: breathes fire on a rhythm. Its roar covers the player's steps
+//  e Listener: blind. Hunts by sound alone
+//  k switch: throw it by hand. A door (d) opens when every switch above it on the map has been thrown
+//
+// An act can also have a hazard that comes and goes over the whole of it. See EHazard.
 //
 // All dialogue is original. Act names and order come from the team's concept document.
 // The document says the order must still be checked against the manga volumes.
+// Acts 7 to 12 are an original continuation, not from the manga. Docs/Design/acts-7-12.md explains them.
 #pragma once
 #include "CoreMinimal.h"
 #include "CityMaps.h"
 
-enum class EPartner : uint8 { None, Scientist, Guardian, Child };
+enum class EPartner : uint8 { None, Scientist, Guardian, Child, Keeper };
+
+/** Something the City does to everyone in it, over and over: a calm, a warning, then the hazard itself. */
+enum class EHazard : uint8
+{
+	None,
+	Wind,    // pushes sideways. A wall upwind or sneaking stops most of it
+	Tide,    // slow and loud to walk in, but someone sneaking is nearly under it
+	Dark     // the lamps go out. Enemies see less and hear more
+};
 
 namespace CityActs
 {
@@ -74,6 +89,7 @@ namespace CityActs
 		const FShot* Shots;
 		int32 ShotCount;
 		FLook Look;
+		EHazard Hazard = EHazard::None;
 	};
 
 	static const FShot Shots1[] =
@@ -212,6 +228,144 @@ namespace CityActs
 		TEXT("Last bridge. Whoever built it did not come back to say why."),
 	};
 
+	static const FShot Shots7[] =
+	{
+		{ EScene::Intro, TEXT("The child asked who tells the builders when to stop."), 5.5f, TEXT('S'), { -1600.f, 2600.f, 1500.f }, { -1200.f, 2200.f, 900.f }, TEXT('S'), { 900.f, 0.f, -200.f }, { 700.f, 0.f, 0.f } },
+		{ EScene::Intro, TEXT("Whatever it is, it is below."), 5.0f, TEXT('E'), { -5200.f, -3000.f, 2600.f }, { -4200.f, -2600.f, 1700.f }, TEXT('E'), { 0.f, 0.f, -900.f }, { 0.f, 0.f, -300.f } },
+		{ EScene::Intro, TEXT(""), 3.5f, TEXT('p'), { -420.f, -300.f, 120.f }, { -330.f, -220.f, 90.f }, TEXT('p'), { 0.f, 0.f, 60.f }, { 0.f, 0.f, 60.f } },
+	};
+	static const FPerson People7[] =
+	{
+		{ TEXT("Wait for it to breathe in. Then walk."), TEXT("GENE: ABSENT") },
+		{ TEXT("Lie flat when the metal sings. I had a brother who stood."), TEXT("GENE: ABSENT") },
+		{ TEXT("We hang our washing on this side. Nobody hunts washing."), TEXT("GENE: ABSENT") },
+		{ TEXT("Leave the little one with us. There is a sky here, of a kind."), TEXT("GENE: ABSENT") },
+	};
+	static const TCHAR* const Records7[] =
+	{
+		TEXT("Outer face, level unknown. Secure all loose tools. Secure all loose staff."),
+		TEXT("Wind load exceeds design. Design has been adjusted. Wind has not."),
+		TEXT("Rope store. No rope."),
+		TEXT("We painted a line to see how far the wall sways. We cannot see the line."),
+		TEXT("Do not look for the ground. It has been looked for."),
+		TEXT("A bird was reported here. The report was not believed."),
+	};
+
+	static const FShot Shots8[] =
+	{
+		{ EScene::Intro, TEXT("Everything the City sheds runs down to here."), 5.0f, TEXT('S'), { 3200.f, -3600.f, 2200.f }, { 3000.f, -2600.f, 1300.f }, TEXT('S'), { 1800.f, 0.f, 0.f }, { 1500.f, 0.f, 100.f } },
+		{ EScene::Intro, TEXT("Someone still keeps a lamp."), 4.5f, TEXT('C'), { -560.f, -420.f, 170.f }, { -300.f, -260.f, 110.f }, TEXT('C'), { 0.f, 0.f, 70.f }, { 0.f, 0.f, 80.f } },
+	};
+	static const FPerson People8[] =
+	{
+		{ TEXT("Low water, you walk. High water, you hide in it."), TEXT("GENE: ABSENT") },
+		{ TEXT("I have counted the tides. They are getting closer together."), TEXT("GENE: ABSENT") },
+		{ TEXT("The heat comes from under us. Where do you think the water goes?"), TEXT("GENE: ABSENT") },
+	};
+	static const TCHAR* const Records8[] =
+	{
+		TEXT("Sluice nine opens on the hour. There are no hours."),
+		TEXT("Intake clear. Intake clear. Intake clear. Intake occupied."),
+		TEXT("Swimming is not an authorised method of transit."),
+		TEXT("The pumps were built to empty the lower city. The lower city was built afterwards."),
+		TEXT("High mark. The scratch above it is higher. So is the next one."),
+		TEXT("Water quality: grey."),
+	};
+
+	static const FShot Shots9[] =
+	{
+		{ EScene::Intro, TEXT("The keeper will not cross the heat. You go on alone."), 5.0f, TEXT('S'), { 2600.f, 2400.f, 1400.f }, { 2300.f, 1700.f, 800.f }, TEXT('S'), { 1300.f, 0.f, 0.f }, { 1300.f, 0.f, 80.f } },
+		{ EScene::Intro, TEXT("Steam covers a footstep. It covers everything."), 5.0f, TEXT('v'), { -1500.f, 1900.f, 900.f }, { -1100.f, 1500.f, 520.f }, TEXT('v'), { 0.f, 3000.f, 60.f }, { 0.f, 2600.f, 120.f } },
+	};
+	static const FPerson People9[] =
+	{
+		{ TEXT("It roars, you run. It stops, you stop."), TEXT("GENE: ABSENT") },
+		{ TEXT("They walk through the fire. It was made for them, not for us."), TEXT("GENE: ABSENT") },
+		{ TEXT("My mother said the builders were small once. She held one."), TEXT("GENE: ABSENT") },
+		{ TEXT("Past here the lights are not reliable. Neither is anything else."), TEXT("GENE: ABSENT") },
+	};
+	static const TCHAR* const Records9[] =
+	{
+		TEXT("Unit complete. Unit complete. Unit complete."),
+		TEXT("Safety notice. This notice has melted."),
+		TEXT("Order received: one wall. Order received: one wall. Order received: one wall."),
+		TEXT("Who placed the first order? Query rejected. No first order found."),
+		TEXT("Shift ends when the wall is finished."),
+		TEXT("Casting nine billion and four. Slight flaw. Released."),
+	};
+
+	static const FShot Shots10[] =
+	{
+		{ EScene::Intro, TEXT("The keeper found another way around, and is waiting."), 5.0f, TEXT('S'), { -300.f, 900.f, 420.f }, { 200.f, 700.f, 260.f }, TEXT('S'), { 600.f, 0.f, 60.f }, { 600.f, 0.f, 80.f } },
+		{ EScene::Intro, TEXT("When the lamps die, they stop looking. They start to listen."), 5.5f, TEXT('S'), { 5200.f, -2600.f, 1900.f }, { 4600.f, -2200.f, 1300.f }, TEXT('S'), { 2600.f, 0.f, 0.f }, { 2400.f, 0.f, 100.f } },
+	};
+	static const FPerson People10[] =
+	{
+		{ TEXT("Sit. It always comes back. It has always come back."), TEXT("GENE: ABSENT") },
+		{ TEXT("I walk in the dark parts. I hide in the bright ones. Do the opposite."), TEXT("GENE: ABSENT") },
+		{ TEXT("Trains, we called them. I do not know what they were."), TEXT("GENE: ABSENT") },
+		{ TEXT("Below us they pulled out everything that makes a noise."), TEXT("GENE: ABSENT") },
+	};
+	static const TCHAR* const Records10[] =
+	{
+		TEXT("Next departure: delayed. Next departure: delayed. Next departure: never."),
+		TEXT("Lamp budget transferred to walls."),
+		TEXT("Passengers are reminded that they were here."),
+		TEXT("If the lights fail, stay where you are. If they return, do not be where you were."),
+		TEXT("Platform length extended again. Nobody is waiting that far down."),
+		TEXT("Power is drawn from below. Below has asked for it back."),
+	};
+
+	static const FShot Shots11[] =
+	{
+		{ EScene::Intro, TEXT("One is quieter than two. The keeper stays behind."), 5.0f, TEXT('S'), { 1700.f, -1500.f, 700.f }, { 1500.f, -900.f, 420.f }, TEXT('S'), { 800.f, 0.f, 60.f }, { 800.f, 0.f, 80.f } },
+		{ EScene::Intro, TEXT("It cannot see. It does not need to."), 5.5f, TEXT('e'), { -900.f, 700.f, 120.f }, { -520.f, 380.f, 150.f }, TEXT('e'), { 0.f, 0.f, 210.f }, { 0.f, 0.f, 235.f } },
+	};
+	static const FPerson People11[] =
+	{
+		{ TEXT("Whisper."), TEXT("GENE: ABSENT") },
+		{ TEXT("Take small steps. Then stop. Then small steps."), TEXT("GENE: ABSENT") },
+		{ TEXT("I dropped a cup here once. We were nine then."), TEXT("GENE: ABSENT") },
+		{ TEXT("The switch room is under this. I have heard it think."), TEXT("GENE: ABSENT") },
+	};
+	static const TCHAR* const Records11[] =
+	{
+		TEXT("Quiet, please. Quiet, please. Quiet."),
+		TEXT("Footfall per hour: one. Investigating."),
+		TEXT("This hall was built so that a word said here could be heard by every builder."),
+		TEXT("No word has been said here for a very long time."),
+		TEXT("They were given ears so that they could take orders. Then the orders stopped."),
+		TEXT("Remove your shoes. Remove your breath."),
+	};
+
+	static const FShot Shots12[] =
+	{
+		{ EScene::Intro, TEXT("This is the room that says build."), 5.0f, TEXT('S'), { 3600.f, -3300.f, 2400.f }, { 3400.f, -2500.f, 1500.f }, TEXT('S'), { 1800.f, 0.f, 0.f }, { 1700.f, 0.f, 100.f } },
+		{ EScene::Intro, TEXT("Nobody has ever told it to stop."), 5.0f, TEXT('k'), { -420.f, 520.f, 260.f }, { -300.f, 320.f, 190.f }, TEXT('k'), { 0.f, 0.f, 110.f }, { 0.f, 0.f, 120.f } },
+		{ EScene::Reveal, TEXT("The City has noticed."), 4.5f, TEXT('X'), { 1100.f, 520.f, 120.f }, { 700.f, 320.f, 150.f }, TEXT('X'), { 0.f, 0.f, 190.f }, { 0.f, 0.f, 200.f } },
+		{ EScene::End, TEXT("The builders stop. For the first time, the City is quiet."), 7.0f, TEXT('E'), { -700.f, 520.f, 170.f }, { -1500.f, 900.f, 460.f }, TEXT('E'), { 900.f, 0.f, 200.f }, { 900.f, 0.f, 260.f } },
+		{ EScene::End, TEXT("The keeper puts out the lantern, to see what dark is like."), 6.0f, TEXT('p'), { -420.f, -330.f, 150.f }, { -330.f, -250.f, 120.f }, TEXT('p'), { 0.f, 0.f, 110.f }, { 0.f, 0.f, 115.f } },
+		{ EScene::End, TEXT(""), 5.5f, TEXT('E'), { -2600.f, -2200.f, 900.f }, { -6200.f, -4200.f, 3600.f }, TEXT('E'), { 0.f, 0.f, 0.f }, { 0.f, 0.f, -400.f } },
+	};
+	static const FPerson People12[] =
+	{
+		{ TEXT("You want it to stop? Then what would we lean on?"), TEXT("GENE: ABSENT") },
+		{ TEXT("It is not cruel. It was only never answered."), TEXT("GENE: ABSENT") },
+		{ TEXT("Three doors. Every switch above a door feeds it."), TEXT("GENE: ABSENT") },
+		{ TEXT("I threw one, when I was young. I threw it back."), TEXT("GENE: ABSENT") },
+		{ TEXT("Go on. Somebody has to say it."), TEXT("GENE: PRESENT. AUTHORITY ACCEPTED.") },
+	};
+	static const TCHAR* const Records12[] =
+	{
+		TEXT("Instruction one: build. Instruction two: see instruction one."),
+		TEXT("Awaiting operator. Awaiting operator. Awaiting operator."),
+		TEXT("A human hand is required. Substitutes have been tried."),
+		TEXT("In the event of completion, notify"),
+		TEXT("The Safeguard protects the instruction. The instruction does not mention people."),
+		TEXT("Stop is a valid command. It has not been received."),
+		TEXT("If you are reading this, please say when."),
+	};
+
 	static const FAct All[] =
 	{
 		{ TEXT("The Wanderer"), TEXT("Find a human who still carries the gene."), TEXT("A trace. Somewhere above."), Map1, UE_ARRAY_COUNT(Map1), People1, UE_ARRAY_COUNT(People1), Records1, UE_ARRAY_COUNT(Records1),
@@ -232,6 +386,24 @@ namespace CityActs
 		{ TEXT("The Edge"), TEXT("Take the child to the edge of the City."), TEXT("The child breathes in. The City continues."), Map6, UE_ARRAY_COUNT(Map6), People6, UE_ARRAY_COUNT(People6), Records6, UE_ARRAY_COUNT(Records6),
 			EPartner::Child, false, false, false, TEXT("Is it far?"), Shots6, UE_ARRAY_COUNT(Shots6),
 			{ TEXT("Concrete"), 1.75f, 1.1f, 1.35f, 1.4f, 0.3f, TEXT("rubble sign crate fan") } },
+		{ TEXT("Downdraft"), TEXT("There is a way down the outside. Take it before the wind does."), TEXT("The child stays where there is a sky."), Map7, UE_ARRAY_COUNT(Map7), People7, UE_ARRAY_COUNT(People7), Records7, UE_ARRAY_COUNT(Records7),
+			EPartner::Child, true, false, false, TEXT("It goes down. Can we?"), Shots7, UE_ARRAY_COUNT(Shots7),
+			{ TEXT("Plate"), 1.9f, 1.25f, 1.15f, 1.3f, 0.22f, TEXT("pipes sign fan rubble") }, EHazard::Wind },
+		{ TEXT("The Flooded Works"), TEXT("The water comes and goes. Learn when."), TEXT("The water closes behind you. The lantern stays lit."), Map8, UE_ARRAY_COUNT(Map8), People8, UE_ARRAY_COUNT(People8), Records8, UE_ARRAY_COUNT(Records8),
+			EPartner::Keeper, false, false, false, TEXT("I light the lamps. Nobody asked me to. I will walk with you."), Shots8, UE_ARRAY_COUNT(Shots8),
+			{ TEXT("Panel"), 0.75f, 1.2f, 0.9f, 0.8f, 0.95f, TEXT("tank pipes tank crate machine") }, EHazard::Tide },
+		{ TEXT("The Foundry"), TEXT("The builders are made here. The floor breathes."), TEXT("Behind you another one is born, and walks away to work."), Map9, UE_ARRAY_COUNT(Map9), People9, UE_ARRAY_COUNT(People9), Records9, UE_ARRAY_COUNT(Records9),
+			EPartner::None, false, false, false, TEXT(""), Shots9, UE_ARRAY_COUNT(Shots9),
+			{ TEXT("Plate"), 1.05f, 1.45f, 1.2f, 0.7f, 0.18f, TEXT("ingots machine ingots pipes") }, EHazard::None },
+		{ TEXT("Blackout"), TEXT("The power below is failing. So are the lamps."), TEXT("One lantern, and a door that does not hum."), Map10, UE_ARRAY_COUNT(Map10), People10, UE_ARRAY_COUNT(People10), Records10, UE_ARRAY_COUNT(Records10),
+			EPartner::Keeper, true, false, false, TEXT("They cannot see you either. Remember that."), Shots10, UE_ARRAY_COUNT(Shots10),
+			{ TEXT("Concrete"), 0.55f, 1.2f, 1.0f, 0.8f, 0.4f, TEXT("bench bench sign rubble") }, EHazard::Dark },
+		{ TEXT("The Listening Floor"), TEXT("They have no eyes here. Walk softly."), TEXT("Not one step was counted."), Map11, UE_ARRAY_COUNT(Map11), People11, UE_ARRAY_COUNT(People11), Records11, UE_ARRAY_COUNT(Records11),
+			EPartner::None, false, false, false, TEXT(""), Shots11, UE_ARRAY_COUNT(Shots11),
+			{ TEXT("Growth"), 0.5f, 1.3f, 0.75f, 1.05f, 0.35f, TEXT("ears growth ears cabinet") }, EHazard::None },
+		{ TEXT("The Last Switch"), TEXT("Every order starts here. Throw the switches."), TEXT("Then, far off, one hammer. Then two."), Map12, UE_ARRAY_COUNT(Map12), People12, UE_ARRAY_COUNT(People12), Records12, UE_ARRAY_COUNT(Records12),
+			EPartner::Keeper, true, false, false, TEXT("I never knew who I was lighting them for."), Shots12, UE_ARRAY_COUNT(Shots12),
+			{ TEXT("Panel"), 1.2f, 1.0f, 1.25f, 1.25f, 0.5f, TEXT("console console machine pipes") }, EHazard::None },
 	};
 	static constexpr int32 Count = UE_ARRAY_COUNT(All);
 

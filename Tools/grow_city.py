@@ -21,6 +21,12 @@ PLAN = {
     4: {14: ['lanes', 'stacks', 'pocket'], 36: ['maze', 'pocket'], 48: ['chasm', 'blocks', 'pocket']},
     5: {19: ['well', 'hall'], 31: ['nest', 'pocket', 'chasm'], 44: ['blocks', 'gates', 'pocket']},
     6: {27: ['maze', 'pocket', 'hall'], 38: ['lanes', 'pocket', 'well', 'chasm']},
+    7: {21: ['ledges', 'pocket', 'chasm'], 38: ['ledges', 'pocket', 'well', 'ledges']},
+    8: {22: ['basin', 'pocket', 'stacks'], 38: ['well', 'basin', 'pocket', 'platforms']},
+    9: {21: ['furnace', 'pocket', 'blocks'], 37: ['furnace', 'well', 'pocket', 'furnace']},
+    10: {21: ['platforms', 'pocket', 'nest'], 36: ['lanes', 'platforms', 'pocket', 'hall']},
+    11: {20: ['choir', 'pocket', 'stacks'], 36: ['maze', 'choir', 'pocket', 'choir']},
+    12: {21: ['engine', 'pocket', 'platforms'], 37: ['gates', 'pocket', 'choir'], 52: ['furnace', 'pocket', 'engine']},
 }
 
 
@@ -52,8 +58,8 @@ def reach(g, start, shut='', unit=False):
     return seen
 
 
-def scatter(g, rng, cover=0.05, silicon=0, sentries=0, patrols=0, lamp=9, cell=True, record=True):
-    """Low blocks, lamps, enemies and things to find."""
+def scatter(g, rng, cover=0.05, silicon=0, sentries=0, patrols=0, lamp=9, cell=True, record=True, listeners=0):
+    """Low blocks, lamps, enemies and things to find. Listeners are the blind ones."""
     h = len(g)
     door = {(r, c) for r in (0, 1, h - 2, h - 1) for c in range(C - 2, C + 3)}
     # Ledges stay clear, or a low block could close a bridge.
@@ -85,6 +91,8 @@ def scatter(g, rng, cover=0.05, silicon=0, sentries=0, patrols=0, lamp=9, cell=T
         put('s', lambda r, c: 3 < r and (abs(c - C) > 4 or r > 8))
     for _ in range(sentries):
         put('w', lambda r, c: r > 7 and abs(c - C) > 3)
+    for _ in range(listeners):
+        put('e', lambda r, c: r > 7)
     for a, b in PAIRS[:patrols]:
         first = put(a, lambda r, c: r > 6)
         put(b, lambda r, c: r > 4 and 9 < abs(r - first[0]) + abs(c - first[1]) < 46)
@@ -256,6 +264,112 @@ def blocks(rng):
     return g
 
 
+def ledges(rng):
+    """The outside of the City: decks in open air, thin bridges, and blocks that stop the wind."""
+    h = 34
+    g = grid(h, ' ', ' ')
+    rect(g, 0, 8, 2, 45, '.')
+    rect(g, h - 2, 8, 2, 45, '.')
+    decks = [0, 7, 15, 23, h - 2]
+    for r in decks[1:4]:
+        rect(g, r, 5, 4, 51, '.')
+        for c in rng.sample(range(10, 48, 6), 2):
+            rect(g, r, c, 4, 4, ' ')
+        for c in rng.sample(range(7, 54, 3), 6):
+            rect(g, r + 1, c, 2, 1, '#')            # shelter
+    for top, low in zip(decks, decks[1:]):
+        for c in rng.sample(range(9, 52, 7), 4):
+            rect(g, top, c, low - top + 1, 1, '.')
+            if low - top > 5 and rng.random() < 0.7:
+                g[(top + low) // 2 + 1][c + rng.choice((-1, 1))] = '#'
+    scatter(g, rng, 0.05, 0, 2, 3, 7)
+    return g
+
+
+def basin(rng):
+    """Settling tanks. Broad, low and full of water when the tide is in."""
+    g = grid(30)
+    for r in range(3, 26, 8):
+        for c in range(4, W - 9, 11):
+            if abs(c + 3 - C) > 4:
+                kind = rng.random()
+                rect(g, r, c, 5, 7, '#')
+                rect(g, r + 1, c + 1, 3, 5, ' ' if kind < 0.45 else '.')
+                if kind >= 0.45:
+                    g[r + rng.choice((0, 4))][c + 3] = '.'
+    scatter(g, rng, 0.09, 4, 2, 4, 8)
+    return g
+
+
+def furnace(rng):
+    """Machines in rows. The floor between them breathes fire on a rhythm."""
+    g = grid(31)
+    for r in (3, 11, 19):
+        for c in range(4, W - 9, 9):
+            if abs(c + 2 - C) > 3:
+                rect(g, r, c, rng.randint(4, 6), rng.randint(5, 7), '#')
+    for r in (9, 17, 26):
+        rect(g, r, 1, 1, W - 2, 'v')                # a whole row: it must be timed
+        for c in rng.sample(range(3, W - 3), 5):
+            g[r][c] = '#'
+    for r, c in rng.sample([p for p in floor(g) if p[0] > 3], 34):
+        g[r][c] = 'v'
+    scatter(g, rng, 0.05, 2, 1, 4, 8)
+    return g
+
+
+def platforms(rng):
+    """Where something used to stop for passengers. Trenches with no floor, crossed by a few footbridges."""
+    g = grid(30)
+    for c in (8, 19, 39, 50):
+        rect(g, 3, c, 24, 3, ' ')
+        for r in rng.sample(range(5, 26, 4), 3):
+            rect(g, r, c, 1, 3, '.')
+    for c in (14, 26, 34, 46):
+        for r in range(4, 26, 5):
+            rect(g, r, c, 2, 1, '#')
+    scatter(g, rng, 0.08, 1, 3, 4, 6)
+    return g
+
+
+def choir(rng):
+    """Rings of wall around an empty middle, built to carry sound."""
+    h, mid = 35, 17
+    g = grid(h)
+    for ring in (6, 10.5, 15):
+        gaps = [rng.random() * 6.283 for _ in range(4)]
+        for r in range(1, h - 1):
+            for c in range(1, W - 1):
+                y, x = r - mid, (c - C) * 0.6
+                d, a = (y * y + x * x) ** 0.5, __import__('math').atan2(y, x) % 6.283
+                if abs(d - ring) < 0.5 and all(min(abs(a - k), 6.283 - abs(a - k)) * ring > 1.7 for k in gaps):
+                    g[r][c] = '#'
+    scatter(g, rng, 0.05, 0, 0, 0, 8, listeners=6)
+    return g
+
+
+def engine(rng):
+    """One wheel of the machine that gives the orders. A drum, a ring of nothing, and spokes across it."""
+    h, mid = 37, 18
+    g = grid(h)
+    turn = rng.random()
+    for r in range(1, h - 1):
+        for c in range(1, W - 1):
+            y, x = r - mid, (c - C) * 0.75
+            d, a = (y * y + x * x) ** 0.5, __import__('math').atan2(y, x) + turn
+            if 6.5 < d < 11.5 and abs((a * 6 / 6.283) % 1 - 0.5) * 6.283 / 6 * d < d * 0.523 - 1.0:
+                g[r][c] = ' '
+            elif 14 < d < 16.5 and (a * 14 / 6.283) % 1 < 0.45:
+                g[r][c] = '#'
+            elif d < 2.5:
+                g[r][c] = '#'
+    scatter(g, rng, 0.06, 0, 3, 4, 8, listeners=2)
+    spots = [(r, c) for r, c in floor(g) if (r, c) in reach(g, (0, C)) and abs(c - C) > 15 and 6 < r < h - 5]
+    r, c = rng.choice(spots)
+    g[r][c] = 'k'
+    return g
+
+
 def pocket(rng):
     """A human pocket in the middle. Enemies go around it."""
     g = grid(9)
@@ -285,7 +399,7 @@ def good(g):
             return False
         for r, row in enumerate(g):
             for c, x in enumerate(row):
-                if (x in 'igHn' and (r, c) not in seen) or (x in '12345678sw' and (r, c) not in units):
+                if (x in 'igHnk' and (r, c) not in seen) or (x in '12345678swe' and (r, c) not in units):
                     return False
     return True
 
@@ -360,7 +474,7 @@ def hollow(g):
 
 def main():
     text = open(os.path.join(HERE, 'core_maps.txt'), encoding='utf-8').read()
-    cores = {int(n): body.strip('\n').split('\n') for n, body in re.findall(r'^== (\d)\n(.*?)(?=^== |\Z)', text, re.S | re.M)}
+    cores = {int(n): body.strip('\n').split('\n') for n, body in re.findall(r'^== (\d+)\n(.*?)(?=^== |\Z)', text, re.S | re.M)}
     out = ['// Made by Tools/grow_city.py from Tools/core_maps.txt. CityActs.h explains the letters.',
            '// It can be edited by hand, but running the tool again overwrites it.', '#pragma once', '#include "CoreMinimal.h"', '',
            'namespace CityActs', '{', f'\tstatic constexpr int32 Width = {W};', '']

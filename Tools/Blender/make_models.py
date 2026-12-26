@@ -307,6 +307,24 @@ def kit():
     build('sentry_base', [tube((0, 0, 0), (0, 0, 14), 48, 40), tube((0, 0, 14), (0, 0, 236), 9, 6), tube((0, 0, 120), (0, 0, 132), 14, 14), block((0, 0, 236), (22, 22, 14), bevel=2)] + [tube((44 * math.cos(a), 44 * math.sin(a), 0), (8 * math.cos(a), 8 * math.sin(a), 96), 4.5, 3) for a in (.52, 2.62, 4.71)] + [tube((11, 4 * k, 14), (9, 4 * k, 230), 1.6, 1.6) for k in (-1, 1)])
     build('sentry_head', [tube((-26, 0, 0), (20, 0, 0), 23, 27), tube((20, 0, 0), (30, 0, 0), 20, 17), tube((-44, 0, 0), (-26, 0, 0), 9, 20), block((-14, 0, 30), (44, 9, 26), (0, 14, 0), 1.5), block((26, 0, 21), (26, 50, 5), (0, -12, 0), 1)] + mirror([block((-6, 27, 2), (34, 7, 24), (0, 0, -6), 1.4), tube((-20, 24, -8), (-34, 14, -20), 2.4, 2.4)]))
 
+    # The blind one: a horn on a neck, made to be spoken into.
+    bell = [(-34, 9), (-14, 12), (6, 17), (24, 26), (38, 38), (48, 54)]
+    build('listener_horn', [tube((x0, 0, 236), (x1, 0, 236 + 0), r0, r1) for (x0, r0), (x1, r1) in zip(bell, bell[1:])] + [tube((48, 0, 236), (51, 0, 236), 57, 57)]
+          + [block((8 + 36 * .5, 40 * math.cos(a), 236 + 40 * math.sin(a)), (56, 2.4, 5), (math.degrees(a), 0, 0), .4) for a in [k * .7854 for k in range(8)]] + mirror([tube((-30, 14, 236), (-6, 30, 262), 2, 2), block((-22, 22, 214), (30, 6, 30), (0, 0, 10), 1.5)]) + [block((-40, 0, 252), (26, 10, 44), (0, -24, 0), 1.5)])
+    build('listener_core', [tube((50, 0, 236), (52.5, 0, 236), 49, 49), limb((-20, 0, 176), (-24, 0, 226), 13, 9), ball((-6, 0, 180), (30, 34, 11)), limb((-24, 0, 226), (-18, 0, 238), 9, 8)] + [tube((-24 - .08 * (z - 186), 0, z), (-24 - .08 * (z - 186), 0, z + 3), 15, 15) for z in range(186, 226, 9)] + mirror([ball((18, 34, 180), (9, 9, 9)), ball((-26, 34, 180), (9, 9, 9)), limb((-26, 6, 200), (-8, 30, 182), 2, 2)]))
+    # A switch, a vent and the keeper's lantern.
+    build('switch_base', [block((26, 0, 9), (74, 120, 18), bevel=2), block((34, 0, 92), (34, 96, 150), bevel=2.5), block((15, 0, 112), (8, 26, 92), bevel=1), tube((0, -15, 112), (0, 15, 112), 9, 9), block((34, 0, 172), (44, 108, 10), bevel=1.5)] + mirror([block((15.5, 34, 128), (4, 20, 34), bevel=.6), block((15.5, 34, 84), (4, 20, 26), bevel=.6), tube((40, 38, 170), (40, 38, 420), 7, 7), block((8, 13, 112), (24, 4, 30), bevel=.8)]))
+    build('switch_lever', [tube((0, 0, 0), (0, 0, 74), 3.4, 2.6), tube((0, -13, 74), (0, 13, 74), 4.2, 4.2), tube((0, -7, 0), (0, 7, 0), 7, 7)])
+    build('vent_grate', [block((0, s * 150, 3), (320, 20, 10), bevel=1.5) for s in (-1, 1)] + [block((s * 150, 0, 3), (20, 320, 10), bevel=1.5) for s in (-1, 1)] + [block((0, y, 1), (290, 9, 8), bevel=0) for y in range(-126, 127, 28)] + [block((x, 0, -1), (9, 290, 5), bevel=0) for x in (-70, 0, 70)])
+    build('gear_lantern', [tube((-15, 13, 6), (-17, 15, 78), 1.5, 1.2), tube((-17, 15, 78), (4, 22, 84), 1.2, 1), tube((3, 21.6, 84), (3, 21.6, 76), .4, .4), tube((3, 21.6, 74), (3, 21.6, 76.5), 6, 2), tube((3, 21.6, 57), (3, 21.6, 59), 6, 6)] + [tube((3 + 5 * math.cos(a), 21.6 + 5 * math.sin(a), 58), (3 + 5 * math.cos(a), 21.6 + 5 * math.sin(a), 75), .5, .5) for a in (.8, 2.4, 3.9, 5.5)] + [block((-14, 9, 30), (6, 9, 13), bevel=1), tube((-14, -10, 14), (-14, -10, 42), 4.5, 4.5)])
+    build('gear_lantern_glow', [tube((3, 21.6, 60), (3, 21.6, 73), 3.2, 3.2)])
+    # More furniture: a tank, a bench, castings, a row of ears on the wall, a console.
+    build('prop_tank', [tube((14, 0, 26), (14, 0, 232), 58, 58), tube((14, 0, 232), (14, 0, 250), 58, 34), tube((14, 0, 0), (14, 0, 26), 44, 58), tube((14, 0, 250), (14, 0, 292), 10, 10), tube((14, 0, 292), (-34, 0, 292), 9, 9), block((72, 0, 150), (6, 8, 120), bevel=1), tube((74, 0, 74), (84, 0, 74), 15, 15)] + [tube((14, 0, z), (14, 0, z + 6), 60, 60) for z in (70, 128, 186)])
+    build('prop_bench', [block((6, 0, 44), (46, 176, 6), bevel=1.5), block((-15, 0, 76), (5, 176, 34), (0, -8, 0), 1.2)] + mirror([block((6, 66, 20), (38, 8, 42), bevel=1)]) + [block((-28, 0, 232), (6, 150, 34), bevel=1), tube((-26, -60, 215), (-26, -60, 130), 2, 2), tube((-26, 60, 215), (-26, 60, 130), 2, 2)])
+    build('prop_ingots', [block((2 + 8 * (k % 2), -52 + 52 * (k % 3) + 14 * (k // 3), 14 + 26 * (k // 3)), (62, 40, 24), (0, 0, (k * 37) % 11 - 5), 3) for k in range(8)] + [tube((36, -78, 0), (30, -78, 190), 3, 3), tube((30, -78, 190), (-30, -78, 200), 3, 3)])
+    build('prop_ears', [tube((-34, y, z), (-6, y, z), 5, r) for y, z, r in ((-50, 150, 24), (6, 196, 34), (58, 132, 20), (-12, 98, 16), (48, 236, 15), (-56, 232, 18))] + [tube((-34, y, z), (-32, y, z), 9, 9) for y, z in ((-50, 150), (6, 196), (58, 132))] + [tube((-30, 0, 20), (-30, 0, 290), 4, 4), tube((-30, -56, 40), (-30, -56, 260), 2.5, 2.5)])
+    build('prop_console', [block((-6, 0, 42), (52, 168, 84), bevel=3), block((4, 0, 92), (60, 172, 8), (0, 18, 0), 1.5), block((-28, 0, 150), (8, 160, 96), (0, -6, 0), 1.5)] + [block((8 + 6 * (k % 2), -66 + 19 * k, 95 - 2 * (k % 2)), (9, 8, 9), (0, 18, 0), .8) for k in range(8)] + [tube((-24, -54 + 36 * k, 160), (-21, -54 + 36 * k, 160), 12, 12) for k in range(4)])
+
 # joint name: [(mesh, surface)]. Limb joints are used for both sides. Surfaces: cloth, skin, metal, dark, glow
 CLOTH_LIMBS = {'upperarm': [('upperarm', 'cloth')], 'forearm': [('forearm', 'cloth'), ('hand', 'skin')], 'thigh': [('thigh', 'cloth')], 'shin': [('shin', 'cloth')]}
 PLATE_LIMBS = {'upperarm': [('upperarm_thin', 'dark')], 'forearm': [('forearm_plate', 'metal'), ('hand_long', 'dark')], 'thigh': [('thigh_plate', 'metal')], 'shin': [('shin_plate', 'metal')]}
@@ -316,6 +334,7 @@ BODIES = {
     'scientist': {**CLOTH_LIMBS, 'pelvis': [('pelvis', 'cloth'), ('belt', 'metal')], 'spine': [('torso', 'cloth')], 'head': [('face', 'skin'), ('hair_tied', 'dark')], 'coat': [('coat_long', 'cloth')]},
     'child': {**CLOTH_LIMBS, 'pelvis': [('pelvis', 'cloth')], 'spine': [('torso_poncho', 'cloth')], 'head': [('face', 'skin'), ('hair_short', 'dark')]},
     'guardian': {**PLATE_LIMBS, 'pelvis': [('pelvis_thin', 'dark')], 'spine': [('torso_thin', 'dark'), ('plates', 'metal')], 'head': [('mask_calm', 'metal'), ('mask_slit', 'dark')], 'coat': [('coat_short', 'cloth')]},
+    'keeper': {**CLOTH_LIMBS, 'pelvis': [('pelvis', 'cloth'), ('belt', 'metal')], 'spine': [('torso_shawl', 'cloth'), ('gear_lantern', 'metal')], 'head': [('face', 'skin'), ('hood', 'cloth'), ('scarf', 'cloth')], 'coat': [('coat_long', 'cloth')]},
     'hunter': {**PLATE_LIMBS, 'pelvis': [('pelvis_thin', 'dark')], 'spine': [('torso_thin', 'dark'), ('plates_spined', 'metal')], 'head': [('mask_long', 'metal')]},
 }
 
@@ -358,7 +377,7 @@ def main():
         # Rebuilds only the pieces from kit() and keeps everything else in Blame.blend as it is, hand edits included.
         bpy.ops.wm.open_mainfile(filepath=os.path.join(OUT, 'Blame.blend')); was = set(bpy.data.objects.keys())
         for o in list(bpy.data.objects):
-            if o.name.startswith(('mega_', 'find_', 'sentry_')) or o.name in ('prop_machine', 'prop_fan'):
+            if o.name.startswith(('mega_', 'find_', 'sentry_', 'listener_', 'switch_', 'vent_', 'gear_lantern')) or o.name in ('prop_machine', 'prop_fan', 'prop_tank', 'prop_bench', 'prop_ingots', 'prop_ears', 'prop_console'):
                 was.discard(o.name); bpy.data.meshes.remove(o.data)
         kit(); export_only(was)
     else:

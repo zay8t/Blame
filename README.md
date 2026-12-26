@@ -1,6 +1,6 @@
 # BLAME! (an adaptation)
 
-A third-person stealth-survival game in six short acts, made in Unreal Engine C++. Non-commercial student fan adaptation of Tsutomu Nihei's manga. All code, sounds and dialogue here are original, and no manga art is included.
+A third-person stealth-survival game in twelve acts, made in Unreal Engine C++. Non-commercial student fan adaptation of Tsutomu Nihei's manga. All code, sounds and dialogue here are original, and no manga art is included.
 
 **Status: the Unreal version has not been compiled in Unreal yet.** Its code was compiled against stand-in Unreal headers, and an automated test played all six acts from start to finish, along with menus, saving, key changes, cutscenes, enemies and partners. The first real compile may still show errors, and the import of models, voices and materials has not been run in Unreal. The material shader code was checked with a separate HLSL compiler. The browser version has been played by a bot in a real browser. Difficulty still needs human testers.
 

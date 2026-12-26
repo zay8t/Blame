@@ -194,6 +194,10 @@ void ACityGameMode::StartPlay()
 	}
 	Save->Act = FMath::Clamp(Save->Act, 0, CityActs::Count - 1);
 	Save->HighestAct = FMath::Clamp(Save->HighestAct, 0, CityActs::Count - 1);
+	if (!Save->bHasProgress && Save->HighestAct == 5)
+	{
+		Save->HighestAct = 6;     // finished when the game had six acts
+	}
 	if (!City)
 	{
 		BuildAct(0);
@@ -227,6 +231,10 @@ void ACityGameMode::StartAct(int32 Index, int32 AtRest)
 	CardTime = CardSeconds;
 	RestIndex = Rests.IsValidIndex(AtRest) ? AtRest : -1;
 	bToldIntro = RestIndex >= 0;
+	if (RestIndex >= 0)
+	{
+		City->SetSwitchesAbove(RestSpot(RestIndex).X);
+	}
 	ActSeconds = 0.f;
 	Lesson = RestIndex >= 0 ? 6 : 0;
 	LessonTime = -1.f;
@@ -428,6 +436,10 @@ void ACityGameMode::SpawnUnits()
 	{
 		SpawnUnit(EUnitKind::Silicon, City->CellToWorld(Cell), City->CellToWorld(Cell));
 	}
+	for (const FIntPoint& Cell : City->FindMarks(TEXT('e')))
+	{
+		SpawnUnit(EUnitKind::Listener, City->CellToWorld(Cell), City->CellToWorld(Cell));
+	}
 }
 
 void ACityGameMode::PlacePartner()
@@ -493,6 +505,11 @@ void ACityGameMode::ReportNoise(const FVector& At, float Radius)
 	if (City->IsPocket(At) && Radius < 3000.f)
 	{
 		return;
+	}
+	// Nobody hears a footstep beside a firing vent.
+	if (Radius < 2500.f && City->IsRoaring(At))
+	{
+		Radius *= 0.35f;
 	}
 	for (ASafeguardUnit* Unit : Units)
 	{
@@ -586,6 +603,25 @@ bool ACityGameMode::GuardianStrike(const FVector& From)
 	return false;
 }
 
+bool ACityGameMode::KeeperLure(const FVector& From)
+{
+	const AWanderer* Player = GetWanderer();
+	for (ASafeguardUnit* Unit : Units)
+	{
+		if (!Player || !IsValid(Unit) || (Unit->GetKind() != EUnitKind::Safeguard && Unit->GetKind() != EUnitKind::Listener) || Unit->GetState() != EUnitState::Chase || FVector::Dist2D(Unit->GetActorLocation(), From) > 1800.f)
+		{
+			continue;
+		}
+		const FVector Away = (Unit->GetActorLocation() - Player->GetActorLocation()).GetSafeNormal2D();
+		const FVector Spot = City->CellToWorld(City->NearestWalkable(City->WorldToCell(Unit->GetActorLocation() + Away * 1600.f)));
+		City->BurstDebris(Spot + FVector(0.f, 0.f, 60.f), 10, 260.f);
+		CityAudio::PlayAt(GetWorld(), ECitySound::Switch, Spot, 1.f, 4000.f);
+		Unit->Distract(Spot);
+		return true;
+	}
+	return false;
+}
+
 void ACityGameMode::PlayerCaught(ELoss Reason)
 {
 	if (Phase != ECityPhase::Playing)
@@ -597,11 +633,11 @@ void ACityGameMode::PlayerCaught(ELoss Reason)
 	if (const AWanderer* Fallen = GetWanderer())
 	{
 		const FIntPoint Where = City->WorldToCell(Fallen->GetActorLocation());
-		LogPlaytest(FString::Printf(TEXT("%s at row %d col %d"), Reason == ELoss::Fell ? TEXT("fell") : (Reason == ELoss::ChildTaken ? TEXT("child taken") : TEXT("caught")), Where.X, Where.Y));
+		LogPlaytest(FString::Printf(TEXT("%s at row %d col %d"), Reason == ELoss::Fell ? TEXT("fell") : (Reason == ELoss::Burned ? TEXT("burned") : (Reason == ELoss::ChildTaken ? TEXT("child taken") : TEXT("caught"))), Where.X, Where.Y));
 	}
 	PhaseTime = 0.f;
-	Say(Reason == ELoss::Fell ? TEXT("There is no bottom.") : (Reason == ELoss::ChildTaken ? TEXT("They took the child.") : TEXT("Unregistered human removed.")), 3.f);
-	CityAudio::Play2D(GetWorld(), Reason == ELoss::Fell ? ECitySound::Impact : ECitySound::UnitShriek, 0.8f);
+	Say(Reason == ELoss::Fell ? TEXT("There is no bottom.") : (Reason == ELoss::Burned ? TEXT("The heat takes everything.") : (Reason == ELoss::ChildTaken ? TEXT("They took the child.") : TEXT("Unregistered human removed."))), 3.f);
+	CityAudio::Play2D(GetWorld(), Reason == ELoss::Fell ? ECitySound::Impact : Reason == ELoss::Burned ? ECitySound::Steam : ECitySound::UnitShriek, 0.8f);
 }
 
 void ACityGameMode::ScanFrom(const FVector& At)
@@ -632,6 +668,23 @@ void ACityGameMode::ScanFrom(const FVector& At)
 void ACityGameMode::TryRest()
 {
 	AWanderer* Player = GetWanderer();
+	bool bOpened = false;
+	if (Player && City->ThrowSwitch(Player->GetActorLocation(), bOpened))
+	{
+		const int32 Left = City->CountSwitches(false);
+		if (bOpened)
+		{
+			Say(TEXT("Something opens, further on."), 4.f);
+			CityAudio::Play2D(GetWorld(), ECitySound::Rumble, 0.8f);
+		}
+		else
+		{
+			Line = FString::Printf(TEXT("%d of %d."), City->CountSwitches(true), City->CountSwitches(true) + Left);
+			LineTime = 3.f;
+		}
+		ReportNoise(Player->GetActorLocation(), 2600.f);
+		return;
+	}
 	const int32 Nearest = Player ? NearestRest(Player->GetActorLocation()) : -1;
 	if (Nearest >= 0 && FVector::Dist2D(Player->GetActorLocation(), Rests[Nearest]) < 350.f)
 	{
@@ -806,8 +859,19 @@ void ACityGameMode::TickPlaying(float DeltaSeconds)
 		}
 	}
 
+	const FIntPoint Under = City->WorldToCell(At);
+	if (City->SecondsToFire(Under) <= 0.f && At.Z < 300.f && FVector::Dist2D(At, City->CellToWorld(Under)) < 180.f)
+	{
+		PlayerCaught(ELoss::Burned);
+		return;
+	}
+
 	const float ToEdge = FVector::Dist2D(At, EdgeSpot);
-	if (Rests.Num() > 0 && FVector::Dist2D(At, RestSpot(NearestRest(At))) < 350.f)
+	if (City->IsNearSwitch(At))
+	{
+		Prompt = KeyName(CityKeys::Rest) + TEXT("  throw the switch");
+	}
+	else if (Rests.Num() > 0 && FVector::Dist2D(At, RestSpot(NearestRest(At))) < 350.f)
 	{
 		Prompt = KeyName(CityKeys::Rest) + TEXT("  rest and save");
 	}
@@ -819,7 +883,11 @@ void ACityGameMode::TickPlaying(float DeltaSeconds)
 	{
 		// Partners who are alive must arrive too.
 		const bool bAlone = Partner && !Partner->IsDead() && (!Partner->HasJoined() || FVector::Dist2D(Partner->GetActorLocation(), At) > PartnerRange);
-		if (bAlone)
+		if (City->CountSwitches(false) > 0)
+		{
+			Prompt = FString::Printf(TEXT("Shut. Switches left behind: %d"), City->CountSwitches(false));
+		}
+		else if (bAlone)
 		{
 			Prompt = TEXT("Not alone.");
 		}
@@ -829,6 +897,11 @@ void ACityGameMode::TickPlaying(float DeltaSeconds)
 		}
 	}
 
+	if (Prompt.IsEmpty() && City->IsHazardComing() && City->GetHazardCount() < 3)
+	{
+		static const TCHAR* const Hints[] = { TEXT(""), TEXT("Wind. Get behind a wall, or sneak to hold on"), TEXT("The water is rising. Slow and loud, but sneak and it hides you"), TEXT("The lamps are failing. They will see less and hear more") };
+		Prompt = Hints[static_cast<int32>(City->GetHazardKind())];
+	}
 	TakeFinds(Player);
 	Teach(Player, DeltaSeconds);
 

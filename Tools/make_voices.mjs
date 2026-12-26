@@ -11,8 +11,9 @@ const T = 'TEXT\\("([^"]*)"\\)'; let person = 0;
 for (const m of src.matchAll(new RegExp(`\\{ ${T}, ${T} \\}`, 'g'))) { say(m[1], ['old', 'woman', 'man', 'woman'][person++ % 4]); say(m[2], 'device'); }
 for (const m of src.matchAll(new RegExp(`EScene::\\w+, ${T}`, 'g'))) say(m[1], m[1].startsWith('Take my notes') ? 'scientist' : 'narrator');
 for (const m of src.slice(src.indexOf('FAct All[]')).matchAll(new RegExp(`\\{ ${T}, ${T}, ${T}, Map.*?EPartner::(\\w+).*?${T}, Shots`, 'gs'))) { say(m[2], 'device'); say(m[3], 'narrator'); say(m[5], m[4].toLowerCase()); }
-for (const m of src.matchAll(/const Records\d\[\] =\s*\{([\s\S]*?)\n\t\};/g)) for (const r of m[1].matchAll(new RegExp(T, 'g'))) say(r[1], 'narrator');
+for (const m of src.matchAll(/const Records\d+\[\] =\s*\{([\s\S]*?)\n\t\};/g)) for (const r of m[1].matchAll(new RegExp(T, 'g'))) say(r[1], 'narrator');
 for (const t of ['Unregistered human removed.', 'NO HUMAN IN RANGE']) say(t, 'device');
+say('Something opens, further on.', 'narrator'); say('The heat takes everything.', 'narrator'); say('Over there. Go.', 'keeper');
 for (const t of ['There is no bottom.', 'They took the child.', 'You sleep. The City keeps building.']) say(t, 'narrator');
 say('Open. Quickly.', 'scientist');
 // voice, pitch, words per minute, then a filter that seats the voice in a large empty place
@@ -20,7 +21,7 @@ const hall = 'aecho=0.8:0.5:90|210|370:0.28|0.18|0.1', VOICES = {
   device: ['en-us+m3', 28, 140, 'highpass=f=350,lowpass=f=2900,acrusher=bits=9:mix=0.35:mode=log,aecho=0.8:0.4:25|50:0.3|0.2'],
   narrator: ['en-gb+m7', 18, 128, `lowpass=f=4200,bass=g=5,${hall}`], old: ['en-gb+croak', 30, 125, `lowpass=f=4600,${hall}`],
   man: ['en-gb+m1', 38, 138, `lowpass=f=4800,${hall}`], woman: ['en-gb+f2', 52, 140, `lowpass=f=5200,${hall}`],
-  scientist: ['en-gb+f4', 46, 150, `lowpass=f=5400,${hall}`], guardian: ['en-gb+f4', 34, 128, `lowpass=f=3800,flanger=delay=4:depth=3:speed=0.4,${hall}`], child: ['en-gb+f5', 88, 138, `lowpass=f=5600,${hall}`],
+  keeper: ['en-gb+m4', 24, 118, `lowpass=f=4400,${hall}`], scientist: ['en-gb+f4', 46, 150, `lowpass=f=5400,${hall}`], guardian: ['en-gb+f4', 34, 128, `lowpass=f=3800,flanger=delay=4:depth=3:speed=0.4,${hall}`], child: ['en-gb+f5', 88, 138, `lowpass=f=5600,${hall}`],
 };
 fs.mkdirSync(OUT, { recursive: true });
 for (const [id, [text, who]] of lines) {

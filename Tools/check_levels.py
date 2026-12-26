@@ -6,8 +6,8 @@ folder=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','Source','Bl
 t=open(sys.argv[1] if len(sys.argv)>1 else os.path.join(folder,'CityMaps.h'),encoding='utf-8').read()
 said=open(os.path.join(folder,'CityActs.h'),encoding='utf-8').read()
 W=int(re.search(r'Width = (\d+)',t)[1])
-acts=[re.findall(r'TEXT\("(.*?)"\)',b) for b in re.findall(r'const Map\d\[\] =\s*\{(.*?)\};',t,re.S)]
-KNOWN=set(' @#.LcabTdSHhlnNCEP12345678sXRwgi')
+acts=[re.findall(r'TEXT\("(.*?)"\)',b) for b in re.findall(r'const Map\d+\[\] =\s*\{(.*?)\};',t,re.S)]
+KNOWN=set(' @#.LcabTdSHhlnNCEP12345678sXRwgivke')
 def bfs(M,s,bad):
     D={s:0};q=deque([s])
     while q:
@@ -30,11 +30,17 @@ for i,M in enumerate(acts,1):
     S,E=at('S')[0],at('E')[0]
     for shut in 'ab':
         D=bfs(M,S,'@ c#'+shut)
-        miss=[c for c in 'HEingNC' if any(p not in D for p in at(c))]
+        miss=[c for c in 'HEingNCkv' if any(p not in D for p in at(c))]
         U='@ c#dhHnlC'+shut
         for a,b in('12','34','56','78'):
             assert len(at(a))==len(at(b)),f'act {i}: {a} and {b} do not pair up'
             miss+=[a+'-'+b+' '+str(p) for p,q in zip(at(a),at(b)) if q not in bfs(M,p,U)]
+        # A door opens when every switch above it has been thrown, so none of those may stand behind it.
+        for row in sorted({r for r,_ in at('d')}) if at('k') else []:
+            before=bfs([m.replace('d','@') if r>=row else m for r,m in enumerate(M)],S,'@ c#'+shut)
+            miss+=[f'switch {p} is behind door row {row}' for p in at('k') if p[0]<row and p not in before]
+        miss+=['listener '+str(p) for p in at('e') if len(bfs(M,p,U))<30]
+        if at('k'): U=U.replace('d','')
         if at('X') and E not in bfs(M,at('X')[0],U): miss.append('hunter cannot reach the end')
         print('act',i,'with',shut,'shut:',f'OK, {D.get(E,0)*4} m at the shortest, {len(seals)} seal' if not miss else 'BLOCKED '+str(miss)); good&=not miss
 sys.exit(not good)

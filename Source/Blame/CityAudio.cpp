@@ -71,7 +71,7 @@ namespace CityAudio
 
 	static TArray<int16> Synthesise(ECitySound Sound)
 	{
-		static const float Lengths[] = { 0.5f, 0.7f, 1.8f, 1.6f, 1.5f, 1.4f, 8.f, 8.f, 5.f, 1.6f, 14.f };
+		static const float Lengths[] = { 0.5f, 0.7f, 1.8f, 1.6f, 1.5f, 1.4f, 8.f, 8.f, 5.f, 1.6f, 14.f, 8.f, 2.2f, 7.f, 2.4f };
 		FRandomStream Rng(17 + static_cast<int32>(Sound));
 		const int32 Num = FMath::RoundToInt(Lengths[static_cast<int32>(Sound)] * SampleRate);
 		TArray<float> S;
@@ -131,6 +131,20 @@ namespace CityAudio
 					S[i] += FMath::Sin(Tau * Hz * T + 0.4f * FMath::Sin(Tau * 0.21f * T)) * FMath::Sin(PI * T / 14.f) * 0.25f;
 				}
 				break;
+			case ECitySound::Gust:
+				// Noise whose edge wanders, so the metal seems to sing.
+				Phase += (Noise - Phase) * (0.02f + 0.05f * FMath::Square(FMath::Sin(PI * T / 8.f)));
+				S[i] = (6.f * Phase + 0.12f * FMath::Sin(Tau * (310.f + 14.f * FMath::Sin(T * 2.3f)) * T)) * FMath::Sin(PI * T / 8.f);
+				break;
+			case ECitySound::Steam:
+				S[i] = Noise * (T < 0.25f ? T * 4.f : FMath::Exp(-(T - 0.25f) * 1.6f)) + 0.5f * FMath::Sin(Tau * 52.f * T) * FMath::Exp(-T * 2.f);
+				break;
+			case ECitySound::Tide:
+				S[i] = (4.f * Noise + 0.5f * FMath::Sin(Tau * 44.f * T)) * FMath::Sin(PI * T / 7.f) * (0.7f + 0.3f * FMath::Sin(Tau * 0.9f * T));
+				break;
+			case ECitySound::Switch:
+				S[i] = 2.f * Noise * FMath::Exp(-T * 60.f) + FMath::Sin(Tau * 92.f * T) * FMath::Exp(-T * 6.f) + (T > 0.35f ? 1.4f * FMath::Sin(Tau * 47.f * T) * FMath::Exp(-(T - 0.35f) * 3.f) : 0.f);
+				break;
 			default:
 				break;
 			}
@@ -146,6 +160,9 @@ namespace CityAudio
 		case ECitySound::BeamBlast:  LowPass(S, 0.12f); AddEchoes(S, 0.61f, 0.55f); AddEchoes(S, 0.23f, 0.3f); break;
 		case ECitySound::Rumble:     LowPass(S, 0.02f); LowPass(S, 0.05f); break;
 		case ECitySound::Impact:     LowPass(S, 0.05f); AddEchoes(S, 0.47f, 0.6f); break;
+		case ECitySound::Steam:      LowPass(S, 0.45f); AddEchoes(S, 0.31f, 0.3f); break;
+		case ECitySound::Tide:       LowPass(S, 0.06f); LowPass(S, 0.12f); break;
+		case ECitySound::Switch:     LowPass(S, 0.35f); AddEchoes(S, 0.41f, 0.45f); break;
 		default: break;
 		}
 		return Finish(S, 0.85f, true);
@@ -165,7 +182,7 @@ namespace CityAudio
 	/** A recording from /Game/City that replaces the made-up sound, if one was imported. */
 	static USoundBase* Recording(ECitySound Sound)
 	{
-		static const TCHAR* const Names[] = { TEXT("step"), TEXT("click"), TEXT("shriek"), TEXT("down"), TEXT("scrape"), TEXT("charge"), TEXT("blast"), TEXT("rumble"), TEXT("impact"), TEXT("scan"), TEXT("rest") };
+		static const TCHAR* const Names[] = { TEXT("step"), TEXT("click"), TEXT("shriek"), TEXT("down"), TEXT("scrape"), TEXT("charge"), TEXT("blast"), TEXT("rumble"), TEXT("impact"), TEXT("scan"), TEXT("rest"), TEXT("gust"), TEXT("steam"), TEXT("tide"), TEXT("switch") };
 		static bool bLooked[static_cast<int32>(ECitySound::Count)] = {};
 		static TWeakObjectPtr<USoundBase> Found[static_cast<int32>(ECitySound::Count)];
 		const int32 Index = static_cast<int32>(Sound);

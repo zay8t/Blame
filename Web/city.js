@@ -3,6 +3,8 @@
 // toThree() turns them into three.js axes for drawing.
 'use strict';
 const TILE = 400, COLS = ACTS[0].map[0].length, MID = COLS >> 1, HALF = COLS * TILE / 2, DOOR = 420, GATE = 900, COVER = 150;
+// The vents, and each act's hazard: seconds of calm, of warning and of hazard, and how long it takes to rise and fall. Same numbers as CityGenerator.cpp.
+const VENT = { period: 7, warn: 1.3, fires: 5.6, jets: 36 }, GUST = 270, HAZARDS = { Wind: [14, 3, 5, .6, 'gust'], Tide: [26, 5, 16, 3, 'tide'], Dark: [18, 2.5, 11, .8, 'down'] };
 const V = (x = 0, y = 0, z = 0) => ({ x, y, z });
 const add = (a, b, s = 1) => V(a.x + b.x * s, a.y + b.y * s, a.z + b.z * s);
 const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -138,7 +140,8 @@ class City {
     this.group = new THREE.Group(); scene.add(this.group);
     this.rng = seeded(4711 + this.rows * 13); this.boxes = []; this.pipes = []; this.lamps = [];
     this.tremor = 0; this.shut = 'b'; this.shift = 'off'; this.time = 0; this.dust = 0; this.clock = 0; this.marks = {};
-    this.build();
+    this.hz = { t: 0, level: 0, n: 0, soon: false }; this.ventT = this.steam = this.grit = 0; this.dim = 1;
+    this.build(); this.hazards();
   }
   dispose() {
     this.group.removeFromParent();
@@ -170,8 +173,8 @@ class City {
         this.placeWall(cell); if (!gate) this.detail(base, cell.h, G);
       }
       if (cell.cover) this.box(add(base, V(0, 0, COVER / 2)), V(330, 330, COVER), G[3]);
-      if (m === 'g' || m === 'i') this.find1(m, base);
-      if (m === 'L' || m === 'l') this.lamp(add(base, V(150, 150, 0)));
+      if (m === 'g' || m === 'i') this.find1(m, base); if (m === 'k') this.switch1(base);
+      if (m === 'L' || m === 'l') this.lamp(add(base, V(150, 150, 0)), m === 'l');
       this.cells.push(cell);
     }));
     // Solid mass far below the rooms, except under shafts. Bridges have nothing under them.
@@ -263,18 +266,91 @@ class City {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: City.glow(), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: cell ? .8 : .3 })); s.scale.setScalar(cell ? 260 : 420); s.position.set(0, cell ? 88 : 150, 0); node.add(s);
     node.position.copy(toThree(p)); this.group.add(node); (this.finds ||= []).push({ m, p, i: (this.finds || []).filter(f => f.m === m).length, body, s, taken: false });
   }
+  // ---- switches. A door opens when every switch above it on the map has been thrown.
+  switch1(p) {
+    const node = new THREE.Group(), body = new THREE.Mesh(part('switch_lever'), City.post ||= plainMat(.3)); node.add(new THREE.Mesh(part('switch_base'), City.metal ||= metalMat(.3)), body); body.position.y = 112; body.rotation.z = -40 * D2R;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: City.glow(), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: .7 })); s.scale.setScalar(420); s.position.set(0, 185, 40); node.add(s);
+    node.position.copy(toThree(p)); this.group.add(node); (this.finds ||= []).push({ m: 'k', p, i: 0, body, s, taken: false });
+  }
+  switches(thrown) { return (this.finds || []).filter(f => f.m === 'k' && f.taken === thrown).length; }
+  switchNear(p) { return this.finds?.find(f => f.m === 'k' && !f.taken && dist2(f.p, p) < 260 && Math.abs(p.z) < 300); }
+  throwOne(f) { f.taken = true; f.body.rotation.z = 40 * D2R; f.s.material.opacity = .18; }
+  /** Opens every door that has no waiting switch above it. Returns true if one moved. */
+  switchDoors() {
+    if (!this.find('k').length) return false; let moved = false;
+    for (const c of this.find('d')) { const d = this.get(...c); if (d.wall && !this.finds.some(f => f.m === 'k' && !f.taken && f.p.x < d.r * TILE)) { d.wall = false; this.placeWall(d); moved = true; } }
+    return moved;
+  }
+
+  // ---- hazards
+  floodable(c) { return !!c && c.floor && !c.pocket && c.m !== '#' && this.act.map[c.r].includes('@'); }
+  hazards() {
+    const put1 = (mesh, list) => { mesh.frustumCulled = false; list.forEach((k, i) => mesh.setMatrixAt(i, k)); this.group.add(mesh); return mesh; };
+    if (this.act.hazard === 'Tide') {
+      // One thin sheet of water for each run of floor. Bridges and pockets stay dry.
+      const runs = []; for (let r = 0; r < this.rows; r++) for (let c = 0; c < COLS; c++) { const a = c; while (this.floodable(this.get(r, c))) c++; if (c > a) runs.push(new THREE.Matrix4().makeScale(TILE * (c - a), 10, TILE).setPosition(((a + c - 1) / 2 - MID) * TILE, 0, -r * TILE)); }
+      this.water = put1(new THREE.InstancedMesh(SHAPES.cube, new THREE.MeshPhongMaterial({ color: 0x1d2123, specular: 0xc4d4e0, shininess: 60, transparent: true, opacity: .84, emissive: 0x070a0c }), runs.length), runs); this.water.position.y = -30;
+    }
+    const vents = this.find('v'); if (!vents.length) return;
+    put1(new THREE.InstancedMesh(part('vent_grate'), metalMat(.24), vents.length), vents.map(c => new THREE.Matrix4().setPosition(toThree(this.pos(...c)))));
+    this.jets = new THREE.InstancedMesh(City.jetShape(), new THREE.MeshBasicMaterial({ map: City.jetMap(), color: 0xdfe9f2, transparent: true, opacity: .75, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }), VENT.jets * 2); this.jets.frustumCulled = false; this.jets.count = 0; this.group.add(this.jets); this.fires = [];
+  }
+  /** 0 while the vent on this tile is firing. A large number if there is no vent. */
+  toFire(r, c) { const d = this.get(r, c); return d?.m === 'v' && !d.gone ? Math.max(0, VENT.fires - (this.ventT + (r * 7 + c * 3) % 5 * 1.4) % VENT.period) : 1000; }
+  /** True close to a firing vent, where nobody can hear a footstep. */
+  roaring(p) { if (!this.jets) return false; const [r, c] = this.cellAt(p); for (let x = -2; x <= 2; x++) for (let y = -2; y <= 2; y++) if (this.toFire(r + x, c + y) <= 0) return true; return false; }
+  gust(p, low) {
+    if (this.act.hazard !== 'Wind' || !this.hz.level || this.isPocket(p)) return 0; const side = this.hz.n % 2 ? -1 : 1;
+    for (let d = 200; d <= 1000; d += 200) { const c = this.at(V(p.x, p.y - side * d)); if (c && c.wall && !c.carved) return 0; }   // out of the wind
+    return side * GUST * this.hz.level * (low ? .2 : 1);
+  }
+  flood(p) { return this.act.hazard === 'Tide' && (p.z || 0) < 260 && this.floodable(this.at(p)) ? this.hz.level : 0; }
+  sight(low) { return this.act.hazard === 'Dark' ? mix(1, .42, this.hz.level) : this.act.hazard === 'Tide' && low ? mix(1, .5, this.hz.level) : 1; }
+  hearing() { return this.act.hazard === 'Dark' ? mix(1, 1.5, this.hz.level) : 1; }
+  tickHazard(dt, near) {
+    const kind = HAZARDS[this.act.hazard], h = this.hz;
+    if (kind) {
+      const [calm, warn, on, ramp, cry] = kind, begins = calm + warn, all = begins + on, was = h.soon; if ((h.t += dt) >= all) { h.t -= all; h.n++; }
+      h.soon = h.t >= calm && h.t < begins; h.level = h.t < begins ? 0 : clamp(Math.min(h.t - begins, all - h.t) / ramp, 0, 1); if (h.soon && !was) this.sound.play(cry, .8);
+      if (this.water) this.water.position.y = mix(-30, 50, h.level);
+      if (this.act.hazard === 'Wind' && (h.soon || h.level) && (this.grit -= dt) <= 0) {   // grit shows which way it blows
+        const side = h.n % 2 ? -1 : 1; this.grit = h.soon ? .14 : .03; this.burst(add(near, V(rand(-900, 900), -900 * side, rand(0, 420))), 1, 60); this.debris[this.next].v = V(0, side * (h.soon ? 900 : 2300), 160);
+      }
+      const want = this.act.hazard !== 'Dark' ? 1 : h.soon ? (Math.random() < .25 ? .25 : 1) : 1 - h.level;
+      if (Math.abs(want - this.dim) > .02) { this.dim = want; this.halos.forEach(s => { if (!s.userData.home) s.material.opacity = .55 * want; }); this.bulbs.forEach(b => { b.visible = want > .4; }); }
+    }
+    if (!this.jets) return; this.ventT += dt; this.steam -= dt; this.fires.length = 0;
+    const [r0, c0] = this.cellAt(near), k = City.tmp ||= new THREE.Matrix4(); let n = 0;
+    for (let ring = 0; ring < 16 && n < VENT.jets; ring++) for (let x = -ring; x <= ring; x++) for (let y = -ring; y <= ring; y += Math.abs(x) === ring ? 1 : Math.max(1, 2 * ring)) {
+      const wait = this.toFire(r0 + x, c0 + y); if (wait > VENT.warn || n >= VENT.jets) continue; const fire = wait <= 0, tall = fire ? rand(620, 760) : 70 + 90 * (VENT.warn - wait), wide = fire ? 230 : 60, p = this.pos(r0 + x, c0 + y);
+      for (const s of [1.5, .8]) { k.makeScale(wide * s, tall * (1.2 - s * .2), wide * s).setPosition(p.y, tall * (1.2 - s * .2) / 2, -p.x); this.jets.setMatrixAt(n * 2 + (s < 1 ? 1 : 0), k); } n++;
+      if (fire) { this.fires.push(add(p, V(0, 0, 220))); if (ring < 5 && this.steam <= 0) { this.steam = 1; this.sound.at('steam', p, .7, 2600); } }
+    }
+    this.jets.count = n * 2; this.jets.instanceMatrix.needsUpdate = true;
+  }
   /** Picks up a charge cell or reads a record within reach. Returns its number, or -1. */
   take(p, m) {
     const f = this.finds?.find(f => f.m === m && !f.taken && dist2(f.p, p) < 200 && Math.abs(p.z) < 300); if (!f) return -1;
     f.taken = true; f.s.visible = false; if (m === 'g') f.body.visible = false; return f.i;
   }
+  /** Three crossed sheets with a soft, streaked picture on them read as a column of steam. */
+  static jetShape() {
+    if (City.jetGeo) return City.jetGeo; const g = new THREE.BufferGeometry(), p = [], u = [], t = [];
+    for (let i = 0; i < 3; i++) { const x = Math.cos(i * Math.PI / 3) / 2, z = Math.sin(i * Math.PI / 3) / 2, n = i * 4; p.push(-x, -.5, -z, x, -.5, z, x, .5, z, -x, .5, -z); u.push(0, 0, 1, 0, 1, 1, 0, 1); t.push(n, n + 1, n + 2, n, n + 2, n + 3); }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(t); return City.jetGeo = g;
+  }
+  static jetMap() {
+    if (City.jetTex) return City.jetTex; const c = document.createElement('canvas'); c.width = 64; c.height = 256; const x = c.getContext('2d'), d = x.createImageData(64, 256), r = seeded(5), s = Array.from({ length: 64 }, () => .75 + .5 * r());
+    for (let j = 0; j < 256; j++) for (let i = 0; i < 64; i++) { const h = 1 - j / 255, w = .3 + .7 * h, e = Math.abs(i / 31.5 - 1) / w, k = Math.max(0, 1 - e * e) ** 2 * (1 - h) ** 1.3 * s[(i + (j >> 5)) % 64] * (.9 + .2 * r()); const o = (j * 64 + i) * 4; d.data[o] = d.data[o + 1] = d.data[o + 2] = 255 * clamp(k, 0, 1); d.data[o + 3] = 255; }
+    x.putImageData(d, 0, 0); return City.jetTex = new THREE.CanvasTexture(c);
+  }
   static glow() { return City.halo ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 2, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(.12, 'rgba(225,238,248,.38)'); g.addColorStop(.45, 'rgba(200,220,235,.1)'); g.addColorStop(1, 'rgba(200,220,235,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })(); }
-  lamp(p) {
-    this.box(add(p, V(0, 0, 260)), V(14, 14, 520), .17, true); this.lamps.push(add(p, V(-150, -150, 470)));
-    const m = new THREE.Mesh(SHAPES.cube, glowMat); m.scale.set(34, 10, 34); m.position.copy(toThree(add(p, V(0, 0, 528)))); this.group.add(m);
+  lamp(p, home) {
+    this.box(add(p, V(0, 0, 260)), V(14, 14, 520), .17, true); this.lamps.push(Object.assign(add(p, V(-150, -150, 470)), { home }));
+    const m = new THREE.Mesh(SHAPES.cube, glowMat); m.scale.set(34, 10, 34); m.position.copy(toThree(add(p, V(0, 0, 528)))); this.group.add(m); if (!home) (this.bulbs ||= []).push(m);
 City.glow();
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: City.halo, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: .55 }));
-    s.scale.setScalar(900); s.position.copy(toThree(add(p, V(0, 0, 528)))); this.group.add(s); (this.halos ||= []).push(s);
+    s.scale.setScalar(900); s.position.copy(toThree(add(p, V(0, 0, 528)))); s.userData.home = home; this.group.add(s); (this.halos ||= []).push(s);
   }
   wallMaterial() { return (City.mats ||= {})[this.act.look.walls + (FX.level ? 1 : 0)] ||= worldMaterial(this.act.look.walls); }
   /** Swaps materials when the detail setting changes. */
@@ -370,13 +446,14 @@ City.glow();
     return add(start, dir, length);
   }
   restore() {
-    this.shift = 'off'; this.time = 0; this.shut = 'b';
+    this.shift = 'off'; this.time = 0; this.shut = 'b'; Object.assign(this.hz, { t: 0, n: 0 });   // a new try starts in the calm
     for (const f of this.finds || []) if (f.m === 'g') f.taken = !(f.body.visible = f.s.visible = true);
     for (const c of this.cells) {
       if (c.gate) c.wall = c.m === 'b' || c.m === 'd';
       if (c.gone) { c.gone = false; this.boxes[c.floorBox].show = true; this.draw(c.floorBox); }
       if (c.carved || c.gate) { c.carved = false; this.placeWall(c); }
     }
+    this.switchDoors();
   }
   burst(p, n, speed) {
     while (n--) {
@@ -411,10 +488,11 @@ City.glow();
       for (const c of this.find(open)) this.placeWall(this.get(...c), 1 - t);
       if (t >= 1) { for (const c of this.find(open)) { const d = this.get(...c); d.wall = d.carved = false; this.placeWall(d); } this.shut = close; this.shift = 'resting'; this.time = 0; this.sound.play('impact', 1); }
     }
-    this.tremor = ease(this.tremor, want, dt, 3);
+    this.tremor = ease(this.tremor, want, dt, 3); this.tickHazard(dt, bodies[0]);
     let live = false; for (const d of this.debris) if (d.life > 0) { live = true; d.life -= dt; d.v.z -= 700 * dt; d.p = add(d.p, d.v, dt); }
     if (live || this.live) this.drawBits(); this.live = live;
-    const L = this.rows * TILE; this.builders.forEach((b, i) => { this.boxes[b].c.x = Math.abs((this.clock * (90 + 25 * i) + i * 5200) % (L * 2) - L); this.draw(b); });
+    const still = this.find('k').length && !this.switches(false);   // after the last switch the builders stop, all but one
+    const L = this.rows * TILE; this.builders.forEach((b, i) => { if (still && i) return; this.boxes[b].c.x = Math.abs((this.clock * (90 + 25 * i) + i * 5200) % (L * 2) - L); this.draw(b); });
   }
 }
 
@@ -437,7 +515,7 @@ class Sound {
   buffer(s, peak) { let m = 1e-4; for (const x of s) m = Math.max(m, Math.abs(x)); const b = this.ctx.createBuffer(1, s.length, 22050), o = b.getChannelData(0); for (let i = 0; i < s.length; i++) o[i] = s[i] / m * peak; return b; }
   drone() { const s = new Float32Array(8 * 22050), T = 2 * Math.PI; for (let i = 0; i < s.length; i++) { const t = i / 22050, w = .75 + .25 * Math.sin(T * t / 8); s[i] = Math.sin(T * 41 * t) * w + .6 * Math.sin(T * 41.5 * t) + .5 * Math.sin(T * 61.625 * t) + .3 * Math.sin(T * 123.25 * t) * (1.2 - w); } return this.buffer(s, .6); }
   make(name) {
-    const R = 22050, T = 2 * Math.PI, { sin, exp, abs, PI } = Math, S = { step: .5, click: .7, shriek: 1.8, down: 1.6, scrape: 1.5, charge: 1.4, blast: 8, rumble: 8, impact: 5, scan: 1.6, rest: 14 };
+    const R = 22050, T = 2 * Math.PI, { sin, exp, abs, PI } = Math, S = { step: .5, click: .7, shriek: 1.8, down: 1.6, scrape: 1.5, charge: 1.4, blast: 8, rumble: 8, impact: 5, scan: 1.6, rest: 14, gust: 8, steam: 2.2, tide: 7, switch: 2.4 };
     const s = new Float32Array(S[name] * R); let ph = 0;
     for (let i = 0; i < s.length; i++) {
       const t = i / R, n = rand(-1, 1);
@@ -452,11 +530,15 @@ class Sound {
         case 'rumble': s[i] = 5 * n * sin(PI * t / 8) + .2 * sin(T * 31 * t) * sin(PI * t / 8); break;
         case 'impact': s[i] = 1.2 * n * exp(-t * 9) + .6 * sin(T * 46 * t) * exp(-t * 3); break;
         case 'scan': s[i] = sin(T * 940 * t) * exp(-(t % .4) * 14) * exp(-t * 1.2); break;
+        case 'gust': ph += (n - ph) * (.02 + .05 * sin(PI * t / 8) ** 2); s[i] = (6 * ph + .12 * sin(T * (310 + 14 * sin(t * 2.3)) * t)) * sin(PI * t / 8); break;
+        case 'steam': s[i] = n * (t < .25 ? t * 4 : exp(-(t - .25) * 1.6)) + .5 * sin(T * 52 * t) * exp(-t * 2); break;
+        case 'tide': s[i] = (4 * n + .5 * sin(T * 44 * t)) * sin(PI * t / 7) * (.7 + .3 * sin(T * .9 * t)); break;
+        case 'switch': s[i] = 2 * n * exp(-t * 60) + sin(T * 92 * t) * exp(-t * 6) + (t > .35 ? 1.4 * sin(T * 47 * t) * exp(-(t - .35) * 3) : 0); break;
         case 'rest': for (const h of [110, 164.8, 220, 261.6]) s[i] += sin(T * h * t + .4 * sin(T * .21 * t)) * sin(PI * t / 14) * .25;
       }
     }
     const low = a => { let y = 0; for (let i = 0; i < s.length; i++) s[i] = y += (s[i] - y) * a; }, echo = (d, f) => { d = d * R | 0; for (let i = d; i < s.length; i++) s[i] += s[i - d] * f; };
-    ({ step() { low(.18); echo(.13, .25); }, click() { echo(.17, .35); }, shriek() { echo(.23, .45); }, down() { low(.3); echo(.2, .4); }, scrape() { low(.2); echo(.19, .4); }, blast() { low(.12); echo(.61, .55); echo(.23, .3); }, rumble() { low(.02); low(.05); }, impact() { low(.05); echo(.47, .6); } })[name]?.();
+    ({ step() { low(.18); echo(.13, .25); }, click() { echo(.17, .35); }, shriek() { echo(.23, .45); }, down() { low(.3); echo(.2, .4); }, scrape() { low(.2); echo(.19, .4); }, blast() { low(.12); echo(.61, .55); echo(.23, .3); }, rumble() { low(.02); low(.05); }, impact() { low(.05); echo(.47, .6); }, steam() { low(.45); echo(.31, .3); }, tide() { low(.06); low(.12); }, switch() { low(.35); echo(.41, .45); } })[name]?.();
     const f = s.length / 10; for (let i = 0; i < s.length; i++) s[i] *= Math.min(1, (s.length - 1 - i) / f, i / 60);
     return this.buffer(s, .85);
   }

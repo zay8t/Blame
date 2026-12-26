@@ -195,11 +195,13 @@ void ACityHUD::DrawMenu(const ACityGameMode* Mode)
 	}
 
 	const TArray<FMenuEntry> Menu = Mode->GetMenu();
+	// Long lists close up to fit the screen.
+	const float Gap = Page == EMenuPage::Controls ? 36.f : FMath::Min(44.f, (H * 0.91f - Y) / FMath::Max(1, Menu.Num()));
 	for (int32 i = 0; i < Menu.Num(); ++i)
 	{
 		const bool bHere = i == Mode->GetMenuIndex();
-		DrawCentred(bHere ? FString::Printf(TEXT("-  %s  -"), *Menu[i].Text) : Menu[i].Text, Y, 1.2f, bHere ? 1.f : 0.45f);
-		Y += Page == EMenuPage::Controls ? 36.f : 44.f;
+		DrawCentred(bHere ? FString::Printf(TEXT("-  %s  -"), *Menu[i].Text) : Menu[i].Text, Y, FMath::Min(1.2f, Gap / 30.f), bHere ? 1.f : 0.45f);
+		Y += Gap;
 	}
 	DrawCentred(TEXT("Arrows or W S choose      A D change      Enter select"), H * 0.93f, 0.8f, 0.4f);
 }

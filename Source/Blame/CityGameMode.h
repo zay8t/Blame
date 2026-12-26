@@ -17,7 +17,7 @@ class USoundWaveProcedural;
 enum class EUnitKind : uint8;
 
 enum class ECityPhase : uint8 { Title, Scene, Playing, Lost, ActDone, Ended };
-enum class ELoss : uint8 { Caught, Fell, ChildTaken };
+enum class ELoss : uint8 { Caught, Fell, ChildTaken, Burned };
 enum class EMenuPage : uint8 { None, Main, Pause, Settings, Acts, Controls, Credits };
 enum class EMenuItem : uint8
 {
@@ -85,6 +85,8 @@ public:
 	void TryRest();
 	/** The guardian destroys one unit that is chasing the player nearby. */
 	bool GuardianStrike(const FVector& From);
+	/** The keeper throws a lamp, and one unit nearby goes to look at it instead. */
+	bool KeeperLure(const FVector& From);
 
 	EMenuPage GetPage() const { return Page; }
 	int32 GetMenuIndex() const { return MenuIndex; }

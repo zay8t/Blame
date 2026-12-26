@@ -1,10 +1,12 @@
-// Someone who walks with the player: the scientist, the guardian or the child.
+// Someone who walks with the player: the scientist, the guardian, the child or the keeper of the lamps.
 #pragma once
 #include "CoreMinimal.h"
 #include "CityActs.h"
 #include "CityLook.h"
 #include "GameFramework/Actor.h"
 #include "Partner.generated.h"
+
+class UPointLightComponent;
 
 UCLASS()
 class BLAME_API APartner : public AActor
@@ -28,6 +30,7 @@ public:
 private:
 	void FollowTrail(float DeltaSeconds);
 
+	UPROPERTY() TObjectPtr<UPointLightComponent> Lantern;
 	FCityFigure Figure;
 	TArray<FVector> Trail;
 	EPartner Kind = EPartner::None;

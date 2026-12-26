@@ -88,7 +88,7 @@ const P = {
   P.bolt = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 13, 6), metalMat(.6)); P.bolt.visible = false; scene.add(P.bolt);
   scene.add(P.fig.root.node, P.gun);
   P.gun.add(new THREE.Mesh(part('emitter'), FX.paint(.16, Tex.metal)));
-  for (let i = 0; i < 4; i++) { const b = glowBar(3.4, 1.7); b.position.set(0, 7, 9 - 5.4 * i); P.gun.add(b); P.bars.push(b); }
+  for (let i = 0; i < 4; i++) { const b = glowBar(3.4, 1.7); b.position.set(0, 14.9, 11 - 5.4 * i); P.gun.add(b); P.bars.push(b); }
 }
 const eyeOf = () => add(P.p, V(0, 0, P.sneak ? 85 : 160)), midOf = () => add(P.p, V(0, 0, P.sneak ? 50 : 90));
 const canAct = () => playing() && P.out <= 0;
@@ -98,7 +98,7 @@ function noise(at, r) { if (city.isPocket(at) && r < 3000) return; if (r < 2500 
 
 /** A thrown bolt makes a sound where it lands. Everything near goes to look there. */
 function toss() {
-  if (!canAct() || P.wait > 0 || P.charge > 0) return; P.wait = 4; note('throws'); const y = P.look.yaw * D2R, q = clamp(P.look.pitch, -30, 50) * D2R;
+  if (!canAct() || P.wait > 0 || P.charge > 0) return; P.wait = 4; note('throws'); P.fig.play('Throw', { from: .42, to: .95, speed: 1.5, upper: true, quick: .06 }); const y = P.look.yaw * D2R, q = clamp(P.look.pitch, -30, 50) * D2R;
   P.fly = { p: add(P.p, V(0, 0, P.sneak ? 95 : 150)), v: V(Math.cos(y) * Math.cos(q) * 1050, Math.sin(y) * Math.cos(q) * 1050, Math.sin(q) * 1050 + 300) }; P.bolt.visible = true;
 }
 function tickBolt(dt) {
@@ -345,8 +345,9 @@ class Partner {
   gone() { this.fig.root.node.removeFromParent(); }
   tick(dt) {
     this.speed = 0;
-    if (!this.joined) this.fig.sit(dt);
-    else if (!this.dead) {
+    if (!this.joined) this.fig.sit(dt); else if (this.dead) this.fig.lie(dt);
+    else {
+      this.fig.scared = units.some(u => u.state === 'chase' && u.stun <= 0 && dist2(u.p, this.p) < 2600) ? 1 : 0;
       if (playing()) { this.follow(dt); this.help(dt); }
       this.fig.animate(this.speed, P.sneak ? 1 : 0, 0, 0, false, dt);
     }
@@ -398,7 +399,7 @@ function buildAct(i) {
   startSpot = city.point('S', V()); rests = city.find('H').map(c => city.pos(...c)); edgeSpot = city.point('E', startSpot);
   let n = 0; act().map.forEach((row, r) => [...row].forEach((m, c) => {
     if ((m !== 'n' && m !== 'N') || n >= act().people.length) return;
-    const p = city.pos(r, c), [greeting, scan] = act().people[n++], fig = new Figure('survivor', rand(.14, .26), rand(.9, 1.02)), h = rests.reduce((b, q) => dist2(q, p) < dist2(b, p) ? q : b, rests[0]);
+    const p = city.pos(r, c), [greeting, scan] = act().people[n++], fig = new Figure(['survivor', 'survivor2', 'survivor3'][(actNo * 7 + n) % 3], rand(.14, .26), rand(.9, 1.02)), h = rests.reduce((b, q) => dist2(q, p) < dist2(b, p) ? q : b, rests[0]);
     fig.place(p, yawTo(p, h)); scene.add(fig.root.node); people.push({ p, fig, greeting, scan, met: false });
   }));
   if (act().partner !== 'None') partner = new Partner(act().partner);
@@ -433,8 +434,11 @@ function toCheckpoint() {
   if (atRest >= 0 && city.find('R').some(([r]) => at.x > r * TILE)) { hunterOut = true; const x = city.point('X', startSpot); units.push(new Unit('hunter', x)); if (act().dies && partner) { partner.put(x, true); partner.die(); } }
   revive(at);
 }
+let lostTo = '';
+/** Something the body does by itself. Moving, aiming or sneaking cuts it short. */
+function gesture(name, how) { P.fig.play(name, how); P.fig.act.cancel = true; }
 function lose(why) {
-  if (phase !== 'playing') return; phase = 'lost'; phaseT = 0; keys.fire = false; tale.deaths.push([why, ...city.cellAt(P.p)]); keepLog();
+  if (phase !== 'playing') return; phase = 'lost'; lostTo = why; P.fig.stop(); phaseT = 0; keys.fire = false; tale.deaths.push([why, ...city.cellAt(P.p)]); keepLog();
   say({ fell: 'There is no bottom.', child: 'They took the child.', caught: 'Unregistered human removed.', burned: 'The heat takes everything.' }[why], 3); sound.play(why === 'fell' ? 'impact' : why === 'burned' ? 'steam' : 'shriek', .8);
 }
 function scan() {
@@ -446,7 +450,7 @@ function scan() {
 function rest() {
   const f = canAct() && city.switchNear(P.p);
   if (f) {
-    city.throwOne(f); sound.at('switch', f.p, 1, 4000); const left = city.switches(false), done = city.switches(true);
+    city.throwOne(f); P.yaw = yawTo(P.p, f.p); P.fig.play('Throw', { from: .4, to: .9, speed: 1.1, upper: true }); sound.at('switch', f.p, 1, 4000); const left = city.switches(false), done = city.switches(true);
     if (city.switchDoors()) { say('Something opens, further on.', 4); sound.play('rumble', .8); } else { line = `${done} of ${done + left}.`; lineT = 3; } noise(P.p, 2600); return;
   }
   if (!canAct() || dist2(P.p, nearRest()) >= 350) return;
@@ -456,8 +460,8 @@ function rest() {
 const NEAR = 12000, countRecords = i => ACTS[i].records.filter((_, k) => save.records[i] >> k & 1).length;
 /** Charge cells are taken only when there is room for them. Records are read by walking up to them. */
 function takeFinds() {
-  if (P.charges < L().charges && city.take(P.p, 'g') >= 0) { P.charges++; P.trickle = 0; sound.play('rest', .5); if (lineT <= 0) { line = 'One more charge.'; lineT = 2.5; } }
-  const i = lineT <= 0 ? city.take(P.p, 'i') : -1; if (i >= 0 && i < act().records.length) { say(act().records[i], 6); save.records[actNo] |= 1 << i; write(); }
+  if (P.charges < L().charges && city.take(P.p, 'g') >= 0) { P.charges++; P.trickle = 0; sound.play('rest', .5); gesture('Look', { from: .02, to: .5, speed: 1.6, quick: .25 }); if (lineT <= 0) { line = 'One more charge.'; lineT = 2.5; } }
+  const i = lineT <= 0 ? city.take(P.p, 'i') : -1; if (i >= 0 && i < act().records.length) { gesture('Look', { from: .05, to: .75, quick: .3 }); say(act().records[i], 6); save.records[actNo] |= 1 << i; write(); }
 }
 function tickAct(dt) {
   const at = P.p; city.at(at) && mark(at);
@@ -487,10 +491,21 @@ function tickAct(dt) {
     if (spot) { const u = new Unit('safeguard', spot, lastBlast); u.look(lastBlast); units.push(u); }
   }
 }
+// ------------------------------------------------------------ the film
+const film = $('film'); let afterFilm = null;
+/** Plays the short film, then goes on. If it cannot play, the game goes on at once. */
+function playFilm(then) {
+  afterFilm = then; open(''); phase = 'film'; phaseT = 0; line = ''; lineT = 0; sound.music(''); sound.speak(''); film.hidden = false; film.currentTime = 0; film.volume = save.volume / 10;
+  film.play().catch(() => endFilm());
+}
+function endFilm() { if (phase !== 'film') return; film.pause(); film.hidden = true; fade = 1; phase = 'title'; phaseT = 0; const go = afterFilm; afterFilm = null; go(); }
+film.addEventListener('ended', endFilm); film.addEventListener('error', endFilm);
+film.addEventListener('pointerdown', () => { if (phaseT > .5) endFilm(); });
 // ------------------------------------------------------------ cutscenes
 /** Camera moves from CityActs.h. The world holds still, apart from breathing bodies, until it ends or is skipped. */
 function playScene(kind, then) {
   const shots = act().shots.filter(s => s.scene === kind); if (!shots.length) return then?.();
+  if (kind === 'intro') gesture('Look', { from: 0, to: 1, speed: .8, quick: .4 });      // wakes, and looks around
   scene3 = { shots, i: -1, t: 0, then }; phase = 'scene'; keys.fire = false; document.body.classList.add('scene'); nextShot();
 }
 function nextShot() {
@@ -539,7 +554,7 @@ function mark(p) { const [r, c] = city.cellAt(p); for (let x = -2; x <= 2; x++) 
 const pct = v => v + ' / 10', DETAIL = ['Low', 'Medium', 'High', 'Ultra'];
 const step = (k, a, b) => d => { save[k] = clamp(save[k] + d, a, b); applySettings(); write(); };
 const PAGES = {
-  main: () => [save.has && ['Continue', () => startAct(save.act, save.rest), 'Act ' + (save.act + 1)], ['New game', () => startAct(0)], ['Acts', () => open('acts')], ['Records', () => open('records')], save.high > 0 && ['Endless descent', () => descend(true), save.deepest ? 'Deepest floor ' + save.deepest : ''], ['Difficulty', null, LEVELS[save.level].name, step('level', 0, 2)], ['Settings', () => open('settings')], ['Controls', () => open('controls')], log.length && ['Playtest report', () => open('report')], ['Credits', () => open('credits')]],
+  main: () => [save.has && ['Continue', () => startAct(save.act, save.rest), 'Act ' + (save.act + 1)], ['New game', () => playFilm(() => startAct(0))], ['Watch the film', () => playFilm(toTitle)], ['Acts', () => open('acts')], ['Records', () => open('records')], save.high > 0 && ['Endless descent', () => descend(true), save.deepest ? 'Deepest floor ' + save.deepest : ''], ['Difficulty', null, LEVELS[save.level].name, step('level', 0, 2)], ['Settings', () => open('settings')], ['Controls', () => open('controls')], log.length && ['Playtest report', () => open('report')], ['Credits', () => open('credits')]],
   credits: () => [['Back', back]],
   records: () => [['Back', back]],
   pause: () => [['Resume', pause], !deep && ['Return to checkpoint', () => { pause(); if (scene3) endScene(); toCheckpoint(); fade = 1; }], ['Settings', () => open('settings')], ['Controls', () => open('controls')], ['Title screen', toTitle]],
@@ -599,6 +614,7 @@ addEventListener('keydown', e => {
     e.preventDefault(); if (e.code !== 'Escape') { const other = bound[e.code], mine = save.keys[waiting] || ACTIONS.find(a => a[0] === waiting)[2]; if (other && other !== waiting) save.keys[other] = mine; save.keys[waiting] = e.code; bindKeys(); write(); }
     const at = pick; waiting = ''; drawMenu(); pick = at; drawMenu(); return;
   }
+  if (phase === 'film') { e.preventDefault(); if (phaseT > .5) endFilm(); return; }
   if (phase === 'scene' && !page) { if (e.code === 'Escape' || bound[e.code] === 'pause') pause(); else endSceneSoon(); return; }
   if (page) {
     if (page && items.length) {
@@ -673,8 +689,8 @@ function tickCamera(dt) {
 const quat = new THREE.Quaternion(), hand = new THREE.Vector3(), FWD = new THREE.Vector3(0, 0, -1);
 function drawPlayer(dt) {
   const aim = P.charge > 0 || P.beamT > 0 ? 1 : 0, speed = phase === 'title' || scene3 ? 0 : Math.hypot(P.v.x, P.v.y);
-  P.fig.place(P.p, P.yaw); P.fig.animate(speed, P.sneak ? 1 : 0, aim, P.look.pitch, !P.ground, dt); P.fig.root.node.updateMatrixWorld(true);
-  const el = P.fig.el[1].node; hand.set(0, -30, 0).applyMatrix4(el.matrixWorld);
+  P.fig.place(P.p, P.yaw); if (phase === 'lost' && lostTo !== 'fell') P.fig.lie(dt); else { if (P.fig.act?.cancel && (speed > 60 || aim || P.sneak)) P.fig.act.to = Math.min(P.fig.act.to, P.fig.act.t + .02); P.fig.animate(speed, P.sneak ? 1 : 0, aim, P.look.pitch, !P.ground, dt); } P.fig.root.node.updateMatrixWorld(true);
+  const el = P.fig.el[1].node; hand.set(0, -34, 0).applyMatrix4(el.matrixWorld);
   const dir = aim ? toThree(V(Math.cos(P.look.yaw * D2R) * Math.cos(P.look.pitch * D2R), Math.sin(P.look.yaw * D2R) * Math.cos(P.look.pitch * D2R), Math.sin(P.look.pitch * D2R)))
     : new THREE.Vector3(0, -1, 0).transformDirection(el.matrixWorld).lerp(toThree(fwd(P.yaw)), .35).normalize();
   P.gun.position.copy(hand).addScaledVector(dir, 14); P.gun.quaternion.copy(quat.setFromUnitVectors(FWD, dir));
@@ -711,7 +727,7 @@ function drawText() {
   const roll = phase === 'ended' && phaseT > 11, C = $('credits');
   if (roll && C.hidden) { C.hidden = false; C.firstElementChild.replaceChildren(...creditLines()); } else if (!roll) C.hidden = true;
   $('card').hidden = !card || roll; $('card').style.opacity = card; if (card) { put('cardn', end ? '' : deep ? 'Endless descent' : 'Act ' + (actNo + 1)); put('cardt', end ? act().outro : act().name); put('cardr', end ? result : ''); }
-  put('line', page ? '' : line); put('prompt', page ? '' : phase === 'scene' ? (TOUCH ? 'Tap to skip' : 'Any key skips') : phase === 'ended' && phaseT > 14 ? (phaseT < 52 ? '' : TOUCH ? 'Tap for the title screen' : 'Any key for the title screen') : prompt === 'rest' ? (TOUCH ? '' : keyName('rest') + '  rest and save') : prompt === 'switch' ? (TOUCH ? '' : keyName('rest') + '  throw the switch') : prompt);
+  put('line', page ? '' : line); put('prompt', page ? '' : phase === 'scene' ? (TOUCH ? 'Tap to skip' : 'Any key skips') : phase === 'film' ? '' : phase === 'ended' && phaseT > 14 ? (phaseT < 52 ? '' : TOUCH ? 'Tap for the title screen' : 'Any key for the title screen') : prompt === 'rest' ? (TOUCH ? '' : keyName('rest') + '  rest and save') : prompt === 'switch' ? (TOUCH ? '' : keyName('rest') + '  throw the switch') : prompt);
   $('prompt').classList.toggle('lit', phase === 'playing' && !!prompt);
   $('rest').hidden = !(playing() && (prompt === 'rest' || prompt === 'switch')); $('dot').hidden = !(P.charge > 0 && playing()); $('sneak').classList.toggle('on', P.sneak); $('fire').classList.toggle('on', P.charge > 0);
 }
@@ -721,13 +737,14 @@ function tick(dt) {
   phaseT += dt; blink -= dt; prompt = ''; if (lineT > 0 && (lineT -= dt) <= 0) line = '';
   if ((impactT -= dt) <= 0) { impactT = rand(18, 50); sound.play('impact', rand(.12, .35), rand(-.8, .8)); }
   let want = 0;
+  if (phase === 'film') { if (phaseT > 8 && film.readyState < 2) endFilm(); return; }
   if (scene3) {
     sound.music(scene3.shots[0].scene === 'end' ? 'ending' : '');
     if ((scene3.t += dt) >= scene3.shots[scene3.i].t) nextShot(); fade = Math.max(0, fade - 1.4 * dt); if (!scene3) return;
     units.forEach(u => u.tick(dt)); partner?.tick(dt); people.forEach(q => q.fig.sit(dt)); return;
   }
   if (phase === 'playing') { tale.secs += dt; cardT -= dt; tickAct(dt); if (phase === 'scene') return; want = blink > .8 || P.out > 0 ? 1 : 0; }
-  else if (phase === 'lost') { want = 1; if (phaseT > 2.6 && deep && --lives <= 0) { over = true; deep.outro = 'The City closes over you.'; sound.speak(deep.outro); result = `You reached floor ${floor}.  Your deepest finished floor is ${save.deepest | 0}.`; phase = 'done'; phaseT = 2; } else if (phaseT > 2.6) { toCheckpoint(); if (deep) { line = 'Lives left: ' + lives; lineT = 4; } phase = 'playing'; phaseT = 0; } }
+  else if (phase === 'lost') { want = 1; if (phaseT > 2.6 && deep && --lives <= 0) { over = true; deep.outro = 'The City closes over you.'; sound.speak(deep.outro); result = `You reached floor ${floor}.  Your deepest finished floor is ${save.deepest | 0}.`; phase = 'done'; phaseT = 2; } else if (phaseT > 2.6) { toCheckpoint(); if (lostTo !== 'fell') gesture('GetUp', { speed: 1.5, quick: .01 }); if (deep) { line = 'Lives left: ' + lives; lineT = 4; } phase = 'playing'; phaseT = 0; } }
   else if (phase === 'done') { want = phaseT > 2 ? 1 : 0; if (phaseT > 7) { if (over && deep) toTitle(); else if (deep) descend(); else startAct(actNo + 1); } }
   else if (phase === 'ended') want = phaseT > 4 ? 1 : 0;
   sound.music(phase === 'title' ? 'title' : phase === 'ended' ? 'ending' : phase === 'playing' && units.some(u => u.state === 'chase' && u.stun <= 0 && dist2(u.p, P.p) < 5000) ? 'chase' : phase === 'playing' && city.isPocket(P.p) ? 'shelter' : phase === 'playing' || phase === 'done' ? '' : sound.want);
@@ -738,7 +755,7 @@ function tick(dt) {
 let last = 0, slow = 0, frames = 0;
 function frame(now) {
   requestAnimationFrame(frame); const real = (now - last) / 1000, dt = clamp(real, .001, .05); last = now;
-  tick(dt); tickCamera(dt); drawPlayer(dt); drawLamps(); drawMap(); drawText();
+  tick(dt); if (phase === 'film') return; tickCamera(dt); city.cull(camUE); drawPlayer(dt); drawLamps(); drawMap(); drawText();
   sound.ear.p = midOf(); sound.ear.yaw = P.look.yaw; if (FX.level) drawEffects(dt); else gl.render(scene, cam);
   // Lower the resolution if this device cannot keep up.
   if (real < .3) { slow += real; if (++frames === 90) { const avg = slow / 90; if (avg > 1 / 32 && scaleNow > .55) { scaleNow -= .15; resize(); } else if (avg > 1 / 26 && save.detail > 0 && page === '') { save.detail--; scaleNow = 1; applySettings(); write(); say('Detail lowered to keep the game smooth. Change it in Settings.', 4); } else if (avg < 1 / 55 && scaleNow < 1) { scaleNow = Math.min(1, scaleNow + .05); resize(); } slow = frames = 0; } }
@@ -746,5 +763,5 @@ function frame(now) {
 title(); applySettings(); drawMenu(); requestAnimationFrame(t => { last = t; frame(t); });
 
 // For testing from the browser console.
-window.blame = { P, keys, save, startAct, tick, draw(dt) { tickCamera(dt); drawPlayer(dt); }, lose, toss, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
+window.blame = { P, /** Draws one frame and says what it cost: draw calls and triangles. */ cost() { gl.info.autoReset = false; gl.info.reset(); if (FX.level) drawEffects(.016); else gl.render(scene, cam); gl.info.autoReset = true; return [FX.level, gl.info.render.calls, gl.info.render.triangles]; }, keys, save, startAct, tick, draw(dt) { tickCamera(dt); city.cull(camUE); drawPlayer(dt); }, lose, toss, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
 }

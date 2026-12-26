@@ -70,6 +70,7 @@ void APartner::PlaceAt(const FVector& At, bool bInJoined)
 {
 	bJoined = bInJoined;
 	bDead = false;
+	Figure.Stop();
 	SkillTime = 0.f;
 	Trail.Reset();
 	SetActorLocation(At);
@@ -84,7 +85,6 @@ void APartner::Die()
 {
 	bDead = true;
 	Trail.Reset();
-	Figure.Animate(0.f, 0.f, 0.f, 0.f, false, 1.f);
 	Figure.Fall();
 }
 
@@ -128,8 +128,13 @@ void APartner::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	ACityGameMode* Mode = GetWorld()->GetAuthGameMode<ACityGameMode>();
-	if (!Mode || bDead || !Figure.IsBuilt())
+	if (!Mode || !Figure.IsBuilt())
 	{
+		return;
+	}
+	if (bDead)
+	{
+		Figure.Lie(DeltaSeconds);
 		return;
 	}
 	if (!bJoined)
@@ -170,5 +175,6 @@ void APartner::Tick(float DeltaSeconds)
 		}
 	}
 	const AWanderer* Player = Cast<AWanderer>(UGameplayStatics::GetPlayerPawn(this, 0));
+	Figure.Scared = Player && Player->IsHunted() ? 1.f : 0.f;
 	Figure.Animate(LastSpeed, Player && Player->IsSneaking() ? 1.f : 0.f, 0.f, 0.f, false, DeltaSeconds);
 }

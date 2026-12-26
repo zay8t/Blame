@@ -2,6 +2,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "CityLook.h"
+#include "CityGameMode.h"
 #include "GameFramework/Character.h"
 #include "Wanderer.generated.h"
 
@@ -29,6 +30,11 @@ public:
 
 	/** Moves the player to a checkpoint with a full weapon. */
 	void Revive(const FVector& At, float Yaw);
+	bool IsHunted() const;
+	/** A move of the whole body that ends as soon as the player does something else. */
+	void Gesture(CityMoves::EMove Move, float From, float To, float Speed, float Quick);
+	/** The throwing arm. The legs carry on. */
+	void PlayThrow(float From, float To, float Speed);
 	void Refill();
 	/** One more shot, from a charge cell. */
 	bool NeedsCharge() const;
@@ -96,6 +102,7 @@ private:
 	UPROPERTY() TObjectPtr<ACityGameMode> Mode;
 
 	FCityFigure Figure;
+	ECityPhase LastPhase = ECityPhase::Title;
 	int32 Charges = 3;
 	float ChargeTime = 0.f;
 	float Strain = 0.f;

@@ -70,6 +70,19 @@ Each act has its own walls, light, fog and props. The names and order of acts 1 
 
 **Difficulty:** Easy, Normal and Hard change how fast enemies notice and chase you, how many charges you carry, and how fast an empty emitter recovers.
 
+## The film
+A new game opens with **The Last Lamp**, a short film of about 50 seconds. Any key skips it, and the title screen can play it again. If the video cannot play, the game goes straight on.
+
+It is an original story. The figures in it, which are also the figures in the game, are the project's own designs. They are not characters or scenes from the manga.
+
+- `Tools/Blender/make_film.py` stages and renders the shots in Blender, with the game's own figures, walls and motion capture. It takes over an hour on four cores and can be stopped and started.
+- `Tools/cut_film.py` adds the title, grain and sound, and writes `Web/film.mp4` and `Content/Movies/TheLastLamp.mp4`.
+
+## Bodies and movement
+- `Tools/Blender/people.py` builds each figure from separate parts: MakeHuman body shapes (CC0), with original clothes, armour and gear.
+- Walking, running, sneaking, stalking, sitting, falling, getting up, throwing and looking around are real motion capture from Carnegie Mellon University (free to use, credited in the game). `Tools/make_moves.py` turns the recordings into `CityMoves.h` for Unreal, `Web/moves.js` for the browser and `SourceArt/Moves` for Blender. The original recordings are not in this repository.
+- `Tools/Blender/city.py` builds the panels, pipes, ducts, ledges and trusses that cover the walls. `AddSkin` in `CityGenerator.cpp` and `clothe` in `Web/city.js` hang them by the same rule, so keep the two the same.
+
 ## Graphics
 | Feature | Browser (`Web/effects.js`) | Unreal |
 |---|---|---|
@@ -110,7 +123,9 @@ Row and column match the map in `CityMaps.h`, counting from 0.
 | Player and GBE numbers | `Source/Blame/Wanderer.h` |
 | Enemy numbers | `Source/Blame/SafeguardUnit.h` |
 | Fog, light, brightness | `AddLighting` in `Source/Blame/CityGenerator.cpp` |
-| Bodies and animation | `Source/Blame/CityLook.cpp` |
+| Bodies | `Tools/Blender/people.py`, then `make_models.py --people` |
+| Animation | `Tools/make_moves.py` for the recordings, `Animate` in `Source/Blame/CityLook.cpp` and `Web/city.js` for how they mix |
+| The film | `Tools/Blender/make_film.py`, then `Tools/cut_film.py` |
 | Textures | `SourceArt/Textures`, and photoscans in `SourceArt/Scans` |
 
 After changing any art in `SourceArt`, delete `Content/City` and run `Prepare.bat` to import it again.
@@ -118,7 +133,7 @@ After changing any art in `SourceArt`, delete `Content/City` and run `Prepare.ba
 ## Not done yet
 - Voices are made by the open-source eSpeak NG synthesiser as stand-ins for actors.
 - Sounds are made in code. The slots for real recordings are ready but empty.
-- Bodies are separate rigid parts moved by code, so there is no skinned mesh, facial animation or lip sync.
+- Bodies are separate rigid parts moved by motion capture, so there is no skinned mesh, facial animation or lip sync.
 - Difficulty numbers are guesses until people have played it.
 
 ## Optional 3D tools

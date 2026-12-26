@@ -54,8 +54,8 @@ with open(os.path.join(ROOT, 'Web', 'voices.js'), 'w') as f:
 # The same list of body parts, as a header for Unreal.
 bodies = json.load(open(os.path.join(ROOT, 'SourceArt', 'Models', 'models.json')))['bodies']
 with open(os.path.join(ROOT, 'Source', 'Blame', 'CityModels.h'), 'w') as f:
-    f.write('// Made by Tools/export_web.py from the BODIES list in Tools/Blender/make_models.py. Edit that, not this file.\n#pragma once\n#include "CoreMinimal.h"\n\nnamespace CityModels\n{\n'
-            '\tenum class EJoint : uint8 { Pelvis, Spine, Head, Coat, Upperarm, Forearm, Thigh, Shin };\n\n'
+    f.write('// Made by Tools/export_web.py from the BODIES list in Tools/Blender/people.py. Edit that, not this file.\n#pragma once\n#include "CoreMinimal.h"\n\nnamespace CityModels\n{\n'
+            '\tenum class EJoint : uint8 { Pelvis, Spine, Head, Coat, Upperarm, Forearm, Hand, Thigh, Shin, Foot };\n\n'
             '\t/** Surface: c cloth, s skin, m metal, d dark. */\n\tstruct FWorn { const TCHAR* Body; EJoint Joint; const TCHAR* Mesh; TCHAR Surface; };\n\n\tstatic const FWorn Worn[] =\n\t{\n')
     for body, joints in bodies.items():
         for joint, worn in joints.items():

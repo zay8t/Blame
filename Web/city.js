@@ -5,6 +5,7 @@
 const TILE = 400, COLS = ACTS[0].map[0].length, MID = COLS >> 1, HALF = COLS * TILE / 2, DOOR = 420, GATE = 900, COVER = 150;
 // The vents, and each act's hazard: seconds of calm, of warning and of hazard, and how long it takes to rise and fall. Same numbers as CityGenerator.cpp.
 const VENT = { period: 7, warn: 1.3, fires: 5.6, jets: 36 }, GUST = 270, HAZARDS = { Wind: [14, 3, 5, .6, 'gust'], Tide: [26, 5, 16, 3, 'tide'], Dark: [18, 2.5, 11, .8, 'down'] };
+const FACES = ['plate', 'door', 'pipes', 'duct', 'ribs', 'conduit'], HIGHS = ['frames', 'slots', 'louvres', 'ledge', 'mains', 'boxes'];      // the pieces in Tools/Blender/city.py
 const V = (x = 0, y = 0, z = 0) => ({ x, y, z });
 const add = (a, b, s = 1) => V(a.x + b.x * s, a.y + b.y * s, a.z + b.z * s);
 const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -24,22 +25,22 @@ for (const k in TEXTURES) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
 }
 /** Projects the concrete texture from three sides, so blocks of any size line up. */
-function worldMaterial(walls) {
-  const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
+function worldMaterial(walls, skin = false) {      // skin: pieces that are turned to face the street and carry their own shade
+  const m = new THREE.MeshLambertMaterial({ color: 0xffffff }), facing = skin ? 'wn=normalize(mat3(instanceMatrix)*normal);' : 'wn=normal;'; if (skin) shaded(m);
   if (FX.level) {
     m.defines = { FX_FLOOR: 1 };
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, FX.u, { tex: { value: Tex.concrete }, side: { value: Tex[walls] }, texFine: { value: Tex.concreteScan || Tex.concrete }, sideFine: { value: Tex[walls + 'Scan'] || Tex[walls] } });
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + FX.worldVertex).replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 q=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nq=instanceMatrix*q;\n#endif\nwp=(modelMatrix*q).xyz;wn=normal;');
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + FX.worldVertex).replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 q=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nq=instanceMatrix*q;\n#endif\nwp=(modelMatrix*q).xyz;' + facing);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + FX.worldHead).replace('#include <map_fragment>', FX.worldColour).replace('#include <normal_fragment_begin>', FX.worldNormal).replace('#include <opaque_fragment>', FX.worldOut);
     };
-    m.customProgramCacheKey = () => 'fx' + walls; return m;
+    m.customProgramCacheKey = () => 'fx' + walls + skin; return m;
   }
-  m.customProgramCacheKey = () => 'plain' + walls;
+  m.customProgramCacheKey = () => 'plain' + walls + skin;
   m.onBeforeCompile = s => {
     s.uniforms.tex = { value: Tex.concrete }; s.uniforms.side = { value: Tex[walls] };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 wp;varying vec3 wn;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 q=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nq=instanceMatrix*q;\n#endif\nwp=(modelMatrix*q).xyz;wn=normal;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 q=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nq=instanceMatrix*q;\n#endif\nwp=(modelMatrix*q).xyz;' + facing);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tex;uniform sampler2D side;varying vec3 wp;varying vec3 wn;')
       .replace('#include <map_fragment>', `vec3 u=wp/800.;vec3 a=abs(wn);
 vec3 g=a.y>.5?texture2D(tex,u.xz).rgb:(a.x>.5?texture2D(side,u.zy).rgb:texture2D(side,u.xy).rgb);
@@ -53,9 +54,12 @@ const clothMat = grey => new THREE.MeshLambertMaterial({ map: Tex.cloth, ...bump
 const metalMat = grey => new THREE.MeshPhongMaterial({ map: Tex.metal, ...bumps(Tex.metal, 1.6), color: new THREE.Color(grey, grey * 1.02, grey * 1.06), specular: 0x4a5056, shininess: 34 });
 /** Machine armour: clearcoat paint with metal flakes at high detail. */
 const armourMat = grey => FX.level ? FX.paint(grey, Tex.metal) : metalMat(grey);
+const skinMat = () => new THREE.MeshPhongMaterial({ color: new THREE.Color(.3, .304, .312), specular: 0x23262a, shininess: 16 });
 const plainMat = grey => new THREE.MeshLambertMaterial({ color: new THREE.Color(grey, grey * 1.01, grey * 1.03) });
 const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
 
+/** For Blender parts: takes the shade stored on their points. */
+var shaded = m => { m.vertexColors = true; m.color.multiplyScalar(1.25); return m; };
 /** Unpacks a Blender part from models.js. Each is built once and shared. */
 const Parts = {};
 function part(name) {
@@ -63,6 +67,7 @@ function part(name) {
   const m = MODELS.parts[name], raw = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer, g = new THREE.BufferGeometry();
   const p = Float32Array.from(new Int16Array(raw(m.p)), v => v / 32767 * m.s), n = Float32Array.from(new Int8Array(raw(m.n)), v => v / 127), u = Float32Array.from(new Int16Array(raw(m.t)), v => v / 1024);
   g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.BufferAttribute(u, 2));
+  const shade = m.c ? new Uint8Array(raw(m.c)) : null, c = new Uint8Array(p.length).fill(204); if (shade) shade.forEach((v, i) => c.fill(v, i * 3, i * 3 + 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3, true));      // dark creases and worn edges, .8 is plain
   g.setIndex(new THREE.BufferAttribute(new Uint16Array(raw(m.i)), 1)); return Parts[name] = g;
 }
 
@@ -84,53 +89,85 @@ class Joint {
   /** Hangs a Blender part on this joint. */
   wear(name, mat) { const m = new THREE.Mesh(part(name), mat); m.castShadow = m.receiveShadow = true; this.node.add(m); return this; }
 }
-const THIGH = 44, SHIN = 44, FOOT = 5;
+
+// ------------------------------------------------------------ motion capture
+// Each move in moves.js is a list of poses: a turn (x, y, z, w) for every joint, and the height of the hips. The turns use the game's axes.
+const BONES = 15, CHAIN = ['pelvis', 'spine', 'head', 'arm0', 'el0', 'hand0', 'hip0', 'knee0', 'foot0', 'arm1', 'el1', 'hand1', 'hip1', 'knee1', 'foot1'], UPPER = [0, .7, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0];
+const newPose = () => { const q = new Float32Array(BONES * 4); for (let i = 3; i < q.length; i += 4) q[i] = 1; return { q, h: 93 }; };
+const qMul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+const qInv = a => [-a[0], -a[1], -a[2], a[3]];
+/** The turn that Unreal's FRotator(pitch, yaw, roll) makes. */
+const qTurn = (pitch, yaw = 0, roll = 0) => { const p = pitch * D2R / 2, y = yaw * D2R / 2, r = roll * D2R / 2, sp = Math.sin(p), cp = Math.cos(p), sy = Math.sin(y), cy = Math.cos(y), sr = Math.sin(r), cr = Math.cos(r); return [cr * sp * sy - sr * cp * cy, -cr * sp * cy - sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy]; };
+const At = (pose, i) => [pose.q[i * 4], pose.q[i * 4 + 1], pose.q[i * 4 + 2], pose.q[i * 4 + 3]];
+/** Moves one joint of a pose part of the way to a turn. */
+function lean1(pose, i, to, w) {
+  const q = pose.q, k = i * 4, near = q[k] * to[0] + q[k + 1] * to[1] + q[k + 2] * to[2] + q[k + 3] * to[3] < 0 ? -w : w; let n = 0;
+  for (let e = 0; e < 4; e++) { q[k + e] = q[k + e] * (1 - w) + to[e] * near; n += q[k + e] * q[k + e]; } n = 1 / Math.sqrt(n || 1); for (let e = 0; e < 4; e++) q[k + e] *= n;
+}
+/** Mixes a move into a pose. at runs from 0 to 1 over the move. mask gives each joint its own share. */
+function mixIn(pose, name, at, w, mask) {
+  if (w <= .001) return; const m = MOVES[name], n = m.height.length, f = m.loop ? (at % 1 + 1) % 1 * n : clamp(at, 0, 1) * (n - 1), a = Math.floor(f) % n, b = m.loop ? (a + 1) % n : Math.min(a + 1, n - 1), t = f - Math.floor(f);
+  for (let i = 0; i < BONES; i++) {
+    const share = w * (mask ? mask[i] : 1); if (share <= .001) continue; const p = (a * BONES + i) * 4, r = (b * BONES + i) * 4, s = m.q[p] * m.q[r] + m.q[p + 1] * m.q[r + 1] + m.q[p + 2] * m.q[r + 2] + m.q[p + 3] * m.q[r + 3] < 0 ? -t : t, to = [0, 1, 2, 3].map(e => m.q[p + e] * (1 - t) + m.q[r + e] * s), l = 1 / Math.hypot(...to); lean1(pose, i, to.map(v => v * l), share);
+  }
+  if (!mask) pose.h = mix(pose.h, mix(m.height[a], m.height[b], t), w);
+}
 
 /** Same body and animation as FCityFigure in the Unreal version. */
 class Figure {
   constructor(body, cloth, scale = 1) {
-    const mats = { cloth: clothMat(cloth), skin: plainMat(.42), metal: body === 'guardian' || body === 'hunter' ? armourMat(cloth) : metalMat(.2), dark: plainMat(.045) };
-    const parts = MODELS.bodies[body], dress = (joint, name) => { for (const [mesh, surface] of parts[name] || []) joint.wear(mesh, mats[surface]); return joint; };
-    const root = this.root = new Joint(null); root.node.scale.setScalar(scale);
+    const armour = body === 'guardian' || body === 'hunter', mats = { cloth: clothMat(cloth), skin: skinMat(), metal: armour ? armourMat(cloth) : metalMat(.2), dark: plainMat(.05) }; for (const k in mats) shaded(mats[k]); for (const k of ['cloth', 'dark']) mats[k].side = THREE.DoubleSide;
+    const parts = MODELS.bodies[body], dress = (joint, name, side = 0) => { for (const [mesh, surface] of parts[name] || []) if (!side || !/_[lr]$/.test(mesh) || mesh.endsWith(side < 0 ? '_l' : '_r')) joint.wear(mesh, mats[surface]); return joint; };
+    const root = this.root = new Joint(null); root.node.scale.setScalar(scale); this.scale = scale;
     const pel = this.pelvis = dress(new Joint(root, 0, 0, 93), 'pelvis'), sp = this.spine = dress(new Joint(pel, 0, 0, 6), 'spine'); this.head = dress(new Joint(sp, 2, 0, 56), 'head');
     if (parts.coat) this.coat = dress(new Joint(pel, -6, 0, 4), 'coat');
-    this.sh = []; this.el = []; this.hip = []; this.knee = [];
+    this.sh = []; this.el = []; this.hand = []; this.hip = []; this.knee = []; this.foot = [];
     for (const s of [-1, 1]) {
-      const a = dress(new Joint(sp, 0, s * 21, 44), 'upperarm'), h = dress(new Joint(pel, 0, s * 9, 0), 'thigh');
-      this.sh.push(a); this.hip.push(h); this.el.push(dress(new Joint(a, 0, 0, -28), 'forearm')); this.knee.push(dress(new Joint(h, 0, 0, -THIGH), 'shin'));
+      const a = dress(new Joint(sp, 0, s * 21, 44), 'upperarm', s), h = dress(new Joint(pel, 0, s * 9, 0), 'thigh', s), e = dress(new Joint(a, 0, 0, -28), 'forearm', s), k = dress(new Joint(h, 0, 0, -44), 'shin', s);
+      this.sh.push(a); this.hip.push(h); this.el.push(e); this.knee.push(k); this.hand.push(dress(new Joint(e, 0, 0, -26), 'hand', s)); this.foot.push(dress(new Joint(k, 0, 0, -41), 'foot', s));
     }
-    this.phase = 0; this.clock = rand(0, 20); this.pace = this.low = this.aim = 0;
+    this.joints = [pel, sp, this.head, this.sh[0], this.el[0], this.hand[0], this.hip[0], this.knee[0], this.foot[0], this.sh[1], this.el[1], this.hand[1], this.hip[1], this.knee[1], this.foot[1]];
+    this.stalks = body === 'hunter'; this.pose = newPose(); this.phase = rand(0, 1); this.clock = rand(0, 20); this.pace = this.low = this.aim = this.air = this.fear = this.scared = 0; this.tail = this.sway = 0; this.act = null;
   }
   place(p, yaw) { this.root.node.position.copy(toThree(p)); this.root.node.rotation.y = -yaw * D2R; }
+  /** Plays a move once over whatever the body is doing. stay holds its last pose. */
+  play(name, { from = 0, to = 1, speed = 1, upper = false, stay = false, quick = .16 } = {}) { this.act = { name, t: from, from, to, speed, upper, stay, quick, w: 0 }; }
+  stop() { this.act = null; }
   animate(speed, sneak, aim, aimPitch, air, dt) {
-    this.clock += dt; this.pace = ease(this.pace, speed, dt, 9); this.low = ease(this.low, sneak, dt, 9); this.aim = ease(this.aim, aim, dt, 11);
-    const { low, aim: ab } = this, run = clamp((this.pace - 300) / 300, 0, 1), move = clamp(this.pace / 120, 0, 1);
-    this.phase += this.pace * dt / mix(mix(135, 95, low), 235, run) * 2 * Math.PI;
-    const breath = Math.sin(this.clock * 1.7), swing = mix(25, 46, run) * move, sin = Math.sin(this.phase); let reach = 0;
-    [-1, 1].forEach((side, i) => {
-      const p = this.phase + i * Math.PI; let h = swing * Math.sin(p) + 58 * low, k = -(6 + Math.max(0, Math.cos(p)) * mix(42, 88, run) * move + 98 * low);
-      if (air) { h = i ? -8 : 42; k = i ? -35 : -70; }
-      this.hip[i].turn(h); this.knee[i].turn(k);
-      reach = Math.max(reach, THIGH * Math.cos(h * D2R) + SHIN * Math.cos((h + k) * D2R));
-      const raise = (i ? 1 : .75) * ab;
-      this.sh[i].turn(mix(-swing * .8 * Math.sin(p) + 2 * breath, 78 + aimPitch, raise), mix(0, i ? 0 : 34, ab), -side * 5);
-      this.el[i].turn(mix(14 + 62 * run + 25 * low, i ? 10 : 28, raise));
-    });
-    const lean = -(4 * move + 15 * run + 32 * low) * (1 - .6 * ab);
-    this.pelvis.at(-10 * low, 0, reach + FOOT).turn(0, 5 * move * sin);
-    this.spine.turn(lean + .8 * breath, -8 * move * sin);
-    this.head.turn(-lean * .8, 9 * Math.sin(this.clock * .37) * (1 - move));
-    this.coat?.turn(-(5 * move + 24 * run) + 4 * Math.sin(this.phase * 2) * move - 30 * low);
+    this.clock += dt; this.pace = ease(this.pace, speed, dt, 9); this.low = ease(this.low, sneak, dt, 9); this.aim = ease(this.aim, aim, dt, 11); this.air = ease(this.air, air ? 1 : 0, dt, 9); this.fear = ease(this.fear, this.scared, dt, 3);
+    const { low, pose } = this, pace = this.pace / this.scale, go = clamp(pace / 70, 0, 1), run = clamp((pace - 170) / 260, 0, 1), slow = this.stalks ? 'Stalk' : 'Walk';
+    const stride = mix(mix(MOVES[slow].stride, MOVES.Run.stride, run), MOVES.Sneak.stride, low); this.phase = (this.phase + pace * dt / stride) % 1;
+    mixIn(pose, 'Idle', this.clock / MOVES.Idle.seconds, 1); mixIn(pose, 'Scared', this.clock / MOVES.Scared.seconds, this.fear);
+    mixIn(pose, slow, this.phase, go); mixIn(pose, 'Run', this.phase, go * run);
+    mixIn(pose, 'Crouch', 0, low * (1 - go)); mixIn(pose, 'Sneak', this.phase, low * go);
+    mixIn(pose, 'Run', .3, this.air * .85);
+    this.tickAct(dt); this.point(this.aim, aimPitch); this.settle(dt, go, run);
   }
-  sit(dt) {
-    this.clock += dt; const b = Math.sin(this.clock * 1.1);
-    this.pelvis.at(0, 0, 13); this.coat?.turn(-62); this.spine.turn(-20 + 1.5 * b); this.head.turn(-6 + 2 * b, 14 * Math.sin(this.clock * .23));
-    [-1, 1].forEach((s, i) => { this.hip[i].turn(128, s * 12); this.knee[i].turn(-112); this.sh[i].turn(62, -s * 8); this.el[i].turn(38); });
+  tickAct(dt) {
+    const a = this.act; if (!a) return; const m = MOVES[a.name], left = (a.to - a.t) * m.seconds / a.speed; a.t = Math.min(a.to, a.t + dt * a.speed / m.seconds);
+    a.w = a.stay || left > .3 ? ease(a.w, 1, dt, 1 / a.quick * 1.6) : Math.min(a.w, left / .3); if (!a.stay && a.t >= a.to) { this.act = null; return; }
+    mixIn(this.pose, a.name, a.t, a.w, a.upper ? UPPER : null);
   }
-  fall() {
-    this.pelvis.at(0, 0, 13).turn(-84, 20); this.head.turn(0, 40);
-    [0, 1].forEach(i => { this.hip[i].turn(i ? 4 : 24); this.knee[i].turn(i ? -8 : -46); this.sh[i].turn(i ? 12 : 60, 0, i ? -25 : 40); });
+  /** Raises the weapon. The arms are set against the whole body, so leaning does not move the aim. */
+  point(w, pitch) {
+    if (w <= .001) return; const { pose } = this; lean1(pose, 1, qTurn(-4 + pitch * .25, -14), w * .6); lean1(pose, 2, qTurn(pitch * .5, 14), w * .7); const back = qInv(qMul(At(pose, 0), At(pose, 1)));
+    lean1(pose, 9, qMul(back, qTurn(80 + pitch, -3)), w); lean1(pose, 10, qTurn(9), w); lean1(pose, 11, qTurn(0), w); lean1(pose, 3, qMul(back, qTurn(66 + pitch, 38)), w * .92); lean1(pose, 4, qTurn(34, 14), w * .92); lean1(pose, 5, qTurn(6), w);
   }
+  /** Puts the pose on the joints and lets the coat follow. */
+  settle(dt, go = 0, run = 0) {
+    const { pose } = this, breath = Math.sin(this.clock * 1.7), q = pose.q;
+    this.joints.forEach((j, i) => j.node.quaternion.set(-q[i * 4 + 1], -q[i * 4 + 2], q[i * 4], q[i * 4 + 3]));      // the game's axes to three.js axes
+    const s = 1 + .008 * breath; this.spine.node.scale.set(1, 1, s); this.pelvis.at(0, 0, pose.h);
+    if (this.coat) {      // cloth: pushed by the legs, dragged by speed, and always a little late
+      const back = i => { const [x, y, z, w] = At(pose, i), fx = 2 * (x * z + w * y), fz = 1 - 2 * (x * x + y * y); return Math.atan2(fx, fz) / D2R; }, leg = Math.max(back(6), back(12)), body = back(0);
+      const front = Math.min(back(6), back(12)), sat = clamp(-(front + 60) / 40, 0, 1), want = mix(-clamp(3 + leg * .75, 0, 48) - 5 * go - 20 * run - body * .5, -66, sat);
+      const k = 60, d = 9; dt = Math.min(dt, .05); this.sway += ((want - this.tail) * k - this.sway * d) * dt; this.tail = clamp(this.tail + this.sway * dt, -100, 6); this.coat.turn(this.tail + 1.2 * Math.sin(this.clock * .9), 0, 1.6 * Math.sin(this.phase * 2 * Math.PI) * go);
+    }
+  }
+  sit(dt) { this.clock += dt; mixIn(this.pose, 'Sit', this.clock / MOVES.Sit.seconds * .55, 1); this.settle(dt); this.coat?.turn(-70); }
+  fall() { this.play('Fall', { stay: true, quick: .1 }); }
+  /** Lying still after a fall, or falling. */
+  lie(dt) { this.clock += dt; if (!this.act) this.fall(); this.tickAct(dt); this.settle(dt); }
 }
 
 // ------------------------------------------------------------ the City
@@ -189,7 +226,7 @@ class City {
       }
     }
     for (const e of this.find('E')) this.box(add(this.pos(...e), V(0, 0, -20600)), V(900, 900, 41000), G[0]);
-    this.distance(G); this.flush(); this.kitUp(); this.dress();
+    this.distance(G); this.flush(); this.kitUp(); this.dress(); this.clothe(G);
 
     const N = 140; this.bits = new THREE.InstancedMesh(SHAPES.cube, new THREE.MeshLambertMaterial({ color: 0x8b9095 }), N);
     this.bits.frustumCulled = false; this.debris = Array.from({ length: N }, () => ({ life: 0, p: V(), v: V(), s: rand(5, 26) })); this.next = 0;
@@ -198,7 +235,7 @@ class City {
   /** Furnishes the act: props against walls, cables across gaps. The same rule runs in Unreal, so both versions match. */
   dress() {
     const roll = (r, c, k) => ((Math.imul(r + 7, 73856093) ^ Math.imul(c + 3, 19349663) ^ Math.imul(k + 1, 83492791)) >>> 0) % 1000, sets = {}, solid = (r, c) => { const d = this.get(r, c); return d && !d.gate && (d.hard || d.m === '#'); };
-    const add1 = (kind, p, yaw, stretch, wall) => { (sets[kind] ||= []).push({ p, yaw, stretch }); if (wall) (wall.props ||= []).push([kind, sets[kind].length - 1]); };
+    const add1 = (kind, p, yaw, stretch, wall) => { const key = kind + City.block(p.x, p.y); (sets[key] ||= []).push({ p, yaw, stretch }); if (wall) (wall.props ||= []).push([key, sets[key].length - 1]); };
     for (const c of this.cells) {
       if (!c.floor || c.wall || c.gate || c.cover || !this.act.map[c.r].includes('@')) continue;
       const cable = solid(c.r, c.c - 1) && !solid(c.r, c.c) && roll(c.r, c.c, 0) < (c.pocket ? 350 : 170);
@@ -209,16 +246,59 @@ class City {
       add1(kind, V(o.x + side[0] * 168, o.y + side[1] * 168), side[2], 1, this.get(c.r + side[0], c.c + side[1]));
     }
     for (const m of this.find('l')) { const o = this.pos(...m); for (const k of ['plant', 'leaves']) add1(k, V(o.x + 95, o.y + 40), 0, 1); }
-    this.stoves = (sets.stove || []).map(s => s.p); this.props = {}; const grey = { growth: .16, rubble: .3, sign: .3, bedroll: .2 };
-    for (const k in sets) {
-      const g = (grey[k] || .22) * this.act.look.stone, mat = k === 'leaves' ? FX.leaf() : k === 'bedroll' ? clothMat(g) : k === 'rubble' || k === 'growth' || k === 'cable' ? plainMat(k === 'cable' ? .05 : g) : metalMat(g);
-      const m = this.props[k] = new THREE.InstancedMesh(part('prop_' + k), mat, sets[k].length); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.userData.list = sets[k];
-      sets[k].forEach((s, i) => this.placeProp(k, i, true)); this.group.add(m);
+    this.stoves = Object.keys(sets).filter(k => k.startsWith('stove')).flatMap(k => sets[k].map(s => s.p)); const mats = {}; this.props = {}; const grey = { growth: .16, rubble: .3, sign: .3, bedroll: .2 };
+    for (const key in sets) {
+      const [k] = key.split('|'), g = (grey[k] || .22) * this.act.look.stone, mat = mats[k] ||= shaded(k === 'leaves' ? FX.leaf() : k === 'bedroll' ? clothMat(g) : k === 'rubble' || k === 'growth' || k === 'cable' ? plainMat(k === 'cable' ? .05 : g) : metalMat(g));
+      const m = this.props[key] = new THREE.InstancedMesh(part('prop_' + k), mat, sets[key].length); m.castShadow = m.receiveShadow = true; m.userData.list = sets[key];
+      sets[key].forEach((s, i) => this.placeProp(key, i, true)); m.computeBoundingSphere(); this.group.add(m);
+    }
+  }
+  /** Hangs the Blender skin on the plain walls: a piece at walking height, taller ones above it, a lip at every drop. The same rule runs in Unreal.
+   *  It is drawn in blocks of 8 rows by 10 columns, so that only the ones near the camera cost anything. */
+  clothe(G) {
+    const roll = (r, c, k) => ((Math.imul(r + 7, 73856093) ^ Math.imul(c + 3, 19349663) ^ Math.imul(k + 1, 83492791)) >>> 0) % 1000, sets = {};
+    const wallAt = (r, c) => { const d = this.get(r, c); return d && d.wallBox !== undefined && !d.gate ? d : null; }, shade = d => this.boxes[d.wallBox].g;
+    const put = (kind, x, y, z, yaw, tall, g, wall) => { const key = kind + City.block(x, y), list = sets[key] ||= []; list.push({ x, y, z, yaw, tall, g }); if (wall) (wall.skin ||= []).push([key, list.length - 1]); };
+    for (const c of this.cells) {
+      const o = this.pos(c.r, c.c), lined = this.act.map[c.r].includes('@');
+      if (c.cover) put('cover_skin', o.x, o.y, 0, 0, 1, G[3]);
+      if (c.wall && !c.gate) continue;
+      for (const [k, [x, y, yaw]] of [[1, 0, 180], [-1, 0, 0], [0, 1, -90], [0, -1, 90]].entries()) {
+        const w = wallAt(c.r + x, c.c + y);
+        if (!w) {      // a drop: the lip hangs on the floor's edge and faces out over it
+          const n = this.get(c.r + x, c.c + y); if (c.floor && n && n.m === ' ') put('edge_lip', o.x + x * 200, o.y + y * 200, 0, yaw + 180, 1, G[2]); continue;
+        }
+        const at = [o.x + x * 200, o.y + y * 200], g = shade(w), n = roll(c.r * 5 + k, c.c, 6), top = w.h;
+        if (c.floor && n < 860) put('face_' + FACES[roll((c.r / 3 | 0) * 3 + k, c.c / 2 | 0, 7) < 400 ? 0 : roll(c.r * 5 + k, c.c, 8) % FACES.length], ...at, 0, yaw, 1, g, w);
+        let z = 400; const kind = HIGHS[roll((c.r / 4 | 0) * 5 + k, c.c / 4 | 0, 9) % HIGHS.length];
+        for (let i = 0; z + 500 < Math.min(top, 3300); i++, z += 700) if (roll(c.r * 5 + k, c.c, 20 + i) < 780) { const name = roll(c.r * 5 + k, c.c, 30 + i) < 640 ? kind : HIGHS[roll(c.r * 5 + k, c.c, 40 + i) % HIGHS.length], tall = Math.min(1, (top - z) / 700); put('high_' + name, ...at, z, yaw, tall, g, w); if (name === 'slots') put('high_slots_glow', ...at, z, yaw, tall, 1, w); }
+        if (top < 3300) put('high_top', ...at, top - 4, yaw, 1, g, w);
+      }
+      if (lined && c.floor && !c.wall && c.r % 5 === 2 && wallAt(c.r, c.c - 1)) {      // steel across the street
+        let e = c.c; while (e < COLS && !wallAt(c.r, e)) e++; if (e - c.c <= 12 && e < COLS && roll(c.r, c.c, 11) < 620) for (let q = c.c; q < e; q++) put('truss_piece', o.x, (q - MID) * TILE, 820 + roll(c.r, c.c, 12) % 420, 0, 1, G[1]);
+      }
+    }
+    this.skins = {}; const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    for (const key in sets) {
+      const [kind] = key.split('|'), list = sets[key], lit = kind.endsWith('_glow'), m = this.skins[key] = new THREE.InstancedMesh(part(kind), lit ? (City.windows ||= new THREE.MeshBasicMaterial({ color: 0xaebccb })) : this.skinMaterial(), list.length);
+      m.userData = { skin: !lit, list }; m.castShadow = /ledge|boxes|mains|truss/.test(kind); m.receiveShadow = !lit;
+      list.forEach((s, i) => { this.placeSkin(key, i, true); if (!lit) { const g = s.g * (.92 + .16 * ((i * 37 % 11) / 11)); m.setColorAt(i, new THREE.Color(g * .96, g, g * 1.05)); } }); m.computeBoundingSphere(); this.group.add(m);
+    }
+  }
+  placeSkin(key, i, show) {
+    const m = this.skins[key], s = m.userData.list[i], k = show ? 1 : 0; m.setMatrixAt(i, new THREE.Matrix4().compose(toThree(s), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -s.yaw * D2R), new THREE.Vector3(k, k * s.tall, k))); m.instanceMatrix.needsUpdate = true;
+  }
+  /** Which block of the map a place is in, as the end of a name: |row|column. */
+  static block(x, y) { return '|' + Math.max(0, x / TILE / 8 | 0) + '|' + ((y / TILE + MID) / 10 | 0); }
+  /** Skips the blocks that are too far to matter. The plain textured walls behind them stay. */
+  cull(at) {
+    const reach = [3000, 4800, 8000][FX.level]; for (const all of [this.skins, this.props]) for (const key in all) {
+      const [, r, c] = key.split('|'), dx = Math.max(0, Math.abs((+r + .5) * 8 * TILE - at.x) - 4 * TILE), dy = Math.max(0, Math.abs((+c * 10 + 5 - MID) * TILE - at.y) - 5 * TILE); all[key].visible = Math.hypot(dx, dy) < (key.startsWith('high_slots_glow') || key.startsWith('truss') ? 2 : 1) * reach;
     }
   }
   placeProp(kind, i, show) {
     const m = this.props[kind], s = m.userData.list[i], q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -s.yaw * D2R), k = show ? 1 : 0;
-    m.setMatrixAt(i, new THREE.Matrix4().compose(toThree(s.p), q, new THREE.Vector3(kind === 'cable' ? s.stretch * k : k, k, k))); m.instanceMatrix.needsUpdate = true;
+    m.setMatrixAt(i, new THREE.Matrix4().compose(toThree(s.p), q, new THREE.Vector3(kind.startsWith('cable') ? s.stretch * k : k, k, k))); m.instanceMatrix.needsUpdate = true;
   }
   detail(base, top, G) {
     if (this.rng() < .35) this.box(add(base, V(0, 0, this.pick(600, top))), V(450, 450, this.pick(30, 110)), G[this.rng() * 4 | 0]);
@@ -234,12 +314,12 @@ class City {
     }
   }
   /** A large Blender piece stretched to fill a box. */
-  mega(name, c, s, grey) { ((this.kit ||= {})['mega_' + name] ||= []).push({ c, s, g: grey }); }
+  mega(name, c, s, grey) { name += `|${c.y > 0}|${name === 'span' || name === 'rib' ? 0 : Math.floor(c.x / 9000)}`; ((this.kit ||= {})['mega_' + name] ||= []).push({ c, s, g: grey }); if (/^(tower|stack)/.test(name)) (this.kit['mega_' + name.replace('|', '_glow|')] ||= []).push({ c, s, g: 1 }); }
   kitUp() {
-    this.kitMesh = Object.entries(this.kit || {}).map(([name, list]) => {
-      const m = new THREE.InstancedMesh(part(name), this.wallMaterial(), list.length), long = name === 'mega_span' || name === 'mega_rib', d = V(1000, long ? 10000 : 1000, name === 'mega_span' ? 1000 : 10000), k = new THREE.Matrix4(); m.frustumCulled = false;
+    this.kitMesh = Object.entries(this.kit || {}).map(([key, list]) => { const [name] = key.split('|');
+      const lit = name.endsWith('_glow'), m = new THREE.InstancedMesh(part(name), lit ? (City.windows ||= new THREE.MeshBasicMaterial({ color: 0xaebccb })) : this.wallMaterial(), list.length), long = name === 'mega_span' || name === 'mega_rib', d = V(1000, long ? 10000 : 1000, name === 'mega_span' ? 1000 : 10000), k = new THREE.Matrix4(); m.userData.stone = !lit;
       list.forEach((b, i) => { k.makeScale(b.s.y / d.y, b.s.z / d.z, b.s.x / d.x); k.setPosition(toThree(b.c)); m.setMatrixAt(i, k); m.setColorAt(i, new THREE.Color(b.g * .96, b.g, b.g * 1.05)); });
-      this.group.add(m); return m;
+      m.computeBoundingSphere(); this.group.add(m); return m;
     });
   }
   distance(G) {
@@ -352,9 +432,11 @@ City.glow();
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: City.halo, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: .55 }));
     s.scale.setScalar(900); s.position.copy(toThree(add(p, V(0, 0, 528)))); s.userData.home = home; this.group.add(s); (this.halos ||= []).push(s);
   }
+  /** For the Blender pieces that hang on the walls. */
+  skinMaterial() { return (City.mats ||= {})['skin' + this.act.look.walls + (FX.level ? 1 : 0)] ||= worldMaterial(this.act.look.walls, true); }
   wallMaterial() { return (City.mats ||= {})[this.act.look.walls + (FX.level ? 1 : 0)] ||= worldMaterial(this.act.look.walls); }
   /** Swaps materials when the detail setting changes. */
-  restyle() { for (const m of [this.boxMesh, this.farMesh, this.pipeMesh, ...this.kitMesh]) m.material = this.wallMaterial(); }
+  restyle() { for (const m of [this.boxMesh, this.farMesh, this.pipeMesh, ...this.kitMesh]) if (m.userData.stone !== false) m.material = this.wallMaterial(); for (const m of Object.values(this.skins || {})) if (m.userData.skin) m.material = this.skinMaterial(); }
   flush() {
     const make = (list, geo) => {
       const m = new THREE.InstancedMesh(geo, this.wallMaterial(), list.length); m.frustumCulled = false;
@@ -372,7 +454,7 @@ City.glow();
     const b = this.boxes[c.wallBox], base = this.pos(c.r, c.c), low = c.carved ? DOOR : c.gate ? 0 : c.hard ? -1600 : -100, h = c.h - low;
     const drop = c.gate ? (GATE + 110) * (1 - shutAmount) : 0;
     b.c = add(base, V(0, 0, low + h / 2 - drop)); b.s = V(TILE, TILE, h); b.show = !(c.carved && c.gate); this.draw(c.wallBox);
-    c.props?.forEach(([k, i]) => this.placeProp(k, i, !c.carved));
+    c.props?.forEach(([k, i]) => this.placeProp(k, i, !c.carved)); c.skin?.forEach(([k, i]) => this.placeSkin(k, i, !c.carved));
   }
 
   // ---- questions about the grid

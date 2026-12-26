@@ -7,6 +7,10 @@
 #include "CityGameMode.generated.h"
 
 class ACameraActor;
+class UMediaPlayer;
+class UMediaSoundComponent;
+class UMediaTexture;
+class UTexture;
 class ACityGenerator;
 class APartner;
 class ASafeguardUnit;
@@ -16,7 +20,7 @@ class UCitySave;
 class USoundWaveProcedural;
 enum class EUnitKind : uint8;
 
-enum class ECityPhase : uint8 { Title, Scene, Playing, Lost, ActDone, Ended };
+enum class ECityPhase : uint8 { Title, Film, Scene, Playing, Lost, ActDone, Ended };
 enum class ELoss : uint8 { Caught, Fell, ChildTaken, Burned };
 enum class EMenuPage : uint8 { None, Main, Pause, Settings, Acts, Controls, Credits, Records };
 enum class EMenuItem : uint8
@@ -25,7 +29,7 @@ enum class EMenuItem : uint8
 	Resume, Retry, ToTitle,
 	Volume, Sensitivity, InvertY, Brightness, Quality, Fullscreen,
 	Voices, Music, Credits, Records, Descend, Difficulty, Rebind, ResetKeys,
-	PlayAct, Back
+	PlayAct, Film, Back
 };
 
 /** What the difficulty setting changes. */
@@ -72,8 +76,13 @@ public:
 	const FString& GetLine() const { return Line; }
 	const FString& GetPrompt() const { return Prompt; }
 
+	/** The film's picture while it plays, or null. */
+	UTexture* GetFilm() const;
+
 	const FCityLevel& GetLevel() const;
 	void SkipScene();
+	bool IsLostToFall() const { return bLostToFall; }
+	bool IsScene(CityActs::EScene Kind) const { return Phase == ECityPhase::Scene && SceneKind == Kind; }
 	void CountShot() { ++ActShots; }
 	void CountThrow() { ++ActThrows; }
 	/** How the act went, for the end card. */
@@ -108,6 +117,10 @@ private:
 	void StartAct(int32 Index, int32 AtRest);
 	void FinishAct();
 	void CloseAct();
+	/** Plays the short film in Content/Movies. Goes on to act 1 or back to the title afterwards. */
+	void PlayFilm(bool bThenStart);
+	void TickFilm(float DeltaSeconds);
+	void EndFilm();
 	bool PlayScene(CityActs::EScene Scene);
 	void NextShot();
 	void EndScene();
@@ -144,6 +157,12 @@ private:
 	UPROPERTY() TObjectPtr<USoundWaveProcedural> Drone;
 	UPROPERTY() TObjectPtr<UCitySave> Save;
 	UPROPERTY() TObjectPtr<ACameraActor> SceneCamera;
+	UPROPERTY() TObjectPtr<UMediaPlayer> FilmPlayer;
+	UPROPERTY() TObjectPtr<UMediaTexture> FilmPicture;
+	UPROPERTY() TObjectPtr<UMediaSoundComponent> FilmSound;
+	float FilmTime = 0.f;
+	bool bFilmThenStart = false;
+	bool bLostToFall = false;
 
 	ECityPhase Phase = ECityPhase::Title;
 	EMenuPage Page = EMenuPage::Main;

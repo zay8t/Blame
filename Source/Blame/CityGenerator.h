@@ -57,7 +57,8 @@ struct FCityCell
 	UStaticMeshComponent* Gate = nullptr;   // gates move, so each is its own part. Kept alive by the actor
 	FCityPiece Wall;
 	FCityPiece Floor;
-	TArray<FCityPiece> Props;               // things leaning on this wall, hidden when it is cut
+	TArray<FCityPiece> Props;               // things leaning on this wall and the skin it wears, hidden when it is cut
+	int32 Shade = 2;                        // of the wall
 
 	/** Parts that slide into the floor: shifting walls and locked doors. */
 	bool IsGate() const { return Mark == TEXT('a') || Mark == TEXT('b') || Mark == TEXT('d'); }
@@ -179,6 +180,11 @@ private:
 	void AddDistantCity();
 	void AddDetail(int32 Row, int32 Col, FCityCell& Cell);
 	void AddProps(const CityActs::FAct& Act);
+	/** Hangs the Blender skin on the plain walls. */
+	void AddSkin(const CityActs::FAct& Act);
+	UMaterialInstanceDynamic* GetWindowSkin();
+	/** Adds one piece of skin to the batch of its block of the map, which is not drawn from far away. */
+	FCityPiece AddCladding(const FString& Name, int32 Shade, const FTransform& Where);
 	void AddLighting(const CityActs::FLook& ActLook);
 	void AddLamp(const FVector& At);
 	void AddPlant(const FVector& At);
@@ -200,6 +206,8 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Shades;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Builders;
 
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> WindowSkin;
+	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> Cladding;      // drawn only near the camera
 	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> BatchMeshes;   // keeps the batches alive
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Lamps;
 

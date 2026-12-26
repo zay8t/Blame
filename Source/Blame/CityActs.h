@@ -429,7 +429,9 @@ namespace CityActs
 		TEXT("Air University, Islamabad"), TEXT(""),
 		TEXT("#Based on the manga BLAME! by"), TEXT("Tsutomu Nihei"), TEXT(""),
 		TEXT("A non-commercial student fan work."), TEXT("Not made or approved by the rights holders."), TEXT(""),
-		TEXT("#Made with"), TEXT("Unreal Engine"), TEXT("Blender"), TEXT("three.js"), TEXT("eSpeak NG"), TEXT("Photoscans from Poly Haven (polyhaven.com)"), TEXT(""),
+		TEXT("#Made with"), TEXT("Unreal Engine"), TEXT("Blender"), TEXT("three.js"), TEXT("eSpeak NG"), TEXT("Photoscans from Poly Haven (polyhaven.com)"),
+		TEXT("Body shapes from MakeHuman (makehumancommunity.org)"), TEXT("Motion capture from mocap.cs.cmu.edu,"), TEXT("made with funding from NSF EIA-0196217"), TEXT("BVH conversion by Bruce Hahne"), TEXT(""),
+		TEXT("#Film and figures"), TEXT("The Last Lamp, an original short story"), TEXT("Its people and machines are the project's own designs"), TEXT(""),
 		TEXT("Code, models, music and placeholder voices"), TEXT("made with help from Claude, an AI by Anthropic"), TEXT(""),
 		TEXT("Thank you for walking."),
 	};

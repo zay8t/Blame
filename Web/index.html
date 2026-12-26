@@ -22,6 +22,7 @@ button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 <style>
 #view{width:100%;height:100%;display:block}
 #vignette{pointer-events:none;background:radial-gradient(ellipse at 50% 48%,transparent 42%,#0009 100%)}
+#film{width:100%;height:100%;object-fit:contain;background:#000}
 #fade{pointer-events:none;background:#000;opacity:0}
 #menu{display:flex;flex-direction:column;justify-content:safe center;overflow-y:auto;padding:calc(20px + env(safe-area-inset-top)) max(7vw,24px,env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(7vw,24px,env(safe-area-inset-left));background:linear-gradient(90deg,#0b0d0fc0 0,#0b0d0f66 44%,transparent 82%)}
 #menu.solid{background:#0b0d0fd9}
@@ -49,6 +50,7 @@ h2{margin:0 0 14px;font-size:42px;line-height:1.05;font-weight:700}
 <div id="vignette" class="full"></div>
 <div id="fade" class="full"></div>
 <div class="bar" style="top:0"></div><div class="bar" style="bottom:0"></div>
+<video id="film" class="full" src="film.mp4" preload="none" playsinline hidden></video>
 <div id="credits" class="full" hidden><div></div></div>
 <div id="menu" class="full"><h1>BLAME!</h1><p id="load">an adaptation. Loading the City</p></div>
 
@@ -91,6 +93,7 @@ h2{margin:0 0 14px;font-size:42px;line-height:1.05;font-weight:700}
 <script src="levels.js"></script>
 <script src="textures.js"></script>
 <script src="models.js"></script>
+<script src="moves.js"></script>
 <script src="voices.js" async></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 <script src="effects.js"></script>

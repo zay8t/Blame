@@ -17,6 +17,9 @@
 #include "GameFramework/PlayerStart.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "MediaPlayer.h"
+#include "MediaSoundComponent.h"
+#include "MediaTexture.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Sound/SoundWaveProcedural.h"
@@ -424,6 +427,87 @@ void ACityGameMode::CloseAct()
 	WriteSave();
 }
 
+// ---------------------------------------------------------------- the film
+
+void ACityGameMode::PlayFilm(bool bThenStart)
+{
+	bFilmThenStart = bThenStart;
+	const FString Path = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("Movies/TheLastLamp.mp4"));
+	if (!FPaths::FileExists(Path))
+	{
+		EndFilm();
+		return;
+	}
+	if (!FilmPlayer)
+	{
+		FilmPlayer = NewObject<UMediaPlayer>(this);
+		FilmPlayer->PlayOnOpen = true;
+		FilmPicture = NewObject<UMediaTexture>(this);
+		FilmPicture->AutoClear = true;
+		FilmPicture->SetMediaPlayer(FilmPlayer);
+		FilmPicture->UpdateResource();
+		FilmSound = NewObject<UMediaSoundComponent>(this);
+		FilmSound->SetMediaPlayer(FilmPlayer);
+		FilmSound->bAllowSpatialization = false;
+		FilmSound->RegisterComponent();
+	}
+	FilmSound->SetVolumeMultiplier(Save->Volume / 10.f);
+	FilmSound->Start();
+	OpenPage(EMenuPage::None);
+	Line.Reset();
+	LineTime = 0.f;
+	FilmTime = 0.f;
+	PhaseTime = 0.f;
+	Phase = ECityPhase::Film;
+	if (!FilmPlayer->OpenFile(Path))
+	{
+		EndFilm();
+	}
+}
+
+/** Goes on when the film ends, fails, or never starts. */
+void ACityGameMode::TickFilm(float DeltaSeconds)
+{
+	Prompt = PhaseTime > 1.5f && PhaseTime < 7.f ? TEXT("Enter  skip") : TEXT("");
+	if (FilmPlayer->IsReady())
+	{
+		FilmTime += DeltaSeconds;
+		if (FilmTime >= FilmPlayer->GetDuration().GetTotalSeconds() - 0.1)
+		{
+			EndFilm();
+		}
+	}
+	else if (FilmPlayer->HasError() || PhaseTime > 5.f)
+	{
+		EndFilm();
+	}
+}
+
+void ACityGameMode::EndFilm()
+{
+	if (FilmPlayer)
+	{
+		FilmPlayer->Close();
+		FilmSound->Stop();
+	}
+	Fade = 1.f;
+	Phase = ECityPhase::Title;
+	PhaseTime = 0.f;
+	if (bFilmThenStart)
+	{
+		StartAct(0, -1);
+	}
+	else
+	{
+		OpenPage(EMenuPage::Main);
+	}
+}
+
+UTexture* ACityGameMode::GetFilm() const
+{
+	return Phase == ECityPhase::Film && FilmPlayer && FilmPlayer->IsReady() ? FilmPicture : nullptr;
+}
+
 // ---------------------------------------------------------------- cutscenes
 
 bool ACityGameMode::PlayScene(CityActs::EScene Scene)
@@ -508,9 +592,17 @@ void ACityGameMode::TickScene(float DeltaSeconds)
 void ACityGameMode::SkipScene()
 {
 	// Not in the first moment, when keys may still be held from before.
-	if (Phase == ECityPhase::Scene && Page == EMenuPage::None && PhaseTime > 0.5f)
+	if (Page != EMenuPage::None || PhaseTime < 0.5f)
+	{
+		return;
+	}
+	if (Phase == ECityPhase::Scene)
 	{
 		EndScene();
+	}
+	else if (Phase == ECityPhase::Film)
+	{
+		EndFilm();
 	}
 }
 
@@ -766,6 +858,7 @@ void ACityGameMode::PlayerCaught(ELoss Reason)
 		return;
 	}
 	Phase = ECityPhase::Lost;
+	bLostToFall = Reason == ELoss::Fell;
 	++ActDeaths;
 	if (const AWanderer* Fallen = GetWanderer())
 	{
@@ -808,6 +901,7 @@ void ACityGameMode::TryRest()
 	bool bOpened = false;
 	if (Player && City->ThrowSwitch(Player->GetActorLocation(), bOpened))
 	{
+		Player->PlayThrow(0.4f, 0.9f, 1.1f);
 		const int32 Left = City->CountSwitches(false);
 		if (bOpened)
 		{
@@ -853,6 +947,7 @@ void ACityGameMode::TakeFinds(AWanderer* Player)
 	if (Player->NeedsCharge() && City->TakeFind(At, TEXT('g')) >= 0)
 	{
 		Player->AddCharge();
+		Player->Gesture(CityMoves::EMove::Look, 0.02f, 0.5f, 1.6f, 0.25f);
 		CityAudio::Play2D(GetWorld(), ECitySound::Rest, 0.5f);
 		if (LineTime <= 0.f)
 		{
@@ -863,6 +958,7 @@ void ACityGameMode::TakeFinds(AWanderer* Player)
 	const int32 Record = LineTime <= 0.f ? City->TakeFind(At, TEXT('i')) : -1;
 	if (Record >= 0 && Record < GetAct().RecordCount)
 	{
+		Player->Gesture(CityMoves::EMove::Look, 0.05f, 0.75f, 1.f, 0.3f);
 		Say(GetAct().Records[Record], 6.f);
 		Save->Records[ActIndex] |= 1 << Record;
 		WriteSave();
@@ -1092,6 +1188,9 @@ void ACityGameMode::Tick(float DeltaSeconds)
 	float WantFade = 0.f;
 	switch (Phase)
 	{
+	case ECityPhase::Film:
+		TickFilm(DeltaSeconds);
+		break;
 	case ECityPhase::Scene:
 		TickScene(DeltaSeconds);
 		break;
@@ -1110,6 +1209,10 @@ void ACityGameMode::Tick(float DeltaSeconds)
 		else if (PhaseTime > 2.6f)
 		{
 			ReturnToCheckpoint();
+			if (AWanderer* Risen = GetWanderer(); Risen && !bLostToFall)
+			{
+				Risen->Gesture(CityMoves::EMove::GetUp, 0.f, 1.f, 1.5f, 0.01f);
+			}
 			Phase = ECityPhase::Playing;
 			PhaseTime = 0.f;
 			if (IsDeep())
@@ -1194,6 +1297,7 @@ TArray<FMenuEntry> ACityGameMode::GetMenu() const
 			Put(EMenuItem::Continue, FString::Printf(TEXT("Continue  (act %d)"), Save->Act + 1));
 		}
 		Put(EMenuItem::NewGame, TEXT("New game"));
+		Put(EMenuItem::Film, TEXT("Watch the film"));
 		Put(EMenuItem::Acts, TEXT("Acts"));
 		Put(EMenuItem::Records, TEXT("Records"));
 		if (Save && Save->HighestAct > 0)
@@ -1359,7 +1463,7 @@ void ACityGameMode::TogglePause()
 			OpenPage(EMenuPage::Pause);
 			SetFrozen(true);
 		}
-		else if (Phase == ECityPhase::Ended && PhaseTime > 14.f)
+		else if (Phase == ECityPhase::Film || (Phase == ECityPhase::Ended && PhaseTime > 14.f))
 		{
 			MenuAccept();
 		}
@@ -1443,7 +1547,8 @@ void ACityGameMode::MenuAccept()
 	switch (Entry.Item)
 	{
 	case EMenuItem::Continue: StartAct(Save->Act, Save->RestIndex); break;
-	case EMenuItem::NewGame:  StartAct(0, -1); break;
+	case EMenuItem::NewGame:  PlayFilm(true); break;
+	case EMenuItem::Film:     PlayFilm(false); break;
 	case EMenuItem::PlayAct:
 		SetFrozen(false);
 		StartAct(Entry.Value, -1);

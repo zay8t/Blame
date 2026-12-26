@@ -13,6 +13,9 @@ TILE_CM = 800.0     # one repeat of the concrete covers 8 metres
 PLAIN = False       # set True for the simple materials only, if the detailed ones ever show as grey checkers
 BRIGHTEN = 1.7      # the textures are mid grey, so this keeps the tint close to its real value
 
+# Blender paints dirt and hollows on the points of each model. 0.8 is plain. Engine shapes have no paint and read as 1.
+WORN = "return Painted.r > 0.995 ? 1.0 : Painted.r * 1.25;"
+
 lib = unreal.MaterialEditingLibrary
 assets = unreal.EditorAssetLibrary
 
@@ -106,8 +109,17 @@ def build(name, texture, roughness, metallic, world_aligned, floor=None):
     lifted = node(unreal.MaterialExpressionMultiply, -200, 100)
     link(grey, lifted, "A")
     link(bright, lifted, "B")
+    worn = node(unreal.MaterialExpressionCustom, -400, 420)
+    pin = unreal.CustomInput()
+    pin.set_editor_property("input_name", "Painted")
+    for key, value in dict(code=WORN, output_type=unreal.CustomMaterialOutputType.CMOT_FLOAT1, inputs=[pin]).items():
+        worn.set_editor_property(key, value)
+    link(node(unreal.MaterialExpressionVertexColor, -600, 420), worn, "Painted")
+    shaded = node(unreal.MaterialExpressionMultiply, -120, 0)
+    link(lifted, shaded, "A")
+    link(worn, shaded, "B")
     colour = node(unreal.MaterialExpressionMultiply, -50, 0)
-    link(lifted, colour, "A")
+    link(shaded, colour, "A")
     link(tint, colour, "B")
     lib.connect_material_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR)
 
@@ -239,6 +251,9 @@ class Sheet:
     def vector(self, name, value):
         return self.add(unreal.MaterialExpressionVectorParameter, parameter_name=name, default_value=value)
 
+    def worn(self):
+        return self.code(WORN, 1, Painted=self.add(unreal.MaterialExpressionVertexColor))
+
     def number(self, value):
         return self.add(unreal.MaterialExpressionConstant, r=value)
 
@@ -299,7 +314,7 @@ def stone(name, texture, floor, scan, floor_scan):
     bumps = m.code(BUMPS, 3, S=surface, P=world, N=normal, Side=side, Floor=ground, Time=time, D0=m.four("Drop0", far), D1=m.four("Drop1", far), D2=m.four("Drop2", far), D3=m.four("Drop3", far), **scans)
     water = m.pick(surface, "a")
     shade = m.times(m.times(m.pick(surface, "b"), m.number(BRIGHTEN * 1.15)), m.mix(1.0, 0.35, water))
-    m.out(BASE_COLOR=m.times(shade, m.vector("Color", GREY)), ROUGHNESS=m.mix(0.86, 0.05, water), NORMAL=bumps)
+    m.out(BASE_COLOR=m.times(m.times(shade, m.worn()), m.vector("Color", GREY)), ROUGHNESS=m.mix(0.86, 0.05, water), NORMAL=bumps)
     m.save()
 
 
@@ -307,7 +322,7 @@ def flake(name, texture):
     # Python cannot reach the two clear coat pins. Left alone they mean a full, smooth coat, which is what this needs.
     m = Sheet(name, shading_model=unreal.MaterialShadingModel.MSM_CLEAR_COAT)
     picture = m.add(unreal.MaterialExpressionTextureSample, texture=texture)
-    colour = m.times(m.times(picture, m.number(BRIGHTEN)), m.vector("Color", GREY))
+    colour = m.times(m.times(m.times(picture, m.number(BRIGHTEN)), m.worn()), m.vector("Color", GREY))
     flakes = m.code(FLAKES, 3, UV=m.add(unreal.MaterialExpressionTextureCoordinate))
     m.out(BASE_COLOR=colour, METALLIC=m.number(0.75), ROUGHNESS=m.number(0.4), NORMAL=flakes)
     m.save()
@@ -331,6 +346,12 @@ def haze(name):
     m = Sheet(name, blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, shading_model=unreal.MaterialShadingModel.MSM_UNLIT, refraction_method=unreal.RefractionMode.RM_INDEX_OF_REFRACTION)
     bend = m.code(HAZE, 1, P=m.world(), N=m.add(unreal.MaterialExpressionVertexNormalWS), V=m.add(unreal.MaterialExpressionCameraVectorWS), Time=m.add(unreal.MaterialExpressionTime), Strength=m.scalar("Strength", 0.7))
     m.out(EMISSIVE_COLOR=m.number(0.0), OPACITY=m.number(0.0), REFRACTION=bend)
+    m.save()
+
+
+def light(name):
+    m = Sheet(name, shading_model=unreal.MaterialShadingModel.MSM_UNLIT)
+    m.out(EMISSIVE_COLOR=m.times(m.vector("Color", GREY), m.number(3.0)))
     m.save()
 
 
@@ -374,6 +395,10 @@ def model_options():
     data = ui.get_editor_property("static_mesh_import_data")
     for key, value in dict(combine_meshes=True, auto_generate_collision=False, normal_import_method=unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS).items():
         data.set_editor_property(key, value)
+    try:
+        data.set_editor_property("vertex_color_import_option", unreal.VertexColorImportOption.REPLACE)
+    except Exception as problem:
+        unreal.log_warning("Painted shades: {}".format(problem))
     return ui
 
 
@@ -418,6 +443,7 @@ attempt("M_Flake", lambda: flake("M_Flake", metal))
 attempt("M_Leaf", lambda: leaf("M_Leaf"))
 attempt("M_Smoke", lambda: smoke("M_Smoke"))
 attempt("M_Haze", lambda: haze("M_Haze"))
+attempt("M_Light", lambda: light("M_Light"))
 # The older FBX importer follows the options above exactly.
 unreal.SystemLibrary.execute_console_command(None, "Interchange.FeatureFlags.Import.FBX 0")
 import_folder("Models", ".fbx", "", model_options)
@@ -425,5 +451,5 @@ import_folder("Voices", ".wav", "V_")
 import_folder("Sounds", ".wav", "S_")
 import_folder("Music", ".wav", "T_")
 # Prepare.bat looks for this file, so it runs again when the number changes.
-with open(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "City", "made-8.txt"), "w") as mark:
+with open(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "City", "made-9.txt"), "w") as mark:
     mark.write("Made by Tools/Unreal/make_materials.py")

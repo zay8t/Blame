@@ -2,6 +2,7 @@
 #include "CityAudio.h"
 #include "CityGameMode.h"
 #include "CityGenerator.h"
+#include "SafeguardUnit.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
@@ -10,6 +11,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -220,7 +222,7 @@ void AWanderer::ToggleSneak()
 
 void AWanderer::StartFire()
 {
-	if (Mode && Mode->GetPhase() == ECityPhase::Scene)
+	if (Mode && (Mode->GetPhase() == ECityPhase::Scene || Mode->GetPhase() == ECityPhase::Film))
 	{
 		Mode->SkipScene();
 	}
@@ -259,10 +261,34 @@ void AWanderer::Throw()
 		bBoltFlying = true;
 		Bolt->SetVisibility(true);
 		Mode->CountThrow();
+		PlayThrow(0.42f, 0.95f, 1.5f);
 	}
 }
 
 /** The bolt flies until it hits something. Everything near that place hears it. */
+void AWanderer::Gesture(CityMoves::EMove Move, float From, float To, float Speed, float Quick)
+{
+	Figure.Play(Move, From, To, Speed, false, true, Quick);
+}
+
+void AWanderer::PlayThrow(float From, float To, float Speed)
+{
+	Figure.Play(CityMoves::EMove::Throw, From, To, Speed, true, false, 0.06f);
+}
+
+/** True while something is chasing the player close by. */
+bool AWanderer::IsHunted() const
+{
+	for (TActorIterator<ASafeguardUnit> It(GetWorld()); It; ++It)
+	{
+		if (It->GetState() == EUnitState::Chase && FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 2600.f)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 void AWanderer::TickBolt(float DeltaSeconds)
 {
 	ThrowCooldown -= DeltaSeconds;
@@ -403,11 +429,32 @@ void AWanderer::Tick(float DeltaSeconds)
 	// Pose the body, then put the weapon in the right hand.
 	const float Aim = bCharging || BeamLife > 0.f ? 1.f : 0.f;
 	const float AimPitch = FRotator::NormalizeAxis(GetControlRotation().Pitch);
-	Figure.Animate(GetVelocity().Size2D(), bSneaking ? 1.f : 0.f, Aim, AimPitch, !IsOnGround(), DeltaSeconds);
+	const ECityPhase Now = Mode->GetPhase();
+	if (Now != LastPhase)
+	{
+		if (Now == ECityPhase::Lost)
+		{
+			Figure.Stop();
+		}
+		else if (Mode->IsScene(CityActs::EScene::Intro))
+		{
+			Gesture(CityMoves::EMove::Look, 0.f, 1.f, 0.8f, 0.4f);      // wakes, and looks around
+		}
+		LastPhase = Now;
+	}
+	Figure.Scared = Mode->IsScene(CityActs::EScene::Reveal) || (Mode->IsPlaying() && IsHunted()) ? 1.f : 0.f;
+	if (Now == ECityPhase::Lost && !Mode->IsLostToFall())
+	{
+		Figure.Lie(DeltaSeconds);
+	}
+	else
+	{
+		Figure.Animate(GetVelocity().Size2D(), bSneaking ? 1.f : 0.f, Aim, AimPitch, !IsOnGround(), DeltaSeconds);
+	}
 	if (Figure.Elbow[1])
 	{
 		const FTransform Hand = Figure.Elbow[1]->GetComponentTransform();
-		const FVector Grip = Hand.TransformPosition(FVector(0.f, 0.f, -30.f));
+		const FVector Grip = Hand.TransformPosition(FVector(0.f, 0.f, -34.f));
 		const FVector Forearm = Hand.TransformVectorNoScale(FVector(0.f, 0.f, -1.f));
 		const FVector Forward = Aim > 0.f ? GetControlRotation().Vector() : FMath::Lerp(Forearm, GetActorForwardVector(), 0.35f).GetSafeNormal();
 		Weapon->SetWorldLocationAndRotation(Grip + Forward * 14.f, Forward.Rotation());
@@ -519,7 +566,7 @@ void AWanderer::DrawGlow(float DeltaSeconds)
 	// Remaining charges are bars of light on the weapon. There is no HUD counter.
 	for (int32 i = 0; i < Charges; ++i)
 	{
-		const FVector At = Weapon->GetComponentLocation() + Ahead * (-9.f + 5.4f * i) + Up * 7.f;
+		const FVector At = Weapon->GetComponentLocation() + Ahead * (11.f - 5.4f * i) + Up * 14.9f;
 		const float Bright = 0.5f + 0.5f * Heat;
 		Glow->DrawLine(At - Side, At + Side, FLinearColor(Bright, Bright, Bright), SDPG_World, 1.6f, 0.f);
 	}

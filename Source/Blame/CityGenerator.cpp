@@ -131,6 +131,7 @@ void ACityGenerator::Build(const CityActs::FAct& Act)
 				}
 				else
 				{
+					Cell.Shade = Shade;
 					Cell.Wall = AddPiece(Base, FVector(TileSize), Shade, true);
 				}
 				PlaceWall(FIntPoint(Row, Col), Cell);
@@ -159,6 +160,7 @@ void ACityGenerator::Build(const CityActs::FAct& Act)
 	AddFoundations(Act);
 	AddDistantCity();
 	AddProps(Act);
+	AddSkin(Act);
 	AddHazard(Act);
 	FlushBatches();
 	AddLighting(Act.Look);
@@ -298,6 +300,11 @@ void ACityGenerator::AddMega(const TCHAR* Name, const FVector& Center, const FVe
 		const FVector Drawn(1000.f, bLong ? 10000.f : 1000.f, Kind == TEXT("mega_span") ? 1000.f : 10000.f);
 		const FVector Scale(Size.X / Drawn.X, Size.Y / Drawn.Y, Size.Z / Drawn.Z);
 		AddToBatch(FString::Printf(TEXT("%s%d"), Name, Shade), Mesh, Shades[Shade], false, false, FTransform(FRotator::ZeroRotator, Center, Scale));
+		UStaticMesh* Windows = CityLook::Has(CityLook::ESurface::Light) ? CityLook::Model(Kind + TEXT("_glow")) : nullptr;
+		if (Windows)
+		{
+			AddToBatch(Kind + TEXT("_glow"), Windows, GetWindowSkin(), false, false, FTransform(FRotator::ZeroRotator, Center, Scale));
+		}
 	}
 	else if (Kind != TEXT("mega_rib"))
 	{
@@ -1085,6 +1092,147 @@ void ACityGenerator::AddProps(const CityActs::FAct& Act)
 	}
 }
 
+UMaterialInstanceDynamic* ACityGenerator::GetWindowSkin()
+{
+	if (!WindowSkin)
+	{
+		WindowSkin = CityLook::Paint(this, CityLook::ESurface::Light, FLinearColor(0.62f, 0.74f, 0.73f));
+	}
+	return WindowSkin;
+}
+
+FCityPiece ACityGenerator::AddCladding(const FString& Name, int32 Shade, const FTransform& Where)
+{
+	const bool bLit = Name.EndsWith(TEXT("_glow"));
+	UStaticMesh* Mesh = !bLit || CityLook::Has(CityLook::ESurface::Light) ? CityLook::Model(Name) : nullptr;
+	if (!Mesh)
+	{
+		return FCityPiece();
+	}
+	// One batch for every 8 rows by 10 columns, so that only the ones near the camera cost anything.
+	const FVector At = Where.GetLocation();
+	const int32 Row = FMath::Max(0, FMath::FloorToInt(At.X / TileSize / 8.f));
+	const int32 Col = FMath::FloorToInt((At.Y / TileSize + MidCol) / 10.f);
+	const FString Key = FString::Printf(TEXT("%s|%d|%d|%d"), *Name, Shade, Row, Col);
+	const bool bNew = !BatchNames.Find(Key);
+	const bool bShadow = Name == TEXT("high_ledge") || Name == TEXT("high_boxes") || Name == TEXT("high_mains") || Name == TEXT("truss_piece");
+	const FCityPiece Piece = AddToBatch(Key, Mesh, bLit ? GetWindowSkin() : Shades[Shade].Get(), false, bShadow, Where);
+	if (bNew)
+	{
+		UInstancedStaticMeshComponent* Drawn = Batches[Piece.Batch].Mesh;
+		Drawn->ComponentTags.Add(bLit || Name == TEXT("truss_piece") ? TEXT("Far") : TEXT("Near"));
+		Drawn->SetCullDistances(0, 9000);
+		Cladding.Add(Drawn);
+	}
+	return Piece;
+}
+
+/** A piece at walking height, taller ones above it, a lip at every drop. The same rule runs in the browser version (clothe in Web/city.js). */
+void ACityGenerator::AddSkin(const CityActs::FAct& Act)
+{
+	const auto Roll = [](int32 Row, int32 Col, uint32 Salt)
+	{
+		return static_cast<int32>(((static_cast<uint32>(Row + 7) * 73856093u) ^ (static_cast<uint32>(Col + 3) * 19349663u) ^ ((Salt + 1u) * 83492791u)) % 1000u);
+	};
+	const auto WallAt = [this](int32 Row, int32 Col)
+	{
+		FCityCell* Data = FindMutable(FIntPoint(Row, Col));
+		return Data && Data->Wall.IsSet() ? Data : nullptr;
+	};
+	const auto Put = [this](const FString& Name, int32 Shade, const FVector& At, float Yaw, float Tall)
+	{
+		return AddCladding(Name, Shade, FTransform(FRotator(0.f, Yaw, 0.f), At, FVector(1.f, 1.f, Tall)));
+	};
+	static const TCHAR* const Faces[] = { TEXT("face_plate"), TEXT("face_door"), TEXT("face_pipes"), TEXT("face_duct"), TEXT("face_ribs"), TEXT("face_conduit") };
+	static const TCHAR* const Highs[] = { TEXT("high_frames"), TEXT("high_slots"), TEXT("high_louvres"), TEXT("high_ledge"), TEXT("high_mains"), TEXT("high_boxes") };
+	struct FSide { int32 Row; int32 Col; float Yaw; };
+	static const FSide Sides[] = { { 1, 0, 180.f }, { -1, 0, 0.f }, { 0, 1, -90.f }, { 0, -1, 90.f } };
+
+	for (int32 Row = 0; Row < Rows; ++Row)
+	{
+		const bool bRoom = FString(Act.Lines[Row]).Contains(TEXT("@"));
+		for (int32 Col = 0; Col < CityActs::Width; ++Col)
+		{
+			const FCityCell& Cell = Cells[Row * CityActs::Width + Col];
+			const FVector Base = CellToWorld(FIntPoint(Row, Col));
+			if (Cell.bCover)
+			{
+				Put(TEXT("cover_skin"), 3, Base, 0.f, 1.f);
+			}
+			if (Cell.bWall && !Cell.IsGate())
+			{
+				continue;
+			}
+			for (int32 k = 0; k < 4; ++k)
+			{
+				const FSide& Side = Sides[k];
+				const FVector At = Base + FVector(Side.Row * 200.f, Side.Col * 200.f, 0.f);
+				FCityCell* Wall = WallAt(Row + Side.Row, Col + Side.Col);
+				if (!Wall)
+				{
+					// A drop: the lip hangs on the floor's edge and faces out over it.
+					const FCityCell* Next = Find(FIntPoint(Row + Side.Row, Col + Side.Col));
+					if (Cell.bFloor && Next && Next->Mark == TEXT(' '))
+					{
+						Put(TEXT("edge_lip"), 2, At, Side.Yaw + 180.f, 1.f);
+					}
+					continue;
+				}
+				const auto Hang = [&Put, Wall, &At, &Side](const FString& Name, float Z, float Tall)
+				{
+					const FCityPiece Piece = Put(Name, Wall->Shade, At + FVector(0.f, 0.f, Z), Side.Yaw, Tall);
+					if (Piece.IsSet())
+					{
+						Wall->Props.Add(Piece);
+					}
+				};
+				const int32 Salted = Row * 5 + k;
+				const float Top = Wall->WallHeight;
+				if (Cell.bFloor && Roll(Salted, Col, 6) < 860)
+				{
+					Hang(Faces[Roll((Row / 3) * 3 + k, Col / 2, 7) < 400 ? 0 : Roll(Salted, Col, 8) % 6], 0.f, 1.f);
+				}
+				const int32 Kind = Roll((Row / 4) * 5 + k, Col / 4, 9) % 6;
+				float Z = 400.f;
+				for (int32 i = 0; Z + 500.f < FMath::Min(Top, 3300.f); ++i, Z += 700.f)
+				{
+					if (Roll(Salted, Col, 20 + i) >= 780)
+					{
+						continue;
+					}
+					const int32 Storey = Roll(Salted, Col, 30 + i) < 640 ? Kind : Roll(Salted, Col, 40 + i) % 6;
+					const float Tall = FMath::Min(1.f, (Top - Z) / 700.f);
+					Hang(Highs[Storey], Z, Tall);
+					if (Storey == 1)
+					{
+						Hang(TEXT("high_slots_glow"), Z, Tall);
+					}
+				}
+				if (Top < 3300.f)
+				{
+					Hang(TEXT("high_top"), Top - 4.f, 1.f);
+				}
+			}
+			if (bRoom && Cell.bFloor && !Cell.bWall && Row % 5 == 2 && WallAt(Row, Col - 1))
+			{
+				// Steel across the street.
+				int32 End = Col;
+				while (End < CityActs::Width && !WallAt(Row, End))
+				{
+					++End;
+				}
+				if (End - Col <= 12 && End < CityActs::Width && Roll(Row, Col, 11) < 620)
+				{
+					for (int32 q = Col; q < End; ++q)
+					{
+						Put(TEXT("truss_piece"), 1, FVector(Base.X, (q - MidCol) * TileSize, 820.f + Roll(Row, Col, 12) % 420), 0.f, 1.f);
+					}
+				}
+			}
+		}
+	}
+}
+
 void ACityGenerator::AddLighting(const CityActs::FLook& ActLook)
 {
 	// The light that casts shadows, in four cascades: sharp near the player, softer far away. Its beams show in the haze.
@@ -1174,6 +1322,13 @@ void ACityGenerator::SetQuality(int32 Level)
 		S.ReflectionMethod = Level >= 3 ? EReflectionMethod::Lumen : (Level >= 1 ? EReflectionMethod::ScreenSpace : EReflectionMethod::None);
 		S.DynamicGlobalIlluminationMethod = Level >= 3 ? EDynamicGlobalIlluminationMethod::Lumen : EDynamicGlobalIlluminationMethod::None;
 		S.MotionBlurAmount = Level >= 2 ? 0.4f : 0.f;
+	}
+	// How far away the walls wear their skin. The plain walls behind it are always drawn.
+	const int32 Reach = Level >= 3 ? 12000 : (Level == 2 ? 8000 : (Level == 1 ? 4800 : 3000));
+	for (UInstancedStaticMeshComponent* Drawn : Cladding)
+	{
+		const int32 Far = Drawn->ComponentHasTag(TEXT("Far")) ? Reach * 2 : Reach;
+		Drawn->SetCullDistances(Far - 600, Far);
 	}
 	// Shadows from every lamp are beautiful and slow.
 	for (UPointLightComponent* Lamp : Lamps)

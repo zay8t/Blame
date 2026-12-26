@@ -26,6 +26,8 @@ Read README.md first. The twelve acts, enemies, partners, cutscenes, voices, dif
 - Map marks added for the larger City: `w` sentry, `g` charge cell, `i` record, `v` vent, `e` Listener, `k` switch. An act's `EHazard` is Wind, Tide or Dark. Boxes are drawn in batches, so move them with MovePiece, not by component.
 - Models come from Tools/Blender/make_models.py, voices from Tools/make_voices.mjs, textures from Tools/make_textures.py. Tools/Unreal/make_materials.py imports them.
 - Web/ is the browser version. Run Tools/export_web.py after changing levels, models, voices or sounds. Keep numbers in Web/game.js matched to Source/Blame.
+- Bodies are built by Tools/Blender/people.py, wall pieces by Tools/Blender/city.py, and motion capture by Tools/make_moves.py (CityMoves.h and Web/moves.js). Keep FCityFigure (CityLook.cpp) and Figure (Web/city.js) the same, and AddSkin (CityGenerator.cpp) and clothe (Web/city.js) the same.
+- The opening film is an original short story. Tools/Blender/make_film.py renders it and Tools/cut_film.py cuts it. Keep the film and all figures original designs.
 - High-end drawing is in Web/effects.js (browser) and Tools/Unreal/make_materials.py (Unreal). README.md lists each effect. Every detailed Unreal material has a plain fallback, so keep that.
 - The endless descent joins stretches made by Tools/grow_city.py. Keep MakeFloor (CityGameMode.cpp) and makeFloor (Web/game.js) the same.
 - Playtest reports give the act, time and tile of each death. Use them before changing difficulty.

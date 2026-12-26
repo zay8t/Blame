@@ -5,6 +5,7 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
+#include "Engine/Texture.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 
@@ -97,6 +98,19 @@ void ACityHUD::DrawHUD()
 	if (Player && Player->IsMapHeld() && Mode->IsPlaying() && Mode->GetCity())
 	{
 		DrawSketchMap(Mode->GetCity());
+	}
+	if (Mode->GetPhase() == ECityPhase::Film)
+	{
+		// The film is 2.35 to 1. It fills the width and leaves black above and below.
+		DrawRect(FLinearColor::Black, 0.f, 0.f, W, H);
+		if (UTexture* Film = Mode->GetFilm())
+		{
+			const float Tall = FMath::Min(H, W * 354.f / 832.f);
+			const float Wide = Tall * 832.f / 354.f;
+			DrawTexture(Film, (W - Wide) * 0.5f, (H - Tall) * 0.5f, Wide, Tall, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, BLEND_Opaque);
+		}
+		DrawCentred(Mode->GetPrompt(), H * 0.945f, 0.8f, 0.5f);
+		return;
 	}
 	if (Mode->GetFade() > 0.f)
 	{

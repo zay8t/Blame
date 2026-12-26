@@ -17,6 +17,8 @@ public:
 	UPROPERTY() int32 HighestAct = 0;
 	/** Records read in each act, one bit each. */
 	UPROPERTY() TArray<int32> Records;
+	/** Fastest whole run of each act in seconds. 0 means none yet. */
+	UPROPERTY() TArray<float> BestSeconds;
 
 	// Settings run from 0 to 10, except Quality (0 low to 3 epic).
 	UPROPERTY() int32 Volume = 8;

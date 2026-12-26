@@ -2,7 +2,7 @@
 
 The game makes its sounds in code until you add recordings. Save a mono .wav here with one of these names, and it is used instead:
 
-`step` `click` `shriek` `down` `scrape` `charge` `blast` `rumble` `impact` `scan` `rest` `gust` `steam` `tide` `switch`
+`step` `click` `shriek` `down` `scrape` `charge` `blast` `rumble` `impact` `scan` `rest` `gust` `steam` `tide` `switch` `bolt`
 
 | Name | What to record |
 |---|---|
@@ -21,5 +21,6 @@ The game makes its sounds in code until you add recordings. Save a mono .wav her
 | steam | A vent firing |
 | tide | Water moving in a very large room |
 | switch | A heavy lever, then something turning over far away |
+| bolt | A steel bolt landing on concrete, with two bounces |
 
 Then run `python Tools/export_web.py` for the browser version, and delete `Content/City` and run `Prepare.bat` for Unreal. Use only sounds you recorded or have a licence for.

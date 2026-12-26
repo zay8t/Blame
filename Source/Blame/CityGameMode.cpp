@@ -203,6 +203,7 @@ void ACityGameMode::StartPlay()
 		BuildAct(0);
 	}
 	Save->Records.SetNumZeroed(CityActs::Count);
+	Save->BestSeconds.SetNumZeroed(CityActs::Count);
 	Save->Keys.SetNum(CityKeys::Count);
 	for (int32 i = 0; i < CityKeys::Count; ++i)
 	{
@@ -240,6 +241,8 @@ void ACityGameMode::StartAct(int32 Index, int32 AtRest)
 	LessonTime = -1.f;
 	ActShots = 0;
 	ActDeaths = 0;
+	ActThrows = 0;
+	bWholeAct = RestIndex < 0;
 	bClosing = false;
 	bPartnerSaved = GetAct().bPartnerFromStart || (RestIndex >= 0 && GetAct().Partner != EPartner::None);
 	OpenPage(EMenuPage::None);
@@ -272,9 +275,36 @@ void ACityGameMode::FinishAct()
 	}
 }
 
+static FString Clock(float Seconds)
+{
+	const int32 Whole = FMath::RoundToInt(Seconds);
+	return FString::Printf(TEXT("%d:%02d"), Whole / 60, Whole % 60);
+}
+
+TArray<FString> ACityGameMode::ReadRecords(int32 Index) const
+{
+	TArray<FString> Lines;
+	if (Save && Save->Records.IsValidIndex(Index))
+	{
+		for (int32 i = 0; i < CityActs::All[Index].RecordCount; ++i)
+		{
+			Lines.Add((Save->Records[Index] >> i & 1) ? FString(CityActs::All[Index].Records[i]) : FString(TEXT(". . .")));
+		}
+	}
+	return Lines;
+}
+
 void ACityGameMode::CloseAct()
 {
 	bClosing = false;
+	Result = FString::Printf(TEXT("Caught or lost %d times.  Shots %d.  Records %d of %d."), ActDeaths, ActShots, CountRecords(ActIndex), GetAct().RecordCount);
+	if (bWholeAct)
+	{
+		float& Best = Save->BestSeconds[ActIndex];
+		const bool bFaster = Best <= 0.f || ActSeconds < Best;
+		Best = bFaster ? ActSeconds : Best;
+		Result = Clock(ActSeconds) + (bFaster ? TEXT(", your best.  ") : TEXT(".  ")) + Result;
+	}
 	Phase = ActIndex + 1 < CityActs::Count ? ECityPhase::ActDone : ECityPhase::Ended;
 	PhaseTime = 0.f;
 	CityAudio::Play2D(GetWorld(), ECitySound::Rest, 0.7f);
@@ -732,7 +762,7 @@ void ACityGameMode::TakeFinds(AWanderer* Player)
 /** Teaches the controls in act 1. Each lesson waits for its place, then stays until the player has done it. */
 void ACityGameMode::Teach(const AWanderer* Player, float DeltaSeconds)
 {
-	static const int32 Places[] = { 0, 3, 5, 13, 15, 16, 38 };
+	static const int32 Places[] = { 0, 3, 5, 13, 15, 16, 29, 38 };
 	if (ActIndex != 0 || Lesson >= static_cast<int32>(UE_ARRAY_COUNT(Places)) || City->IsPocket(Player->GetActorLocation()))
 	{
 		return;
@@ -776,6 +806,10 @@ void ACityGameMode::Teach(const AWanderer* Player, float DeltaSeconds)
 	case 5:
 		Text = FString::Printf(TEXT("Hold %s for your map"), *KeyName(CityKeys::Map));
 		bDone = Player->IsMapHeld();
+		break;
+	case 6:
+		Text = FString::Printf(TEXT("%s  throw a bolt. They go to the sound, not to you"), *KeyName(CityKeys::Throw));
+		bDone = ActThrows > 0;
 		break;
 	default:
 		Text = FString::Printf(TEXT("Hold %s to cut through the sealed wall. Then run"), *KeyName(CityKeys::Fire));
@@ -1028,6 +1062,7 @@ TArray<FMenuEntry> ACityGameMode::GetMenu() const
 		}
 		Put(EMenuItem::NewGame, TEXT("New game"));
 		Put(EMenuItem::Acts, TEXT("Acts"));
+		Put(EMenuItem::Records, TEXT("Records"));
 		Put(EMenuItem::Difficulty, FString::Printf(TEXT("Difficulty  <  %s  >"), GetLevel().Name));
 		Put(EMenuItem::Settings, TEXT("Settings"));
 		Put(EMenuItem::Controls, TEXT("Controls"));
@@ -1056,7 +1091,14 @@ TArray<FMenuEntry> ACityGameMode::GetMenu() const
 	case EMenuPage::Acts:
 		for (int32 i = 0; i <= Save->HighestAct; ++i)
 		{
-			Put(EMenuItem::PlayAct, FString::Printf(TEXT("%d  %s   records %d / %d"), i + 1, CityActs::All[i].Name, CountRecords(i), CityActs::All[i].RecordCount), i);
+			Put(EMenuItem::PlayAct, FString::Printf(TEXT("%d  %s   records %d / %d"), i + 1, CityActs::All[i].Name, CountRecords(i), CityActs::All[i].RecordCount) + (Save->BestSeconds[i] > 0.f ? TEXT("   best ") + Clock(Save->BestSeconds[i]) : FString()), i);
+		}
+		Put(EMenuItem::Back, TEXT("Back"));
+		break;
+	case EMenuPage::Records:
+		for (int32 i = 0; i <= Save->HighestAct; ++i)
+		{
+			Put(EMenuItem::Records, FString::Printf(TEXT("%d  %s"), i + 1, CityActs::All[i].Name), i);
 		}
 		Put(EMenuItem::Back, TEXT("Back"));
 		break;
@@ -1267,6 +1309,12 @@ void ACityGameMode::MenuAccept()
 		StartAct(Entry.Value, -1);
 		break;
 	case EMenuItem::Acts:     OpenPage(EMenuPage::Acts); break;
+	case EMenuItem::Records:
+		if (Page == EMenuPage::Main)
+		{
+			OpenPage(EMenuPage::Records);
+		}
+		break;
 	case EMenuItem::Settings: OpenPage(EMenuPage::Settings); break;
 	case EMenuItem::Controls: OpenPage(EMenuPage::Controls); break;
 	case EMenuItem::Credits:  OpenPage(EMenuPage::Credits); break;

@@ -44,6 +44,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Movement") float WalkSpeed = 300.f;
 	UPROPERTY(EditAnywhere, Category = "Movement") float SprintSpeed = 600.f;
 	UPROPERTY(EditAnywhere, Category = "Movement") float SneakSpeed = 160.f;
+	UPROPERTY(EditAnywhere, Category = "Bolt") float ThrowSpeed = 1050.f;
+	UPROPERTY(EditAnywhere, Category = "Bolt") float ThrowNoise = 1500.f;
+	UPROPERTY(EditAnywhere, Category = "Bolt") float ThrowSeconds = 4.f;      // between throws
 	UPROPERTY(EditAnywhere, Category = "GBE") float ChargeSeconds = 1.4f;
 	UPROPERTY(EditAnywhere, Category = "GBE") float BeamLength = 9000.f;
 	UPROPERTY(EditAnywhere, Category = "GBE") float StrainPerShot = 0.6f;
@@ -62,6 +65,8 @@ private:
 	void StartFire();
 	void StopFire();
 	void Scan();
+	void Throw();
+	void TickBolt(float DeltaSeconds);
 	void Rest();
 	void ShowMap();
 	void HideMap();
@@ -85,6 +90,7 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Weapon;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> HotAir;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> HotAirSkin;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Bolt;
 	UPROPERTY() TObjectPtr<ULineBatchComponent> Glow;
 	UPROPERTY() TObjectPtr<UPointLightComponent> MuzzleLight;
 	UPROPERTY() TObjectPtr<ACityGameMode> Mode;
@@ -97,6 +103,10 @@ private:
 	float TrickleTime = 0.f;
 	float StepDistance = 0.f;
 	float ScanCooldown = 0.f;
+	float ThrowCooldown = 0.f;
+	FVector BoltAt = FVector::ZeroVector;
+	FVector BoltSpeed = FVector::ZeroVector;
+	bool bBoltFlying = false;
 	float BeamLife = 0.f;
 	float LookSpeed = 1.f;
 	float LookPitch = 1.f;

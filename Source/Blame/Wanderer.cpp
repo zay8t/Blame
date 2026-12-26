@@ -92,6 +92,8 @@ void AWanderer::BeginPlay()
 		Weapon->SetStaticMesh(Emitter);
 		Weapon->SetRelativeScale3D(FVector::OneVector);
 	}
+	Bolt = CityLook::AddShape(this, BodyRoot, CityLook::EShape::Cylinder, FVector::ZeroVector, FVector(5.f, 5.f, 13.f), CityLook::Paint(this, CityLook::ESurface::Flake, FLinearColor(0.3f, 0.31f, 0.32f)));
+	Bolt->SetVisibility(false);
 	Weapon->SetMaterial(0, CityLook::Paint(this, CityLook::ESurface::Flake, FLinearColor(0.03f, 0.031f, 0.034f)));
 	if (CityLook::Has(CityLook::ESurface::Haze))
 	{
@@ -120,6 +122,7 @@ void AWanderer::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindAction(TEXT("Fire"), IE_Pressed, this, &AWanderer::StartFire);
 	Input->BindAction(TEXT("Fire"), IE_Released, this, &AWanderer::StopFire);
 	Input->BindAction(TEXT("Scan"), IE_Pressed, this, &AWanderer::Scan);
+	Input->BindAction(TEXT("Throw"), IE_Pressed, this, &AWanderer::Throw);
 	Input->BindAction(TEXT("Rest"), IE_Pressed, this, &AWanderer::Rest);
 	Input->BindAction(TEXT("ShowMap"), IE_Pressed, this, &AWanderer::ShowMap);
 	Input->BindAction(TEXT("ShowMap"), IE_Released, this, &AWanderer::HideMap);
@@ -245,6 +248,49 @@ void AWanderer::Scan()
 	}
 }
 
+void AWanderer::Throw()
+{
+	if (CanAct() && ThrowCooldown <= 0.f && !bFireHeld)
+	{
+		ThrowCooldown = ThrowSeconds;
+		const FRotator Look(FMath::Clamp(static_cast<float>(FRotator::NormalizeAxis(GetControlRotation().Pitch)), -30.f, 50.f), GetControlRotation().Yaw, 0.f);
+		BoltAt = GetFeet() + FVector(0.f, 0.f, bSneaking ? 95.f : 150.f);
+		BoltSpeed = Look.Vector() * ThrowSpeed + FVector(0.f, 0.f, 300.f);
+		bBoltFlying = true;
+		Bolt->SetVisibility(true);
+		Mode->CountThrow();
+	}
+}
+
+/** The bolt flies until it hits something. Everything near that place hears it. */
+void AWanderer::TickBolt(float DeltaSeconds)
+{
+	ThrowCooldown -= DeltaSeconds;
+	if (!bBoltFlying)
+	{
+		return;
+	}
+	BoltSpeed.Z -= 980.f * DeltaSeconds;
+	const FVector Next = BoltAt + BoltSpeed * DeltaSeconds;
+	FHitResult Hit;
+	FCollisionQueryParams Query(FName(TEXT("Bolt")), false, this);
+	if (GetWorld()->LineTraceSingleByChannel(Hit, BoltAt, Next, ECC_Visibility, Query))
+	{
+		bBoltFlying = false;
+		Bolt->SetVisibility(false);
+		Mode->GetCity()->BurstDebris(BoltAt, 3, 140.f);
+		CityAudio::PlayAt(GetWorld(), ECitySound::Bolt, BoltAt, 0.9f, 4000.f);
+		Mode->ReportNoise(BoltAt, ThrowNoise);
+	}
+	else if (Next.Z < -3000.f)
+	{
+		bBoltFlying = false;      // it fell where nothing can hear it
+		Bolt->SetVisibility(false);
+	}
+	BoltAt = Next;
+	Bolt->SetWorldLocationAndRotation(BoltAt, FRotator(Next.X * 2.f, 0.f, Next.Z * 3.f));
+}
+
 void AWanderer::Rest()
 {
 	if (CanAct())
@@ -314,6 +360,9 @@ void AWanderer::Revive(const FVector& At, float Yaw)
 	bMapHeld = false;
 	BlackoutTime = 0.f;
 	BeamLife = 0.f;
+	ThrowCooldown = 0.f;
+	bBoltFlying = false;
+	Bolt->SetVisibility(false);
 	UnCrouch();
 	GetCharacterMovement()->StopMovementImmediately();
 	SetActorLocationAndRotation(At + FVector(0.f, 0.f, StandHalfHeight + 6.f), FRotator(0.f, Yaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
@@ -347,6 +396,7 @@ void AWanderer::Tick(float DeltaSeconds)
 		}
 	}
 
+	TickBolt(DeltaSeconds);
 	TickWeapon(DeltaSeconds);
 	TickSteps(DeltaSeconds);
 

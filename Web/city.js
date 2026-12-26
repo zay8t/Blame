@@ -515,7 +515,7 @@ class Sound {
   buffer(s, peak) { let m = 1e-4; for (const x of s) m = Math.max(m, Math.abs(x)); const b = this.ctx.createBuffer(1, s.length, 22050), o = b.getChannelData(0); for (let i = 0; i < s.length; i++) o[i] = s[i] / m * peak; return b; }
   drone() { const s = new Float32Array(8 * 22050), T = 2 * Math.PI; for (let i = 0; i < s.length; i++) { const t = i / 22050, w = .75 + .25 * Math.sin(T * t / 8); s[i] = Math.sin(T * 41 * t) * w + .6 * Math.sin(T * 41.5 * t) + .5 * Math.sin(T * 61.625 * t) + .3 * Math.sin(T * 123.25 * t) * (1.2 - w); } return this.buffer(s, .6); }
   make(name) {
-    const R = 22050, T = 2 * Math.PI, { sin, exp, abs, PI } = Math, S = { step: .5, click: .7, shriek: 1.8, down: 1.6, scrape: 1.5, charge: 1.4, blast: 8, rumble: 8, impact: 5, scan: 1.6, rest: 14, gust: 8, steam: 2.2, tide: 7, switch: 2.4 };
+    const R = 22050, T = 2 * Math.PI, { sin, exp, abs, PI } = Math, S = { step: .5, click: .7, shriek: 1.8, down: 1.6, scrape: 1.5, charge: 1.4, blast: 8, rumble: 8, impact: 5, scan: 1.6, rest: 14, gust: 8, steam: 2.2, tide: 7, switch: 2.4, bolt: 1.6 };
     const s = new Float32Array(S[name] * R); let ph = 0;
     for (let i = 0; i < s.length; i++) {
       const t = i / R, n = rand(-1, 1);
@@ -534,11 +534,12 @@ class Sound {
         case 'steam': s[i] = n * (t < .25 ? t * 4 : exp(-(t - .25) * 1.6)) + .5 * sin(T * 52 * t) * exp(-t * 2); break;
         case 'tide': s[i] = (4 * n + .5 * sin(T * 44 * t)) * sin(PI * t / 7) * (.7 + .3 * sin(T * .9 * t)); break;
         case 'switch': s[i] = 2 * n * exp(-t * 60) + sin(T * 92 * t) * exp(-t * 6) + (t > .35 ? 1.4 * sin(T * 47 * t) * exp(-(t - .35) * 3) : 0); break;
+        case 'bolt': for (const a of [0, .21, .33]) if (t > a) s[i] += (sin(T * (1140 + 900 * a) * (t - a)) + .6 * sin(T * 2870 * (t - a)) + .4 * n) * exp(-(t - a) * 22) * (1 - 2 * a); break;
         case 'rest': for (const h of [110, 164.8, 220, 261.6]) s[i] += sin(T * h * t + .4 * sin(T * .21 * t)) * sin(PI * t / 14) * .25;
       }
     }
     const low = a => { let y = 0; for (let i = 0; i < s.length; i++) s[i] = y += (s[i] - y) * a; }, echo = (d, f) => { d = d * R | 0; for (let i = d; i < s.length; i++) s[i] += s[i - d] * f; };
-    ({ step() { low(.18); echo(.13, .25); }, click() { echo(.17, .35); }, shriek() { echo(.23, .45); }, down() { low(.3); echo(.2, .4); }, scrape() { low(.2); echo(.19, .4); }, blast() { low(.12); echo(.61, .55); echo(.23, .3); }, rumble() { low(.02); low(.05); }, impact() { low(.05); echo(.47, .6); }, steam() { low(.45); echo(.31, .3); }, tide() { low(.06); low(.12); }, switch() { low(.35); echo(.41, .45); } })[name]?.();
+    ({ step() { low(.18); echo(.13, .25); }, click() { echo(.17, .35); }, shriek() { echo(.23, .45); }, down() { low(.3); echo(.2, .4); }, scrape() { low(.2); echo(.19, .4); }, blast() { low(.12); echo(.61, .55); echo(.23, .3); }, rumble() { low(.02); low(.05); }, impact() { low(.05); echo(.47, .6); }, steam() { low(.45); echo(.31, .3); }, tide() { low(.06); low(.12); }, switch() { low(.35); echo(.41, .45); }, bolt() { echo(.27, .4); } })[name]?.();
     const f = s.length / 10; for (let i = 0; i < s.length; i++) s[i] *= Math.min(1, (s.length - 1 - i) / f, i / 60);
     return this.buffer(s, .85);
   }

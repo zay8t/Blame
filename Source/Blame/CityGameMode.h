@@ -18,13 +18,13 @@ enum class EUnitKind : uint8;
 
 enum class ECityPhase : uint8 { Title, Scene, Playing, Lost, ActDone, Ended };
 enum class ELoss : uint8 { Caught, Fell, ChildTaken, Burned };
-enum class EMenuPage : uint8 { None, Main, Pause, Settings, Acts, Controls, Credits };
+enum class EMenuPage : uint8 { None, Main, Pause, Settings, Acts, Controls, Credits, Records };
 enum class EMenuItem : uint8
 {
 	Continue, NewGame, Acts, Settings, Controls, Quit,
 	Resume, Retry, ToTitle,
 	Volume, Sensitivity, InvertY, Brightness, Quality, Fullscreen,
-	Voices, Music, Credits, Difficulty, Rebind, ResetKeys,
+	Voices, Music, Credits, Records, Difficulty, Rebind, ResetKeys,
 	PlayAct, Back
 };
 
@@ -73,6 +73,11 @@ public:
 	const FCityLevel& GetLevel() const;
 	void SkipScene();
 	void CountShot() { ++ActShots; }
+	void CountThrow() { ++ActThrows; }
+	/** How the act went, for the end card. */
+	const FString& GetResult() const { return Result; }
+	/** The records read so far in an act. Unread ones are dots. */
+	TArray<FString> ReadRecords(int32 Index) const;
 	FString KeyName(int32 Control) const;
 	/** Called every frame by the HUD, which also runs while the game is paused. */
 	void PollRebind();
@@ -162,6 +167,9 @@ private:
 	int32 ShotIndex = -1;
 	int32 ActShots = 0;
 	int32 ActDeaths = 0;
+	int32 ActThrows = 0;
+	bool bWholeAct = false;      // played from the start, so its time counts
+	FString Result;
 	int32 Waiting = -1;          // the control waiting for a new key
 	uint64 WaitingFrom = 0;
 	CityActs::EScene SceneKind = CityActs::EScene::Intro;

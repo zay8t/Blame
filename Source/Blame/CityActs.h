@@ -352,6 +352,7 @@ namespace CityActs
 		{ TEXT("You want it to stop? Then what would we lean on?"), TEXT("GENE: ABSENT") },
 		{ TEXT("It is not cruel. It was only never answered."), TEXT("GENE: ABSENT") },
 		{ TEXT("Three doors. Every switch above a door feeds it."), TEXT("GENE: ABSENT") },
+		{ TEXT("They were quiet today. As if they knew who was coming."), TEXT("GENE: ABSENT") },
 		{ TEXT("I threw one, when I was young. I threw it back."), TEXT("GENE: ABSENT") },
 		{ TEXT("Go on. Somebody has to say it."), TEXT("GENE: PRESENT. AUTHORITY ACCEPTED.") },
 	};

@@ -13,7 +13,7 @@ const KEY = 'blame-save-1';
 const save = Object.assign({ has: false, act: 0, rest: -1, high: 0, volume: 8, voice: true, tune: true, level: 1, keys: {}, look: 5, bright: 5, invert: false, detail: TOUCH ? 1 : 2 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
 save.act = clamp(save.act | 0, 0, ACTS.length - 1); save.high = clamp(save.high | 0, 0, ACTS.length - 1); if (!save.has && save.high === 5) save.high = 6;   // finished when the game had six acts
 // Older saves used true and false for the single rest point.
-save.rest = save.rest === true ? 0 : save.rest === false ? -1 : save.rest | 0; save.level = clamp(save.level | 0, 0, 2); if (!Array.isArray(save.records)) save.records = []; ACTS.forEach((_, i) => { save.records[i] |= 0; }); if (!save.keys || typeof save.keys !== 'object') save.keys = {};
+save.rest = save.rest === true ? 0 : save.rest === false ? -1 : save.rest | 0; save.level = clamp(save.level | 0, 0, 2); if (!Array.isArray(save.records)) save.records = []; ACTS.forEach((_, i) => { save.records[i] |= 0; }); if (!Array.isArray(save.best)) save.best = []; if (!save.keys || typeof save.keys !== 'object') save.keys = {};
 const write = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* private window: play on without saving */ } };
 
 // Difficulty: how fast enemies notice you, how fast they chase, charges, and seconds to regain a charge when empty.
@@ -83,6 +83,7 @@ const P = {
   a: V(), b: V(), fig: new Figure('wanderer', .05), gun: new THREE.Group(), bars: [], arm: 430,
 };
 {
+  P.bolt = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 13, 6), metalMat(.6)); P.bolt.visible = false; scene.add(P.bolt);
   scene.add(P.fig.root.node, P.gun);
   P.gun.add(new THREE.Mesh(part('emitter'), FX.paint(.16, Tex.metal)));
   for (let i = 0; i < 4; i++) { const b = glowBar(3.4, 1.7); b.position.set(0, 7, 9 - 5.4 * i); P.gun.add(b); P.bars.push(b); }
@@ -90,10 +91,24 @@ const P = {
 const eyeOf = () => add(P.p, V(0, 0, P.sneak ? 85 : 160)), midOf = () => add(P.p, V(0, 0, P.sneak ? 50 : 90));
 const canAct = () => playing() && P.out <= 0;
 function refill() { P.charges = L().charges; P.strain = 0; P.trickle = 0; }
-function revive(at) { refill(); Object.assign(P, { p: V(at.x, at.y, 0), v: V(), z: 0, yaw: 0, sneak: false, ground: true, charge: 0, out: 0, beamT: 0 }); P.look = { yaw: 0, pitch: -6 }; keys.fire = false; camPos = null; }
+function revive(at) { refill(); Object.assign(P, { p: V(at.x, at.y, 0), v: V(), z: 0, yaw: 0, sneak: false, ground: true, charge: 0, out: 0, beamT: 0, wait: 0, fly: null }); P.bolt.visible = false; P.look = { yaw: 0, pitch: -6 }; keys.fire = false; camPos = null; }
 function noise(at, r) { if (city.isPocket(at) && r < 3000) return; if (r < 2500 && city.roaring(at)) r *= .35; units.forEach(u => u.hear(at, r)); }
 
+/** A thrown bolt makes a sound where it lands. Everything near goes to look there. */
+function toss() {
+  if (!canAct() || P.wait > 0 || P.charge > 0) return; P.wait = 4; note('throws'); const y = P.look.yaw * D2R, q = clamp(P.look.pitch, -30, 50) * D2R;
+  P.fly = { p: add(P.p, V(0, 0, P.sneak ? 95 : 150)), v: V(Math.cos(y) * Math.cos(q) * 1050, Math.sin(y) * Math.cos(q) * 1050, Math.sin(q) * 1050 + 300) }; P.bolt.visible = true;
+}
+function tickBolt(dt) {
+  P.wait -= dt; const b = P.fly; if (!b) return; b.v.z -= 980 * dt;
+  for (let i = 0; i < 4 && P.fly; i++) {
+    const to = add(b.p, b.v, dt / 4);
+    if (city.solid(to)) { P.fly = null; P.bolt.visible = false; city.burst(b.p, 3, 140); sound.at('bolt', b.p, .9, 4000); noise(b.p, 1500); } else if (to.z < -3000) { P.fly = null; P.bolt.visible = false; } else b.p = to;
+  }
+  P.bolt.position.copy(toThree(b.p)); P.bolt.rotation.set(b.p.x * .03, 0, b.p.z * .05);
+}
 function tickPlayer(dt) {
+  tickBolt(dt);
   P.scan -= dt; P.strain = Math.max(0, P.strain - .01 * dt); if (P.out > 0) P.out -= dt;
   if (!P.charges && playing() && (P.trickle += dt) >= L().trickle) { P.trickle = 0; P.charges = 1; }
   let mx = 0, my = 0, run = keys.run;
@@ -377,7 +392,7 @@ function buildAct(i) {
   if (act().partner !== 'None') partner = new Partner(act().partner);
 }
 function startAct(i, rest = -1) {
-  rest = Math.min(rest, 9); lesson = rest >= 0 ? 6 : 0; learning = null; tale = { act: i + 1, level: L().name, secs: 0, deaths: [], shots: 0, rests: 0, done: false }; log.push(tale); if (log.length > 40) log.shift();
+  rest = Math.min(rest, 9); lesson = rest >= 0 ? 6 : 0; learning = null; tale = { act: i + 1, level: L().name, secs: 0, deaths: [], shots: 0, throws: 0, rests: 0, done: false, whole: rest < 0 }; log.push(tale); if (log.length > 40) log.shift();
   buildAct(i); phase = 'playing'; phaseT = 0; cardT = 5; rest = Math.min(rest, rests.length - 1); atRest = rest; toldIntro = rest >= 0; partnerSaved = act().fromStart || (rest >= 0 && !!partner);
   if (rest >= 0) city.finds?.forEach(f => { if (f.m === 'k' && f.p.x < rests[rest].x) city.throwOne(f); });   // thrown before this save
   open(''); line = ''; toCheckpoint(); fade = 1; Object.assign(save, { has: true, act: actNo, rest, high: Math.max(save.high, actNo) }); write(); if (rest < 0) playScene('intro');
@@ -385,7 +400,11 @@ function startAct(i, rest = -1) {
 function finishAct() {
   if (phase !== 'playing') return; tale.done = true; keepLog(); if (act().shots.some(s => s.scene === 'end') && !scene3) return playScene('end', closeAct); closeAct();
 }
+const short = s => Math.floor(Math.round(s) / 60) + ':' + String(Math.round(s) % 60).padStart(2, '0');
+let result = '';
 function closeAct() {
+  result = `Caught or lost ${tale.deaths.length} times.  Shots ${tale.shots}.  Records ${countRecords(actNo)} of ${act().records.length}.`;
+  if (tale.whole) { const best = save.best[actNo] || 1e9, faster = tale.secs < best; save.best[actNo] = Math.min(best, tale.secs); result = short(tale.secs) + (faster ? ', your best.  ' : '.  ') + result; }
   phase = actNo + 1 < ACTS.length ? 'done' : 'ended'; phaseT = 0; sound.play('rest', .7); say(act().outro, 9); line = '';
   if (phase === 'ended') save.has = false; else Object.assign(save, { act: actNo + 1, rest: -1, high: Math.max(save.high, actNo + 1) });
   write();
@@ -490,6 +509,7 @@ const LESSONS = [
   { at: 13, show: () => (TOUCH ? 'Tap Sneak' : `${keyName('sneak')}  sneak`) + '. Hide behind low blocks', done: () => P.sneak },
   { at: 15, show: () => 'Listen. Faster clicking means it is hunting you', done: s => s.t > 6 },
   { at: 16, show: () => TOUCH ? 'Tap Map to see where you have been' : `Hold ${keyName('map')} for your map`, done: () => keys.map },
+  { at: 29, show: () => (TOUCH ? 'Tap Throw' : `${keyName('throw')}  throw a bolt`) + '. They go to the sound, not to you', done: () => tale.throws > 0 },
   { at: 38, show: () => (TOUCH ? 'Hold Fire' : 'Hold the left mouse button') + ' to cut through the sealed wall. Then run', done: () => tale.shots > 0 },
 ];
 let lesson = 0, learning = null;
@@ -506,15 +526,16 @@ function mark(p) { const [r, c] = city.cellAt(p); for (let x = -2; x <= 2; x++) 
 const pct = v => v + ' / 10', DETAIL = ['Low', 'Medium', 'High', 'Ultra'];
 const step = (k, a, b) => d => { save[k] = clamp(save[k] + d, a, b); applySettings(); write(); };
 const PAGES = {
-  main: () => [save.has && ['Continue', () => startAct(save.act, save.rest), 'Act ' + (save.act + 1)], ['New game', () => startAct(0)], ['Acts', () => open('acts')], ['Difficulty', null, L().name, step('level', 0, 2)], ['Settings', () => open('settings')], ['Controls', () => open('controls')], log.length && ['Playtest report', () => open('report')], ['Credits', () => open('credits')]],
+  main: () => [save.has && ['Continue', () => startAct(save.act, save.rest), 'Act ' + (save.act + 1)], ['New game', () => startAct(0)], ['Acts', () => open('acts')], ['Records', () => open('records')], ['Difficulty', null, L().name, step('level', 0, 2)], ['Settings', () => open('settings')], ['Controls', () => open('controls')], log.length && ['Playtest report', () => open('report')], ['Credits', () => open('credits')]],
   credits: () => [['Back', back]],
+  records: () => [['Back', back]],
   pause: () => [['Resume', pause], ['Return to checkpoint', () => { pause(); if (scene3) endScene(); toCheckpoint(); fade = 1; }], ['Settings', () => open('settings')], ['Controls', () => open('controls')], ['Title screen', toTitle]],
   settings: () => [['Volume', null, pct(save.volume), step('volume', 0, 10)], ['Voices', null, save.voice ? 'On' : 'Off', () => { save.voice = !save.voice; applySettings(); write(); }], ['Music', null, save.tune ? 'On' : 'Off', () => { save.tune = !save.tune; applySettings(); write(); }], ['Difficulty', null, L().name, step('level', 0, 2)], ['Look speed', null, pct(save.look), step('look', 0, 10)], ['Invert look', null, save.invert ? 'On' : 'Off', () => { save.invert = !save.invert; write(); }], ['Brightness', null, pct(save.bright), step('bright', 0, 10)], ['Detail', null, DETAIL[save.detail], step('detail', 0, 3)], ['Back', back]],
-  acts: () => [...ACTS.slice(0, save.high + 1).map((a, i) => [a.name, () => startAct(i), `Act ${i + 1}, records ${countRecords(i)} / ${a.records.length}`]), ['Back', back]],
+  acts: () => [...ACTS.slice(0, save.high + 1).map((a, i) => [a.name, () => startAct(i), `Act ${i + 1}, records ${countRecords(i)} / ${a.records.length}${save.best[i] ? ', best ' + short(save.best[i]) : ''}`]), ['Back', back]],
   controls: () => TOUCH ? [['Back', back]] : [...ACTIONS.map(([id, name]) => [name, () => { waiting = id; drawMenu(); }, waiting === id ? 'Press a key' : keyName(id)]), ['Reset keys', () => { save.keys = {}; bindKeys(); write(); drawMenu(); }], ['Back', back]],
   report: () => [['Copy', copyReport, copied], ['Clear', () => { log.length = 0; keepLog(); back(); }], ['Back', back]],
 };
-const HELP = [['Left side', 'Drag to move. Drag far to run, which is loud'], ['Right side', 'Drag to look'], ['Sneak', 'Quiet. Hides you behind low blocks'], ['Fire', 'Hold to charge the emitter'], ['Scan', 'Read the nearest human'], ['Rest', 'Appears in safe rooms. Saves and recharges']];
+const HELP = [['Left side', 'Drag to move. Drag far to run, which is loud'], ['Right side', 'Drag to look'], ['Sneak', 'Quiet. Hides you behind low blocks'], ['Fire', 'Hold to charge the emitter'], ['Throw', 'Makes a sound where it lands. They go and look'], ['Scan', 'Read the nearest human'], ['Rest', 'Appears in safe rooms. Saves and recharges']];
 const creditLines = () => CREDITS.map(l => { const e = document.createElement(l[0] === '#' ? 'h3' : 'p'); e.textContent = l.replace('#', '') || '\u00a0'; return e; });
 let copied = '';
 async function copyReport() { try { await navigator.clipboard.writeText(report()); copied = 'Copied'; } catch { copied = 'Select the text above'; } drawMenu(); copied = ''; }
@@ -529,8 +550,9 @@ function drawMenu() {
   const m = $('menu'); m.hidden = page === ''; $('touch').hidden = !TOUCH || page !== ''; if (page === '') return;
   m.classList.toggle('solid', page !== 'main'); items = PAGES[page]().filter(Boolean); m.replaceChildren();
   const el = (t, text) => { const e = document.createElement(t); if (text) e.textContent = text; return e; };
-  if (page === 'main') m.append(el('h1', 'BLAME!'), el('p', 'an adaptation')); else m.append(el('h2', { pause: 'Paused', settings: 'Settings', acts: 'Acts', controls: 'Controls', report: 'Playtest report', credits: 'Credits' }[page]));
+  if (page === 'main') m.append(el('h1', 'BLAME!'), el('p', 'an adaptation')); else m.append(el('h2', { pause: 'Paused', settings: 'Settings', acts: 'Acts', records: 'Records', controls: 'Controls', report: 'Playtest report', credits: 'Credits' }[page]));
   if (page === 'credits') { const r = el('div'); r.id = 'names'; r.append(...creditLines()); m.append(r); }
+  if (page === 'records') { const r = el('div'); r.id = 'names'; ACTS.slice(0, save.high + 1).forEach((a, i) => { r.append(el('h3', a.name)); a.records.forEach((t, k) => r.append(el('p', save.records[i] >> k & 1 ? t : '. . .'))); }); m.append(r); }
   if (page === 'report') { const r = el('pre', report()); r.id = 'reporttext'; m.append(r); }
   if (page === 'controls' && !TOUCH) m.append(el('p', 'Choose an action, then press its new key. The mouse looks, and its left button also fires.'));
   if (page === 'controls' && TOUCH) { const d = el('dl'); HELP.forEach(([k, v]) => d.append(el('dt', k), el('dd', v))); m.append(d); }
@@ -538,6 +560,7 @@ function drawMenu() {
     const b = el('button'); b.id = 'item-' + i; b.append(el('b', name)); if (value) b.append(el('span', value)); b.className = i === pick ? 'on' : '';
     b.onpointerenter = () => { pick = i; m.querySelectorAll('button').forEach((o, j) => o.classList.toggle('on', j === i)); }; b.onclick = () => { pick = i; accept(1); }; m.append(b);
   });
+  if (pick) $('item-' + pick)?.scrollIntoView({ block: 'nearest' });
 }
 function accept(d = 1) {
   sound.wake(); const it = items[pick]; if (!it) return;
@@ -550,7 +573,7 @@ $('menu').addEventListener('click', e => { const b = e.target.closest('button');
 // ------------------------------------------------------------ controls
 const keys = {}, stick = { on: false, x: 0, y: 0, far: false, id: null, ox: 0, oy: 0 };
 const clearKeys = () => { for (const k in keys) keys[k] = false; stick.on = false; stick.id = null; $('stick').hidden = true; looks.clear(); };
-const ACTIONS = [['up', 'Forward', 'KeyW'], ['down', 'Back', 'KeyS'], ['left', 'Left', 'KeyA'], ['right', 'Right', 'KeyD'], ['run', 'Run (loud)', 'ShiftLeft'], ['sneak', 'Sneak (quiet)', 'KeyC'], ['jump', 'Jump', 'Space'], ['fire', 'Charge the emitter', 'KeyF'], ['scan', 'Scan a human', 'KeyQ'], ['rest', 'Rest and save', 'KeyE'], ['map', 'Map', 'Tab'], ['pause', 'Pause', 'KeyP']];
+const ACTIONS = [['up', 'Forward', 'KeyW'], ['down', 'Back', 'KeyS'], ['left', 'Left', 'KeyA'], ['right', 'Right', 'KeyD'], ['run', 'Run (loud)', 'ShiftLeft'], ['sneak', 'Sneak (quiet)', 'KeyC'], ['jump', 'Jump', 'Space'], ['fire', 'Charge the emitter', 'KeyF'], ['scan', 'Scan a human', 'KeyQ'], ['rest', 'Rest and save', 'KeyE'], ['map', 'Map', 'Tab'], ['pause', 'Pause', 'KeyP'], ['throw', 'Throw a bolt', 'KeyG']];
 let bound = {}, waiting = '';
 function bindKeys() { bound = {}; for (const [id, , key] of ACTIONS) bound[save.keys[id] || key] = id; for (const [k, id] of [['ArrowUp', 'up'], ['ArrowDown', 'down'], ['ArrowLeft', 'left'], ['ArrowRight', 'right'], ['ShiftRight', 'run'], ['Escape', 'pause']]) bound[k] ||= id; }
 const keyName = id => { const k = save.keys[id] || ACTIONS.find(a => a[0] === id)[2]; return k.replace(/^(Key|Digit)/, '').replace(/(Left|Right)$/, (s, _, i) => i ? '' : s).replace(/^Arrow/, ''); };
@@ -574,7 +597,7 @@ addEventListener('keydown', e => {
   }
   if (phase === 'ended' && phaseT > 14) return endToTitle();
   const id = bound[e.code]; if (!id) return; e.preventDefault(); keys[id] = true;
-  ({ jump, sneak, scan, rest, pause })[id]?.();
+  ({ jump, sneak, scan, rest, pause, throw: toss })[id]?.();
 });
 addEventListener('keyup', e => { const id = bound[e.code]; if (id) keys[id] = false; });
 // A press during a cutscene skips it, but not in the first moment, when keys are still held from before.
@@ -608,7 +631,7 @@ $('touch').addEventListener('pointerdown', e => {
   } else looks.set(e.pointerId, [e.clientX, e.clientY]);
 });
 const press = (id, down, up) => { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); sound.wake(); down(); }); if (up) for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, up); };
-press('fire', () => { keys.fire = true; }, () => { keys.fire = false; }); press('jump', jump); press('sneak', sneak); press('scan', scan); press('rest', rest); press('pause', pause); press('mapb', () => { keys.map = !keys.map; });
+press('fire', () => { keys.fire = true; }, () => { keys.fire = false; }); press('jump', jump); press('sneak', sneak); press('scan', scan); press('throw', toss); press('rest', rest); press('pause', pause); press('mapb', () => { keys.map = !keys.map; });
 // The thumb that holds Fire can also aim.
 $('fire').addEventListener('pointerdown', e => { e.target.releasePointerCapture?.(e.pointerId); looks.set(e.pointerId, [e.clientX, e.clientY]); });
 addEventListener('pointerup', () => { if (TOUCH && !looks.size) keys.fire = false; });
@@ -674,7 +697,7 @@ function drawText() {
   $('fade').style.opacity = fade; const end = (phase === 'done' || phase === 'ended') && fade > .9, card = phase === 'playing' && page === '' ? clamp(cardT, 0, 1) : end ? 1 : 0;
   const roll = phase === 'ended' && phaseT > 11, C = $('credits');
   if (roll && C.hidden) { C.hidden = false; C.firstElementChild.replaceChildren(...creditLines()); } else if (!roll) C.hidden = true;
-  $('card').hidden = !card || roll; $('card').style.opacity = card; if (card) { put('cardn', end ? '' : 'Act ' + (actNo + 1)); put('cardt', end ? act().outro : act().name); }
+  $('card').hidden = !card || roll; $('card').style.opacity = card; if (card) { put('cardn', end ? '' : 'Act ' + (actNo + 1)); put('cardt', end ? act().outro : act().name); put('cardr', end ? result : ''); }
   put('line', page ? '' : line); put('prompt', page ? '' : phase === 'scene' ? (TOUCH ? 'Tap to skip' : 'Any key skips') : phase === 'ended' && phaseT > 14 ? (phaseT < 52 ? '' : TOUCH ? 'Tap for the title screen' : 'Any key for the title screen') : prompt === 'rest' ? (TOUCH ? '' : keyName('rest') + '  rest and save') : prompt === 'switch' ? (TOUCH ? '' : keyName('rest') + '  throw the switch') : prompt);
   $('prompt').classList.toggle('lit', phase === 'playing' && !!prompt);
   $('rest').hidden = !(playing() && (prompt === 'rest' || prompt === 'switch')); $('dot').hidden = !(P.charge > 0 && playing()); $('sneak').classList.toggle('on', P.sneak); $('fire').classList.toggle('on', P.charge > 0);
@@ -710,5 +733,5 @@ function frame(now) {
 title(); applySettings(); drawMenu(); requestAnimationFrame(t => { last = t; frame(t); });
 
 // For testing from the browser console.
-window.blame = { P, keys, save, startAct, tick, draw(dt) { tickCamera(dt); drawPlayer(dt); }, lose, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
+window.blame = { P, keys, save, startAct, tick, draw(dt) { tickCamera(dt); drawPlayer(dt); }, lose, toss, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
 }

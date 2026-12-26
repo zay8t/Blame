@@ -13,7 +13,7 @@ namespace CityKeys
 		FKey Default;
 	};
 
-	enum EId : int32 { Forward, Back, Left, Right, Run, Sneak, Jump, Fire, Scan, Rest, Map, Pause, Count };
+	enum EId : int32 { Forward, Back, Left, Right, Run, Sneak, Jump, Fire, Scan, Rest, Map, Pause, Throw, Count };
 
 	inline const TArray<FControl>& All()
 	{
@@ -31,6 +31,8 @@ namespace CityKeys
 			{ TEXT("Rest and save"), TEXT("Rest"), 0.f, EKeys::E },
 			{ TEXT("Map"), TEXT("ShowMap"), 0.f, EKeys::Tab },
 			{ TEXT("Pause"), TEXT("PauseGame"), 0.f, EKeys::P },
+			// New controls go last, because saved keys are kept in this order.
+			{ TEXT("Throw a bolt"), TEXT("Throw"), 0.f, EKeys::G },
 		};
 		return Controls;
 	}

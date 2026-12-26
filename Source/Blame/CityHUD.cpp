@@ -116,6 +116,7 @@ void ACityHUD::DrawHUD()
 	if (Mode->GetPhase() == ECityPhase::ActDone && Mode->GetFade() > 0.9f)
 	{
 		DrawCentred(Mode->GetAct().Outro, H * 0.46f, 1.3f, 0.9f);
+		DrawCentred(Mode->GetResult(), H * 0.46f + 64.f, 0.95f, 0.55f);
 		return;
 	}
 	if (Mode->GetPhase() == ECityPhase::Ended && Mode->GetPhaseTime() > 11.f)
@@ -132,6 +133,7 @@ void ACityHUD::DrawHUD()
 	if (Mode->GetPhase() == ECityPhase::Ended && Mode->GetFade() > 0.95f)
 	{
 		DrawCentred(Mode->GetAct().Outro, H * 0.45f, 1.4f, 1.f);
+		DrawCentred(Mode->GetResult(), H * 0.45f + 64.f, 0.95f, 0.55f);
 		return;
 	}
 	if (Mode->GetCardAlpha() > 0.f)
@@ -186,6 +188,22 @@ void ACityHUD::DrawMenu(const ACityGameMode* Mode)
 	{
 		DrawCredits(H * 0.05f);
 		Y = H * 0.88f;
+	}
+	else if (Page == EMenuPage::Records)
+	{
+		// The chosen act's records stand above the list of acts.
+		DrawCentred(TEXT("RECORDS"), H * 0.06f, 1.8f, 0.9f);
+		Y = H * 0.06f + 70.f;
+		const TArray<FMenuEntry> Acts = Mode->GetMenu();
+		if (Acts.IsValidIndex(Mode->GetMenuIndex()) && Acts[Mode->GetMenuIndex()].Item == EMenuItem::Records)
+		{
+			for (const FString& Text : Mode->ReadRecords(Acts[Mode->GetMenuIndex()].Value))
+			{
+				DrawCentred(Text, Y, 0.95f, 0.85f);
+				Y += 32.f;
+			}
+		}
+		Y = H * 0.48f;
 	}
 	else
 	{

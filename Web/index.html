@@ -23,7 +23,7 @@ button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 #view{width:100%;height:100%;display:block}
 #vignette{pointer-events:none;background:radial-gradient(ellipse at 50% 48%,transparent 42%,#0009 100%)}
 #fade{pointer-events:none;background:#000;opacity:0}
-#menu{display:flex;flex-direction:column;justify-content:center;overflow-y:auto;padding:calc(20px + env(safe-area-inset-top)) max(7vw,24px,env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(7vw,24px,env(safe-area-inset-left));background:linear-gradient(90deg,#0b0d0fc0 0,#0b0d0f66 44%,transparent 82%)}
+#menu{display:flex;flex-direction:column;justify-content:safe center;overflow-y:auto;padding:calc(20px + env(safe-area-inset-top)) max(7vw,24px,env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(7vw,24px,env(safe-area-inset-left));background:linear-gradient(90deg,#0b0d0fc0 0,#0b0d0f66 44%,transparent 82%)}
 #menu.solid{background:#0b0d0fd9}
 #menu>*{flex:none;max-width:460px}
 h1{margin:0;font-size:clamp(68px,15vmin,148px);line-height:.86;font-weight:700}
@@ -68,6 +68,7 @@ h2{margin:0 0 14px;font-size:42px;line-height:1.05;font-weight:700}
 #jump{right:calc(122px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom))}
 #sneak{right:calc(104px + env(safe-area-inset-right));bottom:calc(100px + env(safe-area-inset-bottom))}
 #scan{right:calc(26px + env(safe-area-inset-right));bottom:calc(132px + env(safe-area-inset-bottom))}
+#throw{right:calc(184px + env(safe-area-inset-right));bottom:calc(44px + env(safe-area-inset-bottom))}
 #mapb{left:calc(16px + env(safe-area-inset-left));top:calc(14px + env(safe-area-inset-top))}
 #pause{right:calc(16px + env(safe-area-inset-right));top:calc(14px + env(safe-area-inset-top))}
 #rest{left:50%;margin-left:-70px;width:140px!important;height:50px!important;border-radius:25px!important;bottom:calc(10% + env(safe-area-inset-bottom))}
@@ -77,7 +78,7 @@ h2{margin:0 0 14px;font-size:42px;line-height:1.05;font-weight:700}
 @media(orientation:portrait){#line{bottom:auto;top:calc(96px + env(safe-area-inset-top));left:7%;right:7%}#prompt{bottom:calc(236px + env(safe-area-inset-bottom))}#rest{bottom:calc(222px + env(safe-area-inset-bottom))}}
 </style>
 <div id="text" class="full">
-<div id="card" hidden><span id="cardn"></span><strong id="cardt"></strong></div>
+<div id="card" hidden><span id="cardn"></span><strong id="cardt"></strong><span id="cardr"></span></div>
 <div id="dot" hidden></div><canvas id="map" hidden></canvas>
 <div id="line" role="status"></div><div id="prompt"></div>
 </div>
@@ -85,7 +86,7 @@ h2{margin:0 0 14px;font-size:42px;line-height:1.05;font-weight:700}
 <div id="stick" hidden><i></i></div>
 <button id="mapb">Map</button><button id="pause">Pause</button>
 <button id="rest" hidden>Rest</button>
-<button id="scan">Scan</button><button id="sneak">Sneak</button><button id="jump">Jump</button><button id="fire">Fire</button>
+<button id="throw">Throw</button><button id="scan">Scan</button><button id="sneak">Sneak</button><button id="jump">Jump</button><button id="fire">Fire</button>
 </div>
 <script src="levels.js"></script>
 <script src="textures.js"></script>

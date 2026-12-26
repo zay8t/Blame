@@ -17,7 +17,7 @@ PAIRS = ('12', '34', '56', '78')
 PLAN = {
     1: {47: ['hall', 'maze', 'pocket', 'chasm'], 58: ['blocks', 'pocket', 'well']},
     2: {34: ['stacks', 'nest', 'pocket'], 47: ['gates', 'lanes', 'pocket', 'well']},
-    3: {39: ['chasm', 'blocks', 'pocket'], 52: ['hall', 'gates', 'pocket', 'maze']},
+    3: {39: ['chasm', 'blocks', 'pocket'], 52: ['hall', 'gates', 'pocket', 'platforms']},
     4: {14: ['lanes', 'stacks', 'pocket'], 36: ['maze', 'pocket'], 48: ['chasm', 'blocks', 'pocket']},
     5: {19: ['well', 'hall'], 31: ['nest', 'pocket', 'chasm'], 44: ['blocks', 'gates', 'pocket']},
     6: {27: ['maze', 'pocket', 'hall'], 38: ['lanes', 'pocket', 'well', 'chasm']},
@@ -26,7 +26,7 @@ PLAN = {
     9: {21: ['furnace', 'pocket', 'blocks'], 37: ['furnace', 'well', 'pocket', 'furnace']},
     10: {21: ['platforms', 'pocket', 'nest'], 36: ['lanes', 'platforms', 'pocket', 'hall']},
     11: {20: ['choir', 'pocket', 'stacks'], 36: ['maze', 'choir', 'pocket', 'choir']},
-    12: {21: ['engine', 'pocket', 'platforms'], 37: ['gates', 'pocket', 'choir'], 52: ['furnace', 'pocket', 'engine']},
+    12: {21: ['engine', 'pocket', 'platforms'], 37: ['gates', 'pocket', 'choir', 'pocket'], 52: ['furnace', 'pocket', 'engine']},
 }
 
 

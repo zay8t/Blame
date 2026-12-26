@@ -473,6 +473,7 @@ def hollow(g):
 
 
 # The endless descent joins these at random. Start and End hold the first and last room of a floor.
+# Hunt is a short hall. Crossing its middle lets the hunter out, back at the start.
 DEEP = ['hall', 'maze', 'chasm', 'stacks', 'well', 'gates', 'nest', 'lanes', 'blocks', 'ledges', 'basin', 'furnace', 'platforms', 'choir']
 
 
@@ -483,17 +484,23 @@ def room(mark, h):
         if r:
             g[r][C - 7:C + 8] = '.' * 15
     g[0][C] = '.' if mark == 'E' else '@'
-    g[h // 2][C] = mark
+    if mark in 'SE':
+        g[h // 2][C] = mark
     g[h // 2][C - 4] = 'L'
     if mark == 'S':
         g[h - 2][C - 7:C + 8] = 'T' * 15
+        g[2][C] = 'X'
+    if mark == 'R':
+        g[0] = ['@'] * W
+        g[0][C - 1:C + 2] = '...'
+        g[h // 2][C - 7:C + 8] = 'R' * 15
     g[h - 1] = ['@'] * W if mark == 'E' else wall_row()
     return g
 
 
 def deep_parts():
     """Every part is checked by itself, and all of them join at the door in the middle."""
-    parts = {'Start': [room('S', 8)], 'End': [room('E', 9)], 'Shelter': [], 'Part': []}
+    parts = {'Start': [room('S', 8)], 'End': [room('E', 9)], 'Hunt': [room('R', 5)], 'Shelter': [], 'Part': []}
     parts['Shelter'] = [district('pocket', f'deep-{k}') + [wall_row()] for k in range(4)]
     parts['Part'] = [district(name, f'deep-{name}-{k}') + [wall_row()] for name in DEEP for k in range(2)]
     out = []

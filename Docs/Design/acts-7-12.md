@@ -45,6 +45,7 @@ The main menu lists every record found. Unread ones show as dots. The end of eac
 |---|---|
 | Stretches on floor n | 3 + n / 2, up to 7, with a shelter after every two |
 | Danger | None, wind, dark, tide, then again |
+| Every fourth floor | A hunter starts walking from the entrance after the second stretch |
 | Enemies notice faster | 6% per floor, up to 60% |
 | Enemies run faster | 1% per floor, up to 10% |
 | Lives | 3 at the start, 1 back per floor, 5 at most |

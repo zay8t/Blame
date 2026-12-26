@@ -19,7 +19,7 @@ for name, intro, outro, n, partner, from_start, dies, scan, line, walls, haze, t
     acts.append(dict(name=name, intro=intro, outro=outro, partner=partner, fromStart=from_start == 'true', dies=dies == 'true',
                      scan=scan == 'true', partnerLine=line, people=people[n], records=records[n], shots=shots[n], hazard=hazard or 'None', look=dict(walls=walls.lower(), haze=float(haze), thick=float(thick), lamps=float(lamps), stone=float(stone), wet=float(wet), props=props.split()), map=maps[n]))
 stretches = {}
-for kind, body in re.findall(r'const Deep(Start|End|Shelter|Part)\d+\[\] =\s*\{(.*?)\};', maps_src, re.S):
+for kind, body in re.findall(r'const Deep(Start|End|Hunt|Shelter|Part)\d+\[\] =\s*\{(.*?)\};', maps_src, re.S):
     stretches.setdefault(kind, []).append(re.findall(r'TEXT\("(.*?)"\)', body))
 SCANS = any(n.startswith('D_') for n in os.listdir(os.path.join(ROOT, 'SourceArt', 'Scans')))      # name Poly Haven only when its scans are in here
 assert len(acts) == len(maps) and all(a['records'] for a in acts) and all(a['shots'] for a in acts)

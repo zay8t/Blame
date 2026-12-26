@@ -173,6 +173,10 @@ void ACityGameMode::MakeFloor()
 	for (int32 i = 0; i < Length; ++i)
 	{
 		Join(CityActs::DeepParts[Order[i]]);
+		if (i == 1 && Floor % 4 == 0)
+		{
+			Join(CityActs::DeepHunts[0]);
+		}
 		if (i % 2 == 1 || Length < 4)
 		{
 			Join(CityActs::DeepShelters[FMath::RandRange(0, ShelterCount - 1)]);
@@ -616,6 +620,11 @@ void ACityGameMode::RevealHunter()
 	}
 	PhaseTime = 0.f;
 	PlayScene(CityActs::EScene::Reveal);
+	if (IsDeep())
+	{
+		Say(TEXT("It has your scent."), 4.f);
+		CityAudio::Play2D(GetWorld(), ECitySound::UnitShriek, 0.6f);
+	}
 }
 
 // ---------------------------------------------------------------- events

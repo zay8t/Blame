@@ -384,7 +384,7 @@ function light(dark = 1) {
 function makeFloor() {
   const any = a => a[Math.random() * a.length | 0], mixUp = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const parts = mixUp(DEEP.Part), n = Math.min(3 + (floor >> 1), 7), map = [...DEEP.Start[0]];
-  for (let i = 0; i < n; i++) { map.push(...parts[i]); if (i % 2 === 1 || n < 4) map.push(...any(DEEP.Shelter)); }
+  for (let i = 0; i < n; i++) { map.push(...parts[i]); if (i === 1 && floor % 4 === 0) map.push(...DEEP.Hunt[0]); if (i % 2 === 1 || n < 4) map.push(...any(DEEP.Shelter)); }
   return { name: 'Floor ' + floor, intro: floor > 1 ? 'Further down. It is not smaller here.' : 'Nobody has drawn this floor.', outro: 'There is another floor below.', partner: 'None', partnerLine: '', fromStart: false, dies: false, scan: false,
     people: mixUp(ACTS.flatMap(a => a.people).filter(q => q[1] === 'GENE: ABSENT')), records: [], shots: [], hazard: ['None', 'Wind', 'Dark', 'Tide'][(floor - 1) % 4], look: any(ACTS).look, map: [...map, ...DEEP.End[0]] };
 }
@@ -463,7 +463,7 @@ function tickAct(dt) {
   const at = P.p; city.at(at) && mark(at);
   for (const [r] of city.find('T')) if (at.x > r * TILE) city.begin();
   for (const [r] of city.find('R')) if (!hunterOut && at.x > r * TILE) {
-    hunterOut = true; units.push(new Unit('hunter', city.point('X', edgeSpot))); if (act().dies && partner?.with) partner.die(); playScene('reveal'); return;
+    hunterOut = true; units.push(new Unit('hunter', city.point('X', edgeSpot))); if (act().dies && partner?.with) partner.die(); if (deep) { say('It has your scent.', 4); sound.play('shriek', .6); } playScene('reveal'); return;
   }
   if (!toldIntro && cardT <= 0) { toldIntro = true; say(act().intro, 5); }
   for (const q of people) if (!q.met && lineT <= 0 && dist2(q.p, at) < 520) { q.met = true; say(q.greeting, 5); }

@@ -1114,7 +1114,9 @@ void ACityGenerator::AddLighting(const CityActs::FLook& ActLook)
 	Sky->SetCastShadows(false);
 	Sky->VolumetricScatteringIntensity = 0.f;     // the haze takes one directional light, and that is the sun
 	Sky->RegisterComponent();
-	Suns = { Sun, Sky };
+	Suns.Reset();
+	Suns.Add(Sun);
+	Suns.Add(Sky);
 	SunPower[0] = Sun->Intensity;
 	SunPower[1] = Sky->Intensity;
 

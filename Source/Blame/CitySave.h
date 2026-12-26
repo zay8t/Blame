@@ -19,6 +19,8 @@ public:
 	UPROPERTY() TArray<int32> Records;
 	/** Fastest whole run of each act in seconds. 0 means none yet. */
 	UPROPERTY() TArray<float> BestSeconds;
+	/** The furthest floor finished in the endless descent. */
+	UPROPERTY() int32 DeepestFloor = 0;
 
 	// Settings run from 0 to 10, except Quality (0 low to 3 epic).
 	UPROPERTY() int32 Volume = 8;

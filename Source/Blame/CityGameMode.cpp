@@ -30,6 +30,8 @@ namespace
 	constexpr float PartnerRange = 1000.f;   // how close a partner must be to finish an act
 	constexpr int32 MaxUnits = 12;           // near the player. The rest of the act is not counted
 	constexpr float NearCity = 12000.f;
+	constexpr int32 FirstLives = 3;          // in the endless descent. Each floor finished gives one back
+	constexpr int32 MostLives = 5;
 	const TCHAR* const SaveSlot = TEXT("BlameSave");
 
 	const FCityLevel Levels[] =
@@ -38,6 +40,12 @@ namespace
 		{ TEXT("Normal"), 1.f, 1.f, 3, 45.f },
 		{ TEXT("Hard"), 1.35f, 1.06f, 2, 60.f },
 	};
+}
+
+static FString Clock(float Seconds)
+{
+	const int32 Whole = FMath::RoundToInt(Seconds);
+	return FString::Printf(TEXT("%d:%02d"), Whole / 60, Whole % 60);
 }
 
 ACityGameMode::ACityGameMode()
@@ -72,7 +80,11 @@ FVector ACityGameMode::FindPoint(TCHAR Mark, const FVector& Otherwise) const
 
 void ACityGameMode::BuildAct(int32 Index)
 {
-	ActIndex = FMath::Clamp(Index, 0, CityActs::Count - 1);
+	ActIndex = FMath::Clamp(Index, 0, CityActs::Count);     // Count itself is the endless descent
+	if (IsDeep())
+	{
+		MakeFloor();
+	}
 	const CityActs::FAct& Act = GetAct();
 
 	for (ASafeguardUnit* Unit : Units)
@@ -138,6 +150,78 @@ void ACityGameMode::BuildAct(int32 Index)
 	}
 }
 
+/** Joins stretches of the City into a floor. Deeper floors are longer, and their enemies notice and run faster. */
+void ACityGameMode::MakeFloor()
+{
+	DeepLines.Reset();
+	const auto Join = [this](const CityActs::FStretch& Stretch)
+	{
+		for (int32 Row = 0; Row < Stretch.Height; ++Row)
+		{
+			DeepLines.Add(Stretch.Lines[Row]);
+		}
+	};
+	constexpr int32 PartCount = UE_ARRAY_COUNT(CityActs::DeepParts);
+	constexpr int32 ShelterCount = UE_ARRAY_COUNT(CityActs::DeepShelters);
+	TArray<int32> Order;
+	for (int32 i = 0; i < PartCount; ++i)
+	{
+		Order.Insert(i, FMath::RandRange(0, Order.Num()));
+	}
+	const int32 Length = FMath::Min(3 + Floor / 2, 7);
+	Join(CityActs::DeepStarts[0]);
+	for (int32 i = 0; i < Length; ++i)
+	{
+		Join(CityActs::DeepParts[Order[i]]);
+		if (i % 2 == 1 || Length < 4)
+		{
+			Join(CityActs::DeepShelters[FMath::RandRange(0, ShelterCount - 1)]);
+		}
+	}
+	Join(CityActs::DeepEnds[0]);
+
+	DeepPeople.Reset();
+	for (const CityActs::FAct& Other : CityActs::All)
+	{
+		for (int32 i = 0; i < Other.PeopleCount; ++i)
+		{
+			if (FCString::Strcmp(Other.People[i].ScanResult, TEXT("GENE: ABSENT")) == 0)
+			{
+				DeepPeople.Insert(Other.People[i], FMath::RandRange(0, DeepPeople.Num()));
+			}
+		}
+	}
+
+	DeepName = FString::Printf(TEXT("Floor %d"), Floor);
+	DeepAct = CityActs::FAct();
+	DeepAct.Name = *DeepName;
+	DeepAct.Intro = Floor > 1 ? TEXT("Further down. It is not smaller here.") : TEXT("Nobody has drawn this floor.");
+	DeepAct.Outro = TEXT("There is another floor below.");
+	DeepAct.PartnerLine = TEXT("");
+	DeepAct.Partner = EPartner::None;
+	DeepAct.Lines = DeepLines.GetData();
+	DeepAct.Height = DeepLines.Num();
+	DeepAct.People = DeepPeople.GetData();
+	DeepAct.PeopleCount = DeepPeople.Num();
+	DeepAct.Look = CityActs::All[FMath::RandRange(0, CityActs::Count - 1)].Look;
+	static const EHazard Order4[] = { EHazard::None, EHazard::Wind, EHazard::Dark, EHazard::Tide };
+	DeepAct.Hazard = Order4[(Floor - 1) % 4];
+
+	DeepLevel = Levels[Save ? FMath::Clamp(Save->Difficulty, 0, 2) : 1];
+	DeepLevel.Notice *= FMath::Min(1.f + 0.06f * (Floor - 1), 1.6f);
+	DeepLevel.Chase *= FMath::Min(1.f + 0.01f * (Floor - 1), 1.1f);
+}
+
+void ACityGameMode::EndDescent()
+{
+	bDescentOver = true;
+	DeepAct.Outro = TEXT("The City closes over you.");
+	CityAudio::Speak(GetWorld(), DeepAct.Outro);
+	Result = FString::Printf(TEXT("You reached floor %d.  Your deepest finished floor is %d."), Floor, Save->DeepestFloor);
+	Phase = ECityPhase::ActDone;
+	PhaseTime = 2.f;       // the screen is already black
+}
+
 FVector ACityGameMode::RestSpot(int32 Index) const
 {
 	return Rests.IsValidIndex(Index) ? Rests[Index] : StartSpot;
@@ -158,6 +242,10 @@ int32 ACityGameMode::NearestRest(const FVector& At) const
 
 const FCityLevel& ACityGameMode::GetLevel() const
 {
+	if (IsDeep())
+	{
+		return DeepLevel;
+	}
 	return Levels[Save ? FMath::Clamp(Save->Difficulty, 0, 2) : 1];
 }
 
@@ -250,11 +338,14 @@ void ACityGameMode::StartAct(int32 Index, int32 AtRest)
 	ReturnToCheckpoint();
 	Fade = 1.f;
 
-	Save->bHasProgress = true;
-	Save->Act = ActIndex;
-	Save->RestIndex = RestIndex;
-	Save->HighestAct = FMath::Max(Save->HighestAct, ActIndex);
-	WriteSave();
+	if (!IsDeep())
+	{
+		Save->bHasProgress = true;
+		Save->Act = ActIndex;
+		Save->RestIndex = RestIndex;
+		Save->HighestAct = FMath::Max(Save->HighestAct, ActIndex);
+		WriteSave();
+	}
 	if (RestIndex < 0)
 	{
 		PlayScene(CityActs::EScene::Intro);
@@ -275,12 +366,6 @@ void ACityGameMode::FinishAct()
 	}
 }
 
-static FString Clock(float Seconds)
-{
-	const int32 Whole = FMath::RoundToInt(Seconds);
-	return FString::Printf(TEXT("%d:%02d"), Whole / 60, Whole % 60);
-}
-
 TArray<FString> ACityGameMode::ReadRecords(int32 Index) const
 {
 	TArray<FString> Lines;
@@ -297,6 +382,19 @@ TArray<FString> ACityGameMode::ReadRecords(int32 Index) const
 void ACityGameMode::CloseAct()
 {
 	bClosing = false;
+	if (IsDeep())
+	{
+		Save->DeepestFloor = FMath::Max(Save->DeepestFloor, Floor);
+		Lives = FMath::Min(Lives + 1, MostLives);
+		Result = FString::Printf(TEXT("Floor %d in %s.  Lives %d."), Floor, *Clock(ActSeconds), Lives);
+		++Floor;
+		Phase = ECityPhase::ActDone;
+		PhaseTime = 0.f;
+		CityAudio::Play2D(GetWorld(), ECitySound::Rest, 0.7f);
+		CityAudio::Speak(GetWorld(), GetAct().Outro);
+		WriteSave();
+		return;
+	}
 	Result = FString::Printf(TEXT("Caught or lost %d times.  Shots %d.  Records %d of %d."), ActDeaths, ActShots, CountRecords(ActIndex), GetAct().RecordCount);
 	if (bWholeAct)
 	{
@@ -722,9 +820,12 @@ void ACityGameMode::TryRest()
 		bPartnerSaved = Partner && Partner->HasJoined();
 		Player->Refill();
 		// A partner who has not joined yet still waits here after loading, so this is safe to save.
-		Save->Act = ActIndex;
-		Save->RestIndex = !GetAct().bPartnerFromStart && Partner && !bPartnerSaved ? -1 : RestIndex;
-		WriteSave();
+		if (!IsDeep())
+		{
+			Save->Act = ActIndex;
+			Save->RestIndex = !GetAct().bPartnerFromStart && Partner && !bPartnerSaved ? -1 : RestIndex;
+			WriteSave();
+		}
 		RestBlink = 2.5f;
 		Say(TEXT("You sleep. The City keeps building."), 4.f);
 		CityAudio::Play2D(GetWorld(), ECitySound::Rest, 0.6f);
@@ -993,18 +1094,37 @@ void ACityGameMode::Tick(float DeltaSeconds)
 		break;
 	case ECityPhase::Lost:
 		WantFade = 1.f;
-		if (PhaseTime > 2.6f)
+		if (PhaseTime > 2.6f && IsDeep() && --Lives <= 0)
+		{
+			EndDescent();
+		}
+		else if (PhaseTime > 2.6f)
 		{
 			ReturnToCheckpoint();
 			Phase = ECityPhase::Playing;
 			PhaseTime = 0.f;
+			if (IsDeep())
+			{
+				Line = FString::Printf(TEXT("Lives left: %d"), Lives);
+				LineTime = 4.f;
+			}
 		}
 		break;
 	case ECityPhase::ActDone:
 		WantFade = PhaseTime > 2.f ? 1.f : 0.f;
 		if (PhaseTime > 7.f)
 		{
-			StartAct(ActIndex + 1, -1);
+			if (bDescentOver)
+			{
+				Phase = ECityPhase::Title;
+				Line.Reset();
+				LineTime = 0.f;
+				OpenPage(EMenuPage::Main);
+			}
+			else
+			{
+				StartAct(IsDeep() ? ActIndex : ActIndex + 1, -1);
+			}
 		}
 		break;
 	case ECityPhase::Ended:
@@ -1067,7 +1187,11 @@ TArray<FMenuEntry> ACityGameMode::GetMenu() const
 		Put(EMenuItem::NewGame, TEXT("New game"));
 		Put(EMenuItem::Acts, TEXT("Acts"));
 		Put(EMenuItem::Records, TEXT("Records"));
-		Put(EMenuItem::Difficulty, FString::Printf(TEXT("Difficulty  <  %s  >"), GetLevel().Name));
+		if (Save && Save->HighestAct > 0)
+		{
+			Put(EMenuItem::Descend, Save->DeepestFloor > 0 ? FString::Printf(TEXT("Endless descent  (deepest floor %d)"), Save->DeepestFloor) : FString(TEXT("Endless descent")));
+		}
+		Put(EMenuItem::Difficulty, FString::Printf(TEXT("Difficulty  <  %s  >"), Levels[FMath::Clamp(Save->Difficulty, 0, 2)].Name));
 		Put(EMenuItem::Settings, TEXT("Settings"));
 		Put(EMenuItem::Controls, TEXT("Controls"));
 		Put(EMenuItem::Credits, TEXT("Credits"));
@@ -1075,7 +1199,10 @@ TArray<FMenuEntry> ACityGameMode::GetMenu() const
 		break;
 	case EMenuPage::Pause:
 		Put(EMenuItem::Resume, TEXT("Resume"));
-		Put(EMenuItem::Retry, TEXT("Return to checkpoint"));
+		if (!IsDeep())
+		{
+			Put(EMenuItem::Retry, TEXT("Return to checkpoint"));     // in the descent it would save a life
+		}
 		Put(EMenuItem::Settings, TEXT("Settings"));
 		Put(EMenuItem::Controls, TEXT("Controls"));
 		Put(EMenuItem::ToTitle, TEXT("Title screen"));
@@ -1084,7 +1211,7 @@ TArray<FMenuEntry> ACityGameMode::GetMenu() const
 		Put(EMenuItem::Volume, FString::Printf(TEXT("Volume  <  %d  >"), Save->Volume));
 		Put(EMenuItem::Voices, Save->bVoices ? TEXT("Voices  <  On  >") : TEXT("Voices  <  Off  >"));
 		Put(EMenuItem::Music, Save->bMusic ? TEXT("Music  <  On  >") : TEXT("Music  <  Off  >"));
-		Put(EMenuItem::Difficulty, FString::Printf(TEXT("Difficulty  <  %s  >"), GetLevel().Name));
+		Put(EMenuItem::Difficulty, FString::Printf(TEXT("Difficulty  <  %s  >"), Levels[FMath::Clamp(Save->Difficulty, 0, 2)].Name));
 		Put(EMenuItem::Sensitivity, FString::Printf(TEXT("Look speed  <  %d  >"), Save->Sensitivity));
 		Put(EMenuItem::InvertY, Save->bInvertY ? TEXT("Invert look  <  On  >") : TEXT("Invert look  <  Off  >"));
 		Put(EMenuItem::Brightness, FString::Printf(TEXT("Brightness  <  %d  >"), Save->Brightness));
@@ -1313,6 +1440,12 @@ void ACityGameMode::MenuAccept()
 		StartAct(Entry.Value, -1);
 		break;
 	case EMenuItem::Acts:     OpenPage(EMenuPage::Acts); break;
+	case EMenuItem::Descend:
+		Floor = 1;
+		Lives = FirstLives;
+		bDescentOver = false;
+		StartAct(CityActs::Count, -1);
+		break;
 	case EMenuItem::Records:
 		if (Page == EMenuPage::Main)
 		{

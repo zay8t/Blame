@@ -138,7 +138,7 @@ void ACityHUD::DrawHUD()
 	}
 	if (Mode->GetCardAlpha() > 0.f)
 	{
-		DrawCentred(FString::Printf(TEXT("ACT %d"), Mode->GetActNumber()), H * 0.36f, 1.f, 0.7f * Mode->GetCardAlpha());
+		DrawCentred(Mode->IsDeep() ? FString(TEXT("ENDLESS DESCENT")) : FString::Printf(TEXT("ACT %d"), Mode->GetActNumber()), H * 0.36f, 1.f, 0.7f * Mode->GetCardAlpha());
 		DrawCentred(Mode->GetAct().Name, H * 0.36f + 36.f, 2.2f, Mode->GetCardAlpha());
 	}
 	if (!Mode->GetLine().IsEmpty())

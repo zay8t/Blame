@@ -38,6 +38,19 @@ Key G, right shoulder on a gamepad. One throw every four seconds. Everything wit
 ## Records page and results
 The main menu lists every record found. Unread ones show as dots. The end of each act shows time, times caught, shots and records. The best time is kept only for an act played from its start.
 
+## Endless descent
+`Tools/grow_city.py` writes the stretches (`DEEP` lists the kinds) and checks each one by itself. `MakeFloor` in `CityGameMode.cpp` and `makeFloor` in `Web/game.js` join them, and must be kept the same.
+
+| Rule | Value |
+|---|---|
+| Stretches on floor n | 3 + n / 2, up to 7, with a shelter after every two |
+| Danger | None, wind, dark, tide, then again |
+| Enemies notice faster | 6% per floor, up to 60% |
+| Enemies run faster | 1% per floor, up to 10% |
+| Lives | 3 at the start, 1 back per floor, 5 at most |
+
+The test bot usually gets to floor 2 or 3 before its lives run out. People should do better, but nobody has checked.
+
 ## Rest stops
 The test bot got caught over and over in the longest stretches without a rest, so more were added. The longest is now 96 rows (384 m).
 

@@ -24,7 +24,7 @@ enum class EMenuItem : uint8
 	Continue, NewGame, Acts, Settings, Controls, Quit,
 	Resume, Retry, ToTitle,
 	Volume, Sensitivity, InvertY, Brightness, Quality, Fullscreen,
-	Voices, Music, Credits, Records, Difficulty, Rebind, ResetKeys,
+	Voices, Music, Credits, Records, Descend, Difficulty, Rebind, ResetKeys,
 	PlayAct, Back
 };
 
@@ -60,7 +60,9 @@ public:
 	ECityPhase GetPhase() const { return Phase; }
 	ACityGenerator* GetCity() const { return City; }
 	APartner* GetPartner() const { return Partner; }
-	const CityActs::FAct& GetAct() const { return CityActs::All[ActIndex]; }
+	const CityActs::FAct& GetAct() const { return IsDeep() ? DeepAct : CityActs::All[ActIndex]; }
+	/** In the endless descent, where floors are joined from stretches of the City at random. */
+	bool IsDeep() const { return ActIndex >= CityActs::Count; }
 	int32 GetActNumber() const { return ActIndex + 1; }
 	/** 1 while the act's title card is showing, fading to 0. */
 	float GetCardAlpha() const;
@@ -148,6 +150,19 @@ private:
 	EMenuPage ParentPage = EMenuPage::Main;
 	int32 MenuIndex = 0;
 	int32 ActIndex = 0;
+
+	// The endless descent. DeepAct points into the arrays below it.
+	void MakeFloor();
+	void EndDescent();
+	CityActs::FAct DeepAct = CityActs::All[0];
+	FCityLevel DeepLevel;
+	FString DeepName;
+	TArray<const TCHAR*> DeepLines;
+	TArray<CityActs::FPerson> DeepPeople;
+	int32 Floor = 1;
+	int32 Lives = 0;
+	bool bDescentOver = false;
+
 	FVector StartSpot = FVector::ZeroVector;
 	TArray<FVector> Rests;
 	FVector EdgeSpot = FVector::ZeroVector;

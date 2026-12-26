@@ -18,7 +18,9 @@ const write = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } c
 
 // Difficulty: how fast enemies notice you, how fast they chase, charges, and seconds to regain a charge when empty.
 const LEVELS = [{ name: 'Easy', notice: .6, chase: .88, charges: 4, trickle: 30 }, { name: 'Normal', notice: 1, chase: 1, charges: 3, trickle: 45 }, { name: 'Hard', notice: 1.35, chase: 1.06, charges: 2, trickle: 60 }];
-const L = () => LEVELS[save.level];
+const deeper = () => ({ ...LEVELS[save.level], notice: LEVELS[save.level].notice * Math.min(1 + .06 * (floor - 1), 1.6), chase: LEVELS[save.level].chase * Math.min(1 + .01 * (floor - 1), 1.1) });
+let deep = null, floor = 1, lives = 0, over = false;      // the endless descent
+const L = () => deep ? deeper() : LEVELS[save.level];
 
 // ------------------------------------------------------------ scene
 const FOG = 0x59636c;
@@ -74,7 +76,7 @@ let line = '', lineT = 0, phaseT = 0, cardT = 0, fade = 1, blink = 0, impactT = 
 let atRest = -1, partnerSaved = false, hunterOut = false, toldIntro = false, prompt = '', lastBlast = V();
 let startSpot, rests = [], edgeSpot, camPos = null, scene3 = null;
 const nearRest = () => rests.reduce((b, p) => dist2(p, P.p) < dist2(b, P.p) ? p : b, rests[0] || startSpot);
-const act = () => ACTS[actNo], playing = () => phase === 'playing' && page === '';
+const act = () => deep || ACTS[actNo], playing = () => phase === 'playing' && page === '';
 const say = (t, s) => { line = t; lineT = s; sound.speak(t); };
 
 // ------------------------------------------------------------ player
@@ -378,7 +380,17 @@ const FOG_BASE = new THREE.Color(FOG), FOG_DENSE = scene.fog.density, DOME = dom
 function light(dark = 1) {
   const look = act().look, fx = FX.level > 0; LAMP = 4300 * look.lamps; dome.intensity = dark * DOME * mix(1, look.haze, .55) * (fx ? 1.7 : 1); sky.intensity = dark * SKY * mix(1, look.haze, .7) * (fx ? 3 : 1);
 }
+/** Joins stretches of the City into a floor. Deeper floors are longer, and their enemies notice and run faster. */
+function makeFloor() {
+  const any = a => a[Math.random() * a.length | 0], mixUp = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const parts = mixUp(DEEP.Part), n = Math.min(3 + (floor >> 1), 7), map = [...DEEP.Start[0]];
+  for (let i = 0; i < n; i++) { map.push(...parts[i]); if (i % 2 === 1 || n < 4) map.push(...any(DEEP.Shelter)); }
+  return { name: 'Floor ' + floor, intro: floor > 1 ? 'Further down. It is not smaller here.' : 'Nobody has drawn this floor.', outro: 'There is another floor below.', partner: 'None', partnerLine: '', fromStart: false, dies: false, scan: false,
+    people: mixUp(ACTS.flatMap(a => a.people).filter(q => q[1] === 'GENE: ABSENT')), records: [], shots: [], hazard: ['None', 'Wind', 'Dark', 'Tide'][(floor - 1) % 4], look: any(ACTS).look, map: [...map, ...DEEP.End[0]] };
+}
+function descend(first) { if (first) { floor = 1; lives = 3; over = false; } deep = makeFloor(); startAct(ACTS.length); }
 function buildAct(i) {
+  if (i < ACTS.length) deep = null;
   units.forEach(u => u.gone()); units = []; people.forEach(q => q.fig.root.node.removeFromParent()); people = []; partner?.gone(); partner = null; city?.dispose();
   actNo = clamp(i, 0, ACTS.length - 1); city = new City(act(), scene, sound);
   const look = act().look; scene.fog.color.copy(FOG_BASE).multiplyScalar(look.haze); scene.background.copy(scene.fog.color); scene.fog.density = FOG_DENSE * look.thick;
@@ -395,7 +407,7 @@ function startAct(i, rest = -1) {
   rest = Math.min(rest, 9); lesson = rest >= 0 ? 6 : 0; learning = null; tale = { act: i + 1, level: L().name, secs: 0, deaths: [], shots: 0, throws: 0, rests: 0, done: false, whole: rest < 0 }; log.push(tale); if (log.length > 40) log.shift();
   buildAct(i); phase = 'playing'; phaseT = 0; cardT = 5; rest = Math.min(rest, rests.length - 1); atRest = rest; toldIntro = rest >= 0; partnerSaved = act().fromStart || (rest >= 0 && !!partner);
   if (rest >= 0) city.finds?.forEach(f => { if (f.m === 'k' && f.p.x < rests[rest].x) city.throwOne(f); });   // thrown before this save
-  open(''); line = ''; toCheckpoint(); fade = 1; Object.assign(save, { has: true, act: actNo, rest, high: Math.max(save.high, actNo) }); write(); if (rest < 0) playScene('intro');
+  open(''); line = ''; toCheckpoint(); fade = 1; if (deep) return; Object.assign(save, { has: true, act: actNo, rest, high: Math.max(save.high, actNo) }); write(); if (rest < 0) playScene('intro');
 }
 function finishAct() {
   if (phase !== 'playing') return; tale.done = true; keepLog(); if (act().shots.some(s => s.scene === 'end') && !scene3) return playScene('end', closeAct); closeAct();
@@ -403,6 +415,7 @@ function finishAct() {
 const short = s => Math.floor(Math.round(s) / 60) + ':' + String(Math.round(s) % 60).padStart(2, '0');
 let result = '';
 function closeAct() {
+  if (deep) { save.deepest = Math.max(save.deepest | 0, floor); lives = Math.min(lives + 1, 5); result = `Floor ${floor} in ${short(tale.secs)}.  Lives ${lives}.`; floor++; phase = 'done'; phaseT = 0; sound.play('rest', .7); sound.speak(deep.outro); line = ''; return write(); }
   result = `Caught or lost ${tale.deaths.length} times.  Shots ${tale.shots}.  Records ${countRecords(actNo)} of ${act().records.length}.`;
   if (tale.whole) { const best = save.best[actNo] || 1e9, faster = tale.secs < best; save.best[actNo] = Math.min(best, tale.secs); result = short(tale.secs) + (faster ? ', your best.  ' : '.  ') + result; }
   phase = actNo + 1 < ACTS.length ? 'done' : 'ended'; phaseT = 0; sound.play('rest', .7); say(act().outro, 9); line = '';
@@ -437,7 +450,7 @@ function rest() {
     if (city.switchDoors()) { say('Something opens, further on.', 4); sound.play('rumble', .8); } else { line = `${done} of ${done + left}.`; lineT = 3; } noise(P.p, 2600); return;
   }
   if (!canAct() || dist2(P.p, nearRest()) >= 350) return;
-  note('rests'); atRest = rests.indexOf(nearRest()); partnerSaved = !!partner?.with; refill(); Object.assign(save, { act: actNo, rest: act().fromStart || !partner || partnerSaved ? atRest : -1 }); write();
+  note('rests'); atRest = rests.indexOf(nearRest()); partnerSaved = !!partner?.with; refill(); if (!deep) Object.assign(save, { act: actNo, rest: act().fromStart || !partner || partnerSaved ? atRest : -1 }); write();
   blink = 2.5; say('You sleep. The City keeps building.', 4); sound.play('rest', .6);
 }
 const NEAR = 12000, countRecords = i => ACTS[i].records.filter((_, k) => save.records[i] >> k & 1).length;
@@ -514,7 +527,7 @@ const LESSONS = [
 ];
 let lesson = 0, learning = null;
 function teach(dt) {
-  if (actNo || lesson >= LESSONS.length || city.isPocket(P.p)) return; const l = LESSONS[lesson];
+  if (deep || actNo || lesson >= LESSONS.length || city.isPocket(P.p)) return; const l = LESSONS[lesson];
   if (!learning) { if (P.p.x >= l.at * TILE && cardT <= 0) learning = { t: 0, yaw: P.look.yaw }; return; }
   learning.t += dt; if (!prompt) prompt = l.show();
   if ((learning.t > 1 && l.done(learning)) || learning.t > 25) { lesson++; learning = null; }
@@ -526,11 +539,11 @@ function mark(p) { const [r, c] = city.cellAt(p); for (let x = -2; x <= 2; x++) 
 const pct = v => v + ' / 10', DETAIL = ['Low', 'Medium', 'High', 'Ultra'];
 const step = (k, a, b) => d => { save[k] = clamp(save[k] + d, a, b); applySettings(); write(); };
 const PAGES = {
-  main: () => [save.has && ['Continue', () => startAct(save.act, save.rest), 'Act ' + (save.act + 1)], ['New game', () => startAct(0)], ['Acts', () => open('acts')], ['Records', () => open('records')], ['Difficulty', null, L().name, step('level', 0, 2)], ['Settings', () => open('settings')], ['Controls', () => open('controls')], log.length && ['Playtest report', () => open('report')], ['Credits', () => open('credits')]],
+  main: () => [save.has && ['Continue', () => startAct(save.act, save.rest), 'Act ' + (save.act + 1)], ['New game', () => startAct(0)], ['Acts', () => open('acts')], ['Records', () => open('records')], save.high > 0 && ['Endless descent', () => descend(true), save.deepest ? 'Deepest floor ' + save.deepest : ''], ['Difficulty', null, LEVELS[save.level].name, step('level', 0, 2)], ['Settings', () => open('settings')], ['Controls', () => open('controls')], log.length && ['Playtest report', () => open('report')], ['Credits', () => open('credits')]],
   credits: () => [['Back', back]],
   records: () => [['Back', back]],
-  pause: () => [['Resume', pause], ['Return to checkpoint', () => { pause(); if (scene3) endScene(); toCheckpoint(); fade = 1; }], ['Settings', () => open('settings')], ['Controls', () => open('controls')], ['Title screen', toTitle]],
-  settings: () => [['Volume', null, pct(save.volume), step('volume', 0, 10)], ['Voices', null, save.voice ? 'On' : 'Off', () => { save.voice = !save.voice; applySettings(); write(); }], ['Music', null, save.tune ? 'On' : 'Off', () => { save.tune = !save.tune; applySettings(); write(); }], ['Difficulty', null, L().name, step('level', 0, 2)], ['Look speed', null, pct(save.look), step('look', 0, 10)], ['Invert look', null, save.invert ? 'On' : 'Off', () => { save.invert = !save.invert; write(); }], ['Brightness', null, pct(save.bright), step('bright', 0, 10)], ['Detail', null, DETAIL[save.detail], step('detail', 0, 3)], ['Back', back]],
+  pause: () => [['Resume', pause], !deep && ['Return to checkpoint', () => { pause(); if (scene3) endScene(); toCheckpoint(); fade = 1; }], ['Settings', () => open('settings')], ['Controls', () => open('controls')], ['Title screen', toTitle]],
+  settings: () => [['Volume', null, pct(save.volume), step('volume', 0, 10)], ['Voices', null, save.voice ? 'On' : 'Off', () => { save.voice = !save.voice; applySettings(); write(); }], ['Music', null, save.tune ? 'On' : 'Off', () => { save.tune = !save.tune; applySettings(); write(); }], ['Difficulty', null, LEVELS[save.level].name, step('level', 0, 2)], ['Look speed', null, pct(save.look), step('look', 0, 10)], ['Invert look', null, save.invert ? 'On' : 'Off', () => { save.invert = !save.invert; write(); }], ['Brightness', null, pct(save.bright), step('bright', 0, 10)], ['Detail', null, DETAIL[save.detail], step('detail', 0, 3)], ['Back', back]],
   acts: () => [...ACTS.slice(0, save.high + 1).map((a, i) => [a.name, () => startAct(i), `Act ${i + 1}, records ${countRecords(i)} / ${a.records.length}${save.best[i] ? ', best ' + short(save.best[i]) : ''}`]), ['Back', back]],
   controls: () => TOUCH ? [['Back', back]] : [...ACTIONS.map(([id, name]) => [name, () => { waiting = id; drawMenu(); }, waiting === id ? 'Press a key' : keyName(id)]), ['Reset keys', () => { save.keys = {}; bindKeys(); write(); drawMenu(); }], ['Back', back]],
   report: () => [['Copy', copyReport, copied], ['Clear', () => { log.length = 0; keepLog(); back(); }], ['Back', back]],
@@ -638,7 +651,7 @@ addEventListener('pointerup', () => { if (TOUCH && !looks.size) keys.fire = fals
 
 function endToTitle() { title(); phase = 'title'; open('main'); }
 /** The title screen shows the first bridge, with the wanderer standing on it. */
-function title() { if (actNo) buildAct(0); else if (!city) buildAct(0); city.restore(); units.forEach(u => u.gone()); units = []; revive(add(city.pos(9, MID + 3), V(0, 0))); P.yaw = 62; line = ''; fade = 1; }
+function title() { if (actNo || deep) buildAct(0); else if (!city) buildAct(0); city.restore(); units.forEach(u => u.gone()); units = []; revive(add(city.pos(9, MID + 3), V(0, 0))); P.yaw = 62; line = ''; fade = 1; }
 
 // ------------------------------------------------------------ drawing
 function tickCamera(dt) {
@@ -697,7 +710,7 @@ function drawText() {
   $('fade').style.opacity = fade; const end = (phase === 'done' || phase === 'ended') && fade > .9, card = phase === 'playing' && page === '' ? clamp(cardT, 0, 1) : end ? 1 : 0;
   const roll = phase === 'ended' && phaseT > 11, C = $('credits');
   if (roll && C.hidden) { C.hidden = false; C.firstElementChild.replaceChildren(...creditLines()); } else if (!roll) C.hidden = true;
-  $('card').hidden = !card || roll; $('card').style.opacity = card; if (card) { put('cardn', end ? '' : 'Act ' + (actNo + 1)); put('cardt', end ? act().outro : act().name); put('cardr', end ? result : ''); }
+  $('card').hidden = !card || roll; $('card').style.opacity = card; if (card) { put('cardn', end ? '' : deep ? 'Endless descent' : 'Act ' + (actNo + 1)); put('cardt', end ? act().outro : act().name); put('cardr', end ? result : ''); }
   put('line', page ? '' : line); put('prompt', page ? '' : phase === 'scene' ? (TOUCH ? 'Tap to skip' : 'Any key skips') : phase === 'ended' && phaseT > 14 ? (phaseT < 52 ? '' : TOUCH ? 'Tap for the title screen' : 'Any key for the title screen') : prompt === 'rest' ? (TOUCH ? '' : keyName('rest') + '  rest and save') : prompt === 'switch' ? (TOUCH ? '' : keyName('rest') + '  throw the switch') : prompt);
   $('prompt').classList.toggle('lit', phase === 'playing' && !!prompt);
   $('rest').hidden = !(playing() && (prompt === 'rest' || prompt === 'switch')); $('dot').hidden = !(P.charge > 0 && playing()); $('sneak').classList.toggle('on', P.sneak); $('fire').classList.toggle('on', P.charge > 0);
@@ -714,8 +727,8 @@ function tick(dt) {
     units.forEach(u => u.tick(dt)); partner?.tick(dt); people.forEach(q => q.fig.sit(dt)); return;
   }
   if (phase === 'playing') { tale.secs += dt; cardT -= dt; tickAct(dt); if (phase === 'scene') return; want = blink > .8 || P.out > 0 ? 1 : 0; }
-  else if (phase === 'lost') { want = 1; if (phaseT > 2.6) { toCheckpoint(); phase = 'playing'; phaseT = 0; } }
-  else if (phase === 'done') { want = phaseT > 2 ? 1 : 0; if (phaseT > 7) startAct(actNo + 1); }
+  else if (phase === 'lost') { want = 1; if (phaseT > 2.6 && deep && --lives <= 0) { over = true; deep.outro = 'The City closes over you.'; sound.speak(deep.outro); result = `You reached floor ${floor}.  Your deepest finished floor is ${save.deepest | 0}.`; phase = 'done'; phaseT = 2; } else if (phaseT > 2.6) { toCheckpoint(); if (deep) { line = 'Lives left: ' + lives; lineT = 4; } phase = 'playing'; phaseT = 0; } }
+  else if (phase === 'done') { want = phaseT > 2 ? 1 : 0; if (phaseT > 7) { if (over && deep) toTitle(); else if (deep) descend(); else startAct(actNo + 1); } }
   else if (phase === 'ended') want = phaseT > 4 ? 1 : 0;
   sound.music(phase === 'title' ? 'title' : phase === 'ended' ? 'ending' : phase === 'playing' && units.some(u => u.state === 'chase' && u.stun <= 0 && dist2(u.p, P.p) < 5000) ? 'chase' : phase === 'playing' && city.isPocket(P.p) ? 'shelter' : phase === 'playing' || phase === 'done' ? '' : sound.want);
   fade += clamp(want - fade, -1.1 * dt, 1.1 * dt);
@@ -733,5 +746,5 @@ function frame(now) {
 title(); applySettings(); drawMenu(); requestAnimationFrame(t => { last = t; frame(t); });
 
 // For testing from the browser console.
-window.blame = { P, keys, save, startAct, tick, draw(dt) { tickCamera(dt); drawPlayer(dt); }, lose, toss, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
+window.blame = { P, keys, save, startAct, tick, draw(dt) { tickCamera(dt); drawPlayer(dt); }, lose, toss, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
 }

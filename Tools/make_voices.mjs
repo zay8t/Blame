@@ -12,6 +12,8 @@ for (const m of src.matchAll(new RegExp(`\\{ ${T}, ${T} \\}`, 'g'))) { say(m[1],
 for (const m of src.matchAll(new RegExp(`EScene::\\w+, ${T}`, 'g'))) say(m[1], m[1].startsWith('Take my notes') ? 'scientist' : 'narrator');
 for (const m of src.slice(src.indexOf('FAct All[]')).matchAll(new RegExp(`\\{ ${T}, ${T}, ${T}, Map.*?EPartner::(\\w+).*?${T}, Shots`, 'gs'))) { say(m[2], 'device'); say(m[3], 'narrator'); say(m[5], m[4].toLowerCase()); }
 for (const m of src.matchAll(/const Records\d+\[\] =\s*\{([\s\S]*?)\n\t\};/g)) for (const r of m[1].matchAll(new RegExp(T, 'g'))) say(r[1], 'narrator');
+// The endless descent says these. They stand in the game code, not in CityActs.h.
+for (const m of fs.readFileSync(path.join(ROOT, 'Source/Blame/CityGameMode.cpp'), 'utf8').matchAll(/DeepAct\.(?:Intro|Outro) = (.*);/g)) for (const t of m[1].matchAll(new RegExp(T, 'g'))) say(t[1], 'narrator');
 for (const t of ['Unregistered human removed.', 'NO HUMAN IN RANGE']) say(t, 'device');
 say('Something opens, further on.', 'narrator'); say('The heat takes everything.', 'narrator'); say('Over there. Go.', 'keeper');
 for (const t of ['There is no bottom.', 'They took the child.', 'You sleep. The City keeps building.']) say(t, 'narrator');

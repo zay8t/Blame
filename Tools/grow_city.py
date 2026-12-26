@@ -472,6 +472,44 @@ def hollow(g):
     return g
 
 
+# The endless descent joins these at random. Start and End hold the first and last room of a floor.
+DEEP = ['hall', 'maze', 'chasm', 'stacks', 'well', 'gates', 'nest', 'lanes', 'blocks', 'ledges', 'basin', 'furnace', 'platforms', 'choir']
+
+
+def room(mark, h):
+    g = grid(h)
+    for r in range(h - 1):
+        g[r] = ['@'] * W
+        if r:
+            g[r][C - 7:C + 8] = '.' * 15
+    g[0][C] = '.' if mark == 'E' else '@'
+    g[h // 2][C] = mark
+    g[h // 2][C - 4] = 'L'
+    if mark == 'S':
+        g[h - 2][C - 7:C + 8] = 'T' * 15
+    g[h - 1] = ['@'] * W if mark == 'E' else wall_row()
+    return g
+
+
+def deep_parts():
+    """Every part is checked by itself, and all of them join at the door in the middle."""
+    parts = {'Start': [room('S', 8)], 'End': [room('E', 9)], 'Shelter': [], 'Part': []}
+    parts['Shelter'] = [district('pocket', f'deep-{k}') + [wall_row()] for k in range(4)]
+    parts['Part'] = [district(name, f'deep-{name}-{k}') + [wall_row()] for name in DEEP for k in range(2)]
+    out = []
+    for kind, group in parts.items():
+        for k, g in enumerate(group):
+            g = [['.' if x == 'i' else x for x in r] for r in g]
+            # The neighbours are not known yet, so the rock next to them stays.
+            g = hollow([['.'] * W] + g + [['.'] * W])[1:-1]
+            out += [f'\tstatic const TCHAR* const Deep{kind}{k}[] =', '\t{'] + ['\t\tTEXT("' + ''.join(r) + '"),' for r in g] + ['\t};', '']
+    out += ['\t/** Pieces of a floor in the endless descent. */', '\tstruct FStretch { const TCHAR* const* Lines; int32 Height; };']
+    for kind, group in parts.items():
+        out += [f'\tstatic const FStretch Deep{kind}s[] =', '\t{'] + [f'\t\t{{ Deep{kind}{k}, UE_ARRAY_COUNT(Deep{kind}{k}) }},' for k in range(len(group))] + ['\t};']
+    print('endless descent', len(parts['Part']), 'stretches,', len(parts['Shelter']), 'shelters')
+    return out + ['']
+
+
 def main():
     text = open(os.path.join(HERE, 'core_maps.txt'), encoding='utf-8').read()
     cores = {int(n): body.strip('\n').split('\n') for n, body in re.findall(r'^== (\d+)\n(.*?)(?=^== |\Z)', text, re.S | re.M)}
@@ -484,9 +522,13 @@ def main():
         for i, row in enumerate(wide):
             done.append(row)
             for k, name in enumerate(PLAN[act].get(i, [])):
-                done += district(name, f'{act}-{i}-{k}') + [wall_row()]
+                g = district(name, f'{act}-{i}-{k}')
+                if act == 1:                        # the first act has half as many patrols and no sentries before its first long rest
+                    g = [['.' if x in '5678' or (x == 'w' and k < 2 and i < 50) else x for x in r] for r in g]
+                done += g + [wall_row()]
         out += [f'\tstatic const TCHAR* const Map{act}[] =', '\t{'] + ['\t\tTEXT("' + ''.join(r) + '"),' for r in hollow(done)] + ['\t};', '']
         print('act', act, len(done), 'rows,', len(done) * 4, 'm long')
+    out += deep_parts()
     with open(os.path.join(HERE, '..', 'Source', 'Blame', 'CityMaps.h'), 'w', encoding='utf-8') as f:
         f.write('\n'.join(out) + '}\n')
 

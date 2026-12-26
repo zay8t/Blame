@@ -18,10 +18,13 @@ row = r'\{ TEXT\("(.*?)"\), TEXT\("(.*?)"\), TEXT\("(.*?)"\), Map(\d+),.*?EPartn
 for name, intro, outro, n, partner, from_start, dies, scan, line, walls, haze, thick, lamps, stone, wet, props, hazard in re.findall(row, src[src.index('FAct All[]'):], re.S):
     acts.append(dict(name=name, intro=intro, outro=outro, partner=partner, fromStart=from_start == 'true', dies=dies == 'true',
                      scan=scan == 'true', partnerLine=line, people=people[n], records=records[n], shots=shots[n], hazard=hazard or 'None', look=dict(walls=walls.lower(), haze=float(haze), thick=float(thick), lamps=float(lamps), stone=float(stone), wet=float(wet), props=props.split()), map=maps[n]))
+stretches = {}
+for kind, body in re.findall(r'const Deep(Start|End|Shelter|Part)\d+\[\] =\s*\{(.*?)\};', maps_src, re.S):
+    stretches.setdefault(kind, []).append(re.findall(r'TEXT\("(.*?)"\)', body))
 SCANS = any(n.startswith('D_') for n in os.listdir(os.path.join(ROOT, 'SourceArt', 'Scans')))      # name Poly Haven only when its scans are in here
 assert len(acts) == len(maps) and all(a['records'] for a in acts) and all(a['shots'] for a in acts)
 with open(os.path.join(ROOT, 'Web', 'levels.js'), 'w', encoding='utf-8') as f:
-    f.write('// Made by Tools/export_web.py from Source/Blame/CityActs.h and CityMaps.h. Edit those files, not this one.\nconst ACTS = ' + json.dumps(acts, indent=1) + ';\nconst CREDITS = ' + json.dumps([c for c in re.findall(r'TEXT\("([^"]*)"\)', src[src.index('Credits[] ='):]) if SCANS or 'Poly Haven' not in c]) + ';\n')
+    f.write('// Made by Tools/export_web.py from Source/Blame/CityActs.h and CityMaps.h. Edit those files, not this one.\nconst ACTS = ' + json.dumps(acts, indent=1) + ';\nconst DEEP = ' + json.dumps(stretches, indent=1) + ';\nconst CREDITS = ' + json.dumps([c for c in re.findall(r'TEXT\("([^"]*)"\)', src[src.index('Credits[] ='):]) if SCANS or 'Poly Haven' not in c]) + ';\n')
 with open(os.path.join(ROOT, 'Web', 'textures.js'), 'w') as f:
     f.write('// Made by Tools/export_web.py from SourceArt/Textures, with the photoscans in SourceArt/Scans if there are any.\nconst TEXTURES = {\n')
     for t in ('Concrete', 'Metal', 'Cloth', 'Panel', 'Plate', 'Growth'):

@@ -43,7 +43,7 @@ function setEffects() {
   const want = Math.max(0, save.detail - 1), was = FX.level;
   try { if (want && !pipe) { if (!gl.capabilities.isWebGL2 || !gl.extensions.has('EXT_color_buffer_float')) throw 0; pipe = new FX.Pipeline(gl, scene, cam, suns); } FX.level = want; } catch { FX.level = 0; save.detail = Math.min(save.detail, 1); }
   gl.shadowMap.enabled = !!FX.level; gl.shadowMap.type = THREE.PCFSoftShadowMap; suns.set(!!FX.level);
-  if (!!was !== !!FX.level) { Unit.safeguard = Unit.silicon = Unit.sentry = Unit.listener = null; if (city) { city.restyle(); light(); if (phase === 'title') { buildAct(actNo); title(); } } }
+  if (!!was !== !!FX.level) { Unit.safeguard = Unit.silicon = Unit.sentry = Unit.listener = Moth.skin = null; if (city) { city.restyle(); light(); if (phase === 'title') { buildAct(actNo); title(); } } }
 }
 const puffs = [];                             // smoke from blasts: {p, t}
 let drip = 0, hot = 0;
@@ -185,6 +185,7 @@ function fireBeam(a, d) {
     const c = add(u.p, V(0, 0, 140)), ab = V(b.x - a.x, b.y - a.y, b.z - a.z), t = clamp(((c.x - a.x) * ab.x + (c.y - a.y) * ab.y + (c.z - a.z) * ab.z) / (ab.x ** 2 + ab.y ** 2 + ab.z ** 2 || 1), 0, 1);
     return dist3(c, add(a, ab, t)) >= 170 || u.hit();
   });
+  moths.forEach(m => m.on && m.scatter());
   lastBlast = V(a.x, a.y); noise(lastBlast, 7000); reinforceT = 20; return b;
 }
 
@@ -356,6 +357,41 @@ class Unit {
   }
 }
 
+// ------------------------------------------------------------ moths
+/** A small machine that lives around a lamp. Walk past upright and it follows, chirping, and everything near hears. The numbers match Moth.h. */
+class Moth {
+  constructor(lamp) {
+    const M = Moth.skin ||= armourMat(.16), J = new Joint(null); J.wear('moth_core', M); this.root = J; this.wings = ['l', 'r'].map(s => new Joint(J).wear('moth_wing_' + s, M));
+    this.lamp = lamp; this.p = V(lamp.x, lamp.y, lamp.z); this.clock = Math.abs(lamp.x + lamp.y * 3) % 100; this.chirp = this.quiet = this.shy = this.yaw = 0; this.on = false; J.node.position.copy(toThree(this.p)); scene.add(J.node);
+  }
+  scatter() { this.on = false; this.shy = 18; this.quiet = 0; }
+  gone() { this.root.node.removeFromParent(); }
+  tick(dt) {
+    const far = dist2(this.p, P.p) > 7000; this.root.node.visible = !far; if (far && !this.on) return;
+    this.clock += dt; this.shy -= dt; const t = this.clock;
+    if (playing()) {
+      if (!this.on) {
+        if (this.shy <= 0 && dist2(this.lamp, P.p) < 480 && !P.sneak && !city.isPocket(P.p)) { this.on = true; this.quiet = 0; this.chirp = 1.2; if (!metMoth) { metMoth = true; say('It likes company. The others will hear it.', 3.5); } }
+      } else {
+        this.quiet = P.sneak ? this.quiet + dt : 0;
+        if (this.quiet > 5 || dist2(this.p, P.p) > 1500 || city.isPocket(P.p) || ashBetween(this.p, this.p)) this.scatter();
+        else if ((this.chirp -= dt) <= 0) { this.chirp = 2.6; sound.at('scan', this.p, .55, 2600); noise(this.p, 1300); }
+      }
+    }
+    const r = this.on ? 90 : 70, w = t * (this.on ? 2.6 : 1.5), c = this.on ? add(P.p, V(0, 0, P.sneak ? 160 : 215)) : this.lamp, goal = add(c, V(r * Math.cos(w), r * Math.sin(w), 14 * Math.sin(t * 3.7)));
+    const d = dist3(this.p, goal), s = Math.min(d, 480 * dt), was = this.p; if (d > .01) this.p = add(this.p, V(goal.x - was.x, goal.y - was.y, goal.z - was.z), s / d);
+    if (s > .01) this.yaw = turnTo(this.yaw, yawTo(was, this.p), dt * 8);
+    this.root.node.position.copy(toThree(this.p)); this.root.node.rotation.set(0, -this.yaw * D2R, 0);
+    const flap = 12 + 38 * Math.sin(t * 34); this.wings[0].turn(0, 0, flap); this.wings[1].turn(0, 0, -flap);
+  }
+}
+let moths = [], metMoth = false;
+/** About one lamp in five has one, from act 3 on. */
+function hatch() {
+  moths.forEach(m => m.gone()); moths = []; metMoth = false; if (!deep && actNo < 2) return;
+  for (const [r, c] of city.find('L')) if ((r * 7 + c * 3) % 5 === 0) moths.push(new Moth(add(city.pos(r, c), V(0, 0, 430))));
+}
+
 // ------------------------------------------------------------ partner
 const LOOKS = { Scientist: ['scientist', .5], Guardian: ['guardian', .8, 1.1], Child: ['child', .36, .66], Keeper: ['keeper', .3] };
 class Partner {
@@ -418,7 +454,7 @@ function descend(first) { if (first) { floor = 1; lives = 3; over = false; } dee
 function buildAct(i) {
   if (i < ACTS.length) deep = null;
   units.forEach(u => u.gone()); units = []; people.forEach(q => q.fig.root.node.removeFromParent()); people = []; partner?.gone(); partner = null; city?.dispose();
-  actNo = clamp(i, 0, ACTS.length - 1); city = new City(act(), scene, sound);
+  actNo = clamp(i, 0, ACTS.length - 1); city = new City(act(), scene, sound); hatch();
   const look = act().look; scene.fog.color.copy(FOG_BASE).multiplyScalar(look.haze); scene.background.copy(scene.fog.color); scene.fog.density = FOG_DENSE * look.thick;
   light(); FX.u.fxWet.value = look.wet; puffs.length = 0; hot = 0; while (ashes.length) clearAsh(0); if (pipe) { pipe.envAt = null; pipe.last.clear(); }
   startSpot = city.point('S', V()); rests = city.find('H').map(c => city.pos(...c)); edgeSpot = city.point('E', startSpot);
@@ -449,7 +485,7 @@ function closeAct() {
   write();
 }
 function toCheckpoint() {
-  city.restore(); units.forEach(u => u.gone()); units = []; reinforceT = 0; hunterOut = false;
+  city.restore(); units.forEach(u => u.gone()); units = []; reinforceT = 0; hunterOut = false; moths.forEach(m => m.scatter());
   for (const [a, b] of ['12', '34', '56', '78']) city.find(a).forEach((x, i) => { const y = city.find(b)[i]; if (y) units.push(new Unit('safeguard', city.pos(...x), city.pos(...y))); });
   for (const c of city.find('w')) units.push(new Unit('sentry', city.pos(...c)));
   for (const c of city.find('e')) units.push(new Unit('listener', city.pos(...c)));
@@ -761,6 +797,7 @@ function drawText() {
 function tick(dt) {
   if (page && phase !== 'title') return;      // paused
   if (playing()) tickAsh(dt);
+  if (phase === 'playing' || phase === 'scene') moths.forEach(m => m.tick(dt));
   phaseT += dt; blink -= dt; prompt = ''; if (lineT > 0 && (lineT -= dt) <= 0) line = '';
   if ((impactT -= dt) <= 0) { impactT = rand(18, 50); sound.play('impact', rand(.12, .35), rand(-.8, .8)); }
   let want = 0;
@@ -790,5 +827,5 @@ function frame(now) {
 title(); applySettings(); drawMenu(); requestAnimationFrame(t => { last = t; frame(t); });
 
 // For testing from the browser console.
-window.blame = { P, /** Draws one frame and says what it cost: draw calls and triangles. */ cost() { gl.info.autoReset = false; gl.info.reset(); if (FX.level) drawEffects(.016); else gl.render(scene, cam); gl.info.autoReset = true; return [FX.level, gl.info.render.calls, gl.info.render.triangles]; }, keys, save, startAct, tick, draw(dt) { tickCamera(dt); city.cull(camUE); drawPlayer(dt); }, lose, toss, tossAsh, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
+window.blame = { P, /** Draws one frame and says what it cost: draw calls and triangles. */ cost() { gl.info.autoReset = false; gl.info.reset(); if (FX.level) drawEffects(.016); else gl.render(scene, cam); gl.info.autoReset = true; return [FX.level, gl.info.render.calls, gl.info.render.triangles]; }, keys, save, startAct, tick, draw(dt) { tickCamera(dt); city.cull(camUE); drawPlayer(dt); }, lose, toss, tossAsh, get moths() { return moths; }, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
 }

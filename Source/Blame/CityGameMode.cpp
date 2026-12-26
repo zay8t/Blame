@@ -23,6 +23,7 @@
 #include "MediaPlayer.h"
 #include "MediaSoundComponent.h"
 #include "MediaTexture.h"
+#include "Moth.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Sound/SoundWaveProcedural.h"
@@ -106,6 +107,12 @@ void ACityGameMode::BuildAct(int32 Index)
 		Person->Destroy();
 	}
 	Survivors.Reset();
+	for (AMoth* Moth : Moths)
+	{
+		Moth->Destroy();
+	}
+	Moths.Reset();
+	bMetMoth = false;
 	if (Partner)
 	{
 		Partner->Destroy();
@@ -125,6 +132,20 @@ void ACityGameMode::BuildAct(int32 Index)
 		Rests.Add(City->CellToWorld(Cell));
 	}
 	EdgeSpot = FindPoint(TEXT('E'), StartSpot);
+
+	// Moths live at about one lamp in five, from act 3 on.
+	if (ActIndex > 1)
+	{
+		for (const FIntPoint& Cell : City->FindMarks(TEXT('L')))
+		{
+			if ((Cell.X * 7 + Cell.Y * 3) % 5 == 0)
+			{
+				AMoth* Moth = GetWorld()->SpawnActor<AMoth>();
+				Moth->Setup(City->CellToWorld(Cell) + FVector(0.f, 0.f, 430.f));
+				Moths.Add(Moth);
+			}
+		}
+	}
 
 	// People, in map order.
 	for (int32 Row = 0, Index2 = 0; Row < Act.Height; ++Row)
@@ -684,6 +705,10 @@ void ACityGameMode::ReturnToCheckpoint()
 {
 	City->Restore();
 	SpawnUnits();
+	for (AMoth* Moth : Moths)
+	{
+		Moth->Scatter();
+	}
 	ReinforceTime = 0.f;
 	bHunterRevealed = false;
 	PlacePartner();
@@ -732,6 +757,15 @@ void ACityGameMode::Say(const FString& Text, float Seconds)
 	CityAudio::Speak(GetWorld(), Text);
 }
 
+void ACityGameMode::MeetMoth()
+{
+	if (!bMetMoth)
+	{
+		bMetMoth = true;
+		Say(TEXT("It likes company. The others will hear it."), 3.5f);
+	}
+}
+
 void ACityGameMode::ReportNoise(const FVector& At, float Radius)
 {
 	// Quiet sounds stay inside a pocket. A GBE blast does not.
@@ -770,6 +804,13 @@ FVector ACityGameMode::FireBeam(const FVector& Start, const FVector& Direction, 
 			{
 				Units.RemoveAt(i);
 			}
+		}
+	}
+	for (AMoth* Moth : Moths)
+	{
+		if (Moth->IsFollowing())
+		{
+			Moth->Scatter();
 		}
 	}
 	// The price of firing: everything nearby comes to look, and more arrive later.

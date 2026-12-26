@@ -135,6 +135,7 @@ public:
 	/** A cloud of ash that eyes cannot see through. */
 	void AddAsh(const FVector& At);
 	/** True if a cloud of ash hides Body from Eye. */
+	bool IsInAsh(const FVector& At) const { return IsAshBetween(At, At); }
 	bool IsAshBetween(const FVector& Eye, const FVector& Body) const;
 	void BurstDebris(const FVector& At, int32 Count, float Speed);
 

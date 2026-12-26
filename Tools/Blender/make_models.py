@@ -117,6 +117,10 @@ def kit():
     build('listener_horn', [tube((x0, 0, 236), (x1, 0, 236 + 0), r0, r1) for (x0, r0), (x1, r1) in zip(bell, bell[1:])] + [tube((48, 0, 236), (51, 0, 236), 57, 57)]
           + [block((8 + 36 * .5, 40 * math.cos(a), 236 + 40 * math.sin(a)), (56, 2.4, 5), (math.degrees(a), 0, 0), .4) for a in [k * .7854 for k in range(8)]] + mirror([tube((-30, 14, 236), (-6, 30, 262), 2, 2), block((-22, 22, 214), (30, 6, 30), (0, 0, 10), 1.5)]) + [block((-40, 0, 252), (26, 10, 44), (0, -24, 0), 1.5)])
     build('listener_core', [tube((50, 0, 236), (52.5, 0, 236), 49, 49), limb((-20, 0, 176), (-24, 0, 226), 13, 9), ball((-6, 0, 180), (30, 34, 11)), limb((-24, 0, 226), (-18, 0, 238), 9, 8)] + [tube((-24 - .08 * (z - 186), 0, z), (-24 - .08 * (z - 186), 0, z + 3), 15, 15) for z in range(186, 226, 9)] + mirror([ball((18, 34, 180), (9, 9, 9)), ball((-26, 34, 180), (9, 9, 9)), limb((-26, 6, 200), (-8, 30, 182), 2, 2)]))
+    # The moth: a small machine that lives around lamps. An original design: a lens for a face, a ribbed tail and slatted wings.
+    build('moth_core', [ball((2, 0, 0), (8, 5, 5)), tube((8, 0, 0), (12, 0, 0), 4.4, 3.4), tube((12, 0, 0), (12.8, 0, 0), 2.6, 2.6)] + [tube((-6 - 4 * k, 0, -.5 * k), (-9 - 4 * k, 0, -.5 * k), 4 - .7 * k, 3.6 - .7 * k) for k in range(4)] + mirror([limb((9, 2, 3), (17, 7, 9), .4, .25), limb((3, 3, -4), (6, 7, -10), .5, .3), limb((-2, 3, -4), (-5, 7, -10), .5, .3)]))
+    for side, s in (('l', -1), ('r', 1)):
+        build('moth_wing_' + side, [limb((4, s * 3, 1), (7, s * 34, 2), .9, .4), limb((0, s * 3, 1), (-15, s * 24, 1), .7, .3)] + [block((3 - 2.2 * k, s * (10 + 5.5 * k), 1.2), (17 - 1.6 * k, 4.6, .5), (0, 0, s * -8 * k), .1) for k in range(5)])
     # A switch, a vent and the keeper's lantern.
     build('switch_base', [block((26, 0, 9), (74, 120, 18), bevel=2), block((34, 0, 92), (34, 96, 150), bevel=2.5), block((15, 0, 112), (8, 26, 92), bevel=1), tube((0, -15, 112), (0, 15, 112), 9, 9), block((34, 0, 172), (44, 108, 10), bevel=1.5)] + mirror([block((15.5, 34, 128), (4, 20, 34), bevel=.6), block((15.5, 34, 84), (4, 20, 26), bevel=.6), tube((40, 38, 170), (40, 38, 420), 7, 7), block((8, 13, 112), (24, 4, 30), bevel=.8)]))
     build('switch_lever', [tube((0, 0, 0), (0, 0, 74), 3.4, 2.6), tube((0, -13, 74), (0, 13, 74), 4.2, 4.2), tube((0, -7, 0), (0, 7, 0), 7, 7)])
@@ -192,7 +196,7 @@ def main():
         # Rebuilds only the pieces from kit() and keeps everything else in Blame.blend as it is, hand edits included.
         bpy.ops.wm.open_mainfile(filepath=os.path.join(OUT, 'Blame.blend')); was = set(bpy.data.objects.keys())
         for o in list(bpy.data.objects):
-            if o.name.startswith(('mega_', 'find_', 'sentry_', 'listener_', 'switch_', 'vent_', 'face_plate', 'face_door', 'face_pipes', 'face_duct', 'face_ribs', 'face_conduit', 'high_', 'edge_', 'cover_', 'truss_')) or o.name in ('prop_machine', 'prop_fan', 'prop_tank', 'prop_bench', 'prop_ingots', 'prop_ears', 'prop_console'):
+            if o.name.startswith(('mega_', 'find_', 'sentry_', 'listener_', 'moth_', 'switch_', 'vent_', 'face_plate', 'face_door', 'face_pipes', 'face_duct', 'face_ribs', 'face_conduit', 'high_', 'edge_', 'cover_', 'truss_')) or o.name in ('prop_machine', 'prop_fan', 'prop_tank', 'prop_bench', 'prop_ingots', 'prop_ears', 'prop_console'):
                 was.discard(o.name); bpy.data.meshes.remove(o.data)
         kit(); shading([o.name for o in bpy.data.objects if o.name not in was]); export_only(was)
     else:

@@ -103,6 +103,9 @@ It is an original story. The figures in it, which are also the figures in the ga
 
 **Unreal:** if surfaces show as grey checkers, set `PLAIN = True` in `Tools/Unreal/make_materials.py`, delete `Content/City` and run `Prepare.bat` again.
 
+## Moths
+From act 3, about one lamp in five has a moth, a small machine that is harmless by itself. Walk past upright and it follows, chirping, and everything near hears it. Sneak for five seconds, outrun it, enter a pocket, throw ash or fire the GBE to lose it.
+
 ## Playtesting
 The game records how long each act took and where the player was caught or fell.
 - **Browser:** title screen, **Playtest report**, **Copy**.

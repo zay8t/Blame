@@ -15,6 +15,7 @@ class ACityGenerator;
 class APartner;
 class ASafeguardUnit;
 class ASurvivor;
+class AMoth;
 class AWanderer;
 class UCitySave;
 class USoundWaveProcedural;
@@ -86,6 +87,8 @@ public:
 	void CountShot() { ++ActShots; }
 	void CountThrow() { ++ActThrows; }
 	void CountAsh() { ++ActAsh; }
+	/** The first moth of an act to follow the player explains itself. */
+	void MeetMoth();
 	/** How the act went, for the end card. */
 	const FString& GetResult() const { return Result; }
 	/** The records read so far in an act. Unread ones are dots. */
@@ -155,6 +158,8 @@ private:
 	UPROPERTY() TObjectPtr<AActor> StartPoint;
 	UPROPERTY() TArray<TObjectPtr<ASafeguardUnit>> Units;
 	UPROPERTY() TArray<TObjectPtr<ASurvivor>> Survivors;
+	UPROPERTY() TArray<TObjectPtr<AMoth>> Moths;
+	bool bMetMoth = false;
 	UPROPERTY() TObjectPtr<USoundWaveProcedural> Drone;
 	UPROPERTY() TObjectPtr<UCitySave> Save;
 	UPROPERTY() TObjectPtr<ACameraActor> SceneCamera;

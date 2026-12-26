@@ -597,7 +597,7 @@ function tickAct(dt) {
 const film = $('film'); let afterFilm = null;
 /** Plays the short film, then goes on. If it cannot play, the game goes on at once. */
 function playFilm(then) {
-  afterFilm = then; open(''); phase = 'film'; phaseT = 0; line = ''; lineT = 0; sound.music(''); sound.speak(''); film.hidden = false; film.currentTime = 0; film.volume = save.volume / 10;
+  afterFilm = then; open(''); $('touch').hidden = true; phase = 'film'; phaseT = 0; line = ''; lineT = 0; sound.music(''); sound.speak(''); film.hidden = false; film.currentTime = 0; film.volume = save.volume / 10;
   film.play().catch(() => endFilm());
 }
 function endFilm() { if (phase !== 'film') return; film.pause(); film.hidden = true; fade = 1; phase = 'title'; phaseT = 0; const go = afterFilm; afterFilm = null; go(); }
@@ -752,7 +752,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { const id = bound[e.code]; if (id) keys[id] = false; });
 // A press during a cutscene skips it, but not in the first moment, when keys are still held from before.
 const endSceneSoon = () => { if (scene3 && (scene3.i > 0 || scene3.t > .5)) endScene(); };
-addEventListener('blur', () => { if (playing() || phase === 'scene') pause(); clearKeys(); });
+addEventListener('blur', () => { if (playing() || (phase === 'scene' && !page)) pause(); clearKeys(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && playing()) pause(); });
 let locked = false; const view = $('view');
 function grab() { if (!TOUCH) try { view.requestPointerLock()?.catch?.(() => {}); } catch { /* the frame refuses it: dragging still looks around */ } }

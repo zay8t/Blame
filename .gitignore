@@ -14,3 +14,6 @@ materials-log.txt
 Content/City/
 __pycache__/
 *.blend1
+*.keystore
+*.apk
+*.apk.idsig

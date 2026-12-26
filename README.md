@@ -157,3 +157,8 @@ None of these is needed to run the game. They run on your own PC, not in the pro
 | [MapAnything](https://github.com/facebookresearch/map-anything) | Turns photos of a place into 3D points | An NVIDIA card is advised. Check the licence of the model you download |
 
 To add a model to the game, save it as `SourceArt/Models/SM_prop_name.fbx`, add `name` to an act's props in `CityActs.h`, delete `Content/City` and run `Prepare.bat`.
+
+## Android test build
+`python Tools/make_apk.py game.apk test.keystore` wraps the browser version as an Android app (Android 7 or newer). It needs no internet and asks for no permissions. The script's first lines list what it needs. Back pauses the game, and leaves it from the title screen.
+
+This is the browser version, not the Unreal one. It was tested with the app's own files in a phone-sized browser, not yet on a real phone.

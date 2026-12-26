@@ -24,3 +24,8 @@ What was built, what is next, and what nobody has tested. New content is origina
 ## Not tested
 - Real Unreal has never compiled this. It is checked against stand-in headers and a simulated player.
 - No person has played it.
+
+## Photo mode and the Android build
+- Photo mode is in the pause menu, in both versions. Tested in the browser. In Unreal the flying camera and `HighResShot` are not tested.
+- `Tools/make_apk.py` builds the APK. The user asked for one at the end: rebuild it from the final Web version and send it to them.
+- Fixed: a tap now skips the film on a phone, and leaving the page during a paused cutscene no longer resumes it.

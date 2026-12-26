@@ -17,6 +17,9 @@
 #include "GameFramework/PlayerStart.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
+#if PLATFORM_WINDOWS
+#include "Windows/MinWindows.h"      // MediaSoundComponent.h can fail to compile without it
+#endif
 #include "MediaPlayer.h"
 #include "MediaSoundComponent.h"
 #include "MediaTexture.h"
@@ -505,7 +508,7 @@ void ACityGameMode::EndFilm()
 
 UTexture* ACityGameMode::GetFilm() const
 {
-	return Phase == ECityPhase::Film && FilmPlayer && FilmPlayer->IsReady() ? FilmPicture : nullptr;
+	return Phase == ECityPhase::Film && FilmPlayer && FilmPlayer->IsReady() ? FilmPicture.Get() : nullptr;
 }
 
 // ---------------------------------------------------------------- cutscenes

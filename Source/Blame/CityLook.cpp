@@ -28,7 +28,7 @@ namespace
 		return Out;
 	}
 
-	FQuat Turn(float Pitch, float Yaw = 0.f, float Roll = 0.f) { return FRotator(Pitch, Yaw, Roll).Quaternion(); }
+	FQuat MakeTurn(float Pitch, float Yaw = 0.f, float Roll = 0.f) { return FRotator(Pitch, Yaw, Roll).Quaternion(); }
 
 	FQuat ReadTurn(const CityMoves::FMove& Move, int32 Frame, int32 Joint)
 	{
@@ -329,15 +329,15 @@ void FCityFigure::Point(float Weight, float Pitch)
 		return;
 	}
 	FQuat* Turns = Pose.Turns;
-	Turns[CityMoves::Spine] = Between(Turns[CityMoves::Spine], Turn(-4.f + Pitch * 0.25f, -14.f), Weight * 0.6f);
-	Turns[CityMoves::Head] = Between(Turns[CityMoves::Head], Turn(Pitch * 0.5f, 14.f), Weight * 0.7f);
+	Turns[CityMoves::Spine] = Between(Turns[CityMoves::Spine], MakeTurn(-4.f + Pitch * 0.25f, -14.f), Weight * 0.6f);
+	Turns[CityMoves::Head] = Between(Turns[CityMoves::Head], MakeTurn(Pitch * 0.5f, 14.f), Weight * 0.7f);
 	const FQuat Back = (Turns[CityMoves::Pelvis] * Turns[CityMoves::Spine]).Inverse();
-	Turns[CityMoves::UpperarmR] = Between(Turns[CityMoves::UpperarmR], Back * Turn(80.f + Pitch, -3.f), Weight);
-	Turns[CityMoves::ForearmR] = Between(Turns[CityMoves::ForearmR], Turn(9.f), Weight);
+	Turns[CityMoves::UpperarmR] = Between(Turns[CityMoves::UpperarmR], Back * MakeTurn(80.f + Pitch, -3.f), Weight);
+	Turns[CityMoves::ForearmR] = Between(Turns[CityMoves::ForearmR], MakeTurn(9.f), Weight);
 	Turns[CityMoves::HandR] = Between(Turns[CityMoves::HandR], FQuat::Identity, Weight);
-	Turns[CityMoves::UpperarmL] = Between(Turns[CityMoves::UpperarmL], Back * Turn(66.f + Pitch, 38.f), Weight * 0.92f);
-	Turns[CityMoves::ForearmL] = Between(Turns[CityMoves::ForearmL], Turn(34.f, 14.f), Weight * 0.92f);
-	Turns[CityMoves::HandL] = Between(Turns[CityMoves::HandL], Turn(6.f), Weight);
+	Turns[CityMoves::UpperarmL] = Between(Turns[CityMoves::UpperarmL], Back * MakeTurn(66.f + Pitch, 38.f), Weight * 0.92f);
+	Turns[CityMoves::ForearmL] = Between(Turns[CityMoves::ForearmL], MakeTurn(34.f, 14.f), Weight * 0.92f);
+	Turns[CityMoves::HandL] = Between(Turns[CityMoves::HandL], MakeTurn(6.f), Weight);
 }
 
 /** Puts the pose on the joints and lets the coat follow. */

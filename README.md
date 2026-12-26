@@ -38,6 +38,8 @@ In the editor, open `Blame.uproject` and press Play. The map looks empty until t
 
 Every key can be changed under **Controls**. A gamepad also works. Inside the editor, use P, because Esc stops the game.
 
+**Photo mode** is in the pause menu. The game stands still and the camera flies. Click to save a picture: the browser downloads it, and Unreal puts it in `Saved/Screenshots`.
+
 ## The twelve acts
 | # | Act | What it adds |
 |---|---|---|

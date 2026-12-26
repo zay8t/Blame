@@ -25,6 +25,7 @@
 #include "MediaTexture.h"
 #include "Mason.h"
 #include "Moth.h"
+#include "Misc/App.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Sound/SoundWaveProcedural.h"
@@ -546,17 +547,101 @@ UTexture* ACityGameMode::GetFilm() const
 
 // ---------------------------------------------------------------- cutscenes
 
-bool ACityGameMode::PlayScene(CityActs::EScene Scene)
+void ACityGameMode::MakeSceneCamera()
 {
-	SceneKind = Scene;
-	ShotIndex = -1;
-	Phase = ECityPhase::Scene;
 	if (!SceneCamera)
 	{
 		SceneCamera = GetWorld()->SpawnActor<ACameraActor>();
 		SceneCamera->GetCameraComponent()->SetConstraintAspectRatio(false);
 		SceneCamera->GetCameraComponent()->SetFieldOfView(84.f);
 	}
+}
+
+void ACityGameMode::StartPhoto()
+{
+	APlayerController* Viewer = UGameplayStatics::GetPlayerController(this, 0);
+	const AWanderer* Player = GetWanderer();
+	if (!Viewer || !Player || Phase != ECityPhase::Playing)
+	{
+		return;
+	}
+	MakeSceneCamera();
+	// It starts where the game's own camera is, which is never inside a wall.
+	FVector From;
+	Viewer->GetPlayerViewPoint(From, PhotoTurn);
+	PhotoTurn.Roll = 0.f;
+	SceneCamera->SetActorLocationAndRotation(From, PhotoTurn);
+	Viewer->bShouldPerformFullTickWhenPaused = true;      // or the camera would stand still too
+	Viewer->SetViewTargetWithBlend(SceneCamera, 0.f);
+	PhotoHush = 0;
+	OpenPage(EMenuPage::Photo);
+}
+
+void ACityGameMode::EndPhoto()
+{
+	if (APlayerController* Viewer = UGameplayStatics::GetPlayerController(this, 0))
+	{
+		Viewer->bShouldPerformFullTickWhenPaused = false;
+		Viewer->SetViewTargetWithBlend(GetWanderer(), 0.f);
+	}
+	OpenPage(EMenuPage::Pause);
+}
+
+bool ACityGameMode::TickPhoto()
+{
+	APlayerController* Viewer = UGameplayStatics::GetPlayerController(this, 0);
+	const AWanderer* Player = GetWanderer();
+	if (!Viewer || !Player || !SceneCamera)
+	{
+		return true;
+	}
+	if (PhotoHush > 0)
+	{
+		// The picture is taken in the middle of a few frames with an empty screen.
+		if (--PhotoHush == 2)
+		{
+			Viewer->ConsoleCommand(TEXT("HighResShot 1"));
+		}
+		return false;
+	}
+	const float DeltaSeconds = FMath::Min(static_cast<float>(FApp::GetDeltaTime()), 0.05f);
+	const float LookSpeed = 0.5f + 0.4f * Save->Sensitivity;
+	float TurnX = 0.f;
+	float TurnY = 0.f;
+	Viewer->GetInputMouseDelta(TurnX, TurnY);
+	PhotoTurn.Yaw += TurnX * LookSpeed;
+	PhotoTurn.Pitch = FMath::Clamp(static_cast<float>(PhotoTurn.Pitch) + TurnY * LookSpeed * (Save->bInvertY ? -1.f : 1.f), -85.f, 85.f);
+
+	const auto Held = [this, Viewer](int32 Control) { return Viewer->IsInputKeyDown(KeyFor(Control)) ? 1.f : 0.f; };
+	const FVector Ahead = PhotoTurn.Vector();
+	const FVector Side = FRotator(0.f, PhotoTurn.Yaw + 90.f, 0.f).Vector();
+	const FVector Way = Ahead * (Held(CityKeys::Forward) - Held(CityKeys::Back)) + Side * (Held(CityKeys::Right) - Held(CityKeys::Left)) + FVector(0.f, 0.f, Held(CityKeys::Jump) - Held(CityKeys::Sneak));
+	const FVector From = SceneCamera->GetActorLocation();
+	FVector To = From + Way * (DeltaSeconds * (Held(CityKeys::Run) > 0.f ? 1800.f : 600.f));
+	// It stays near the player and outside the walls.
+	const FVector Middle = Player->GetActorLocation();
+	To = Middle + (To - Middle).GetClampedToMaxSize(3000.f);
+	To.Z = FMath::Max(To.Z, 15.0);
+	FHitResult Hit;
+	FCollisionQueryParams Query(FName(TEXT("Photo")), false, Player);
+	if (GetWorld()->LineTraceSingleByChannel(Hit, From, To + (To - From).GetSafeNormal() * 20.f, ECC_Visibility, Query))
+	{
+		To = From;
+	}
+	SceneCamera->SetActorLocationAndRotation(To, PhotoTurn);
+	if (Viewer->WasInputKeyJustPressed(EKeys::LeftMouseButton) || Viewer->WasInputKeyJustPressed(EKeys::Enter))
+	{
+		PhotoHush = 4;
+	}
+	return true;
+}
+
+bool ACityGameMode::PlayScene(CityActs::EScene Scene)
+{
+	SceneKind = Scene;
+	ShotIndex = -1;
+	Phase = ECityPhase::Scene;
+	MakeSceneCamera();
 	NextShot();
 	if (Phase != ECityPhase::Scene)
 	{
@@ -1376,6 +1461,10 @@ TArray<FMenuEntry> ACityGameMode::GetMenu() const
 		{
 			Put(EMenuItem::Retry, TEXT("Return to checkpoint"));     // in the descent it would save a life
 		}
+		if (Phase == ECityPhase::Playing)
+		{
+			Put(EMenuItem::Photo, TEXT("Photo mode"));
+		}
 		Put(EMenuItem::Settings, TEXT("Settings"));
 		Put(EMenuItem::Controls, TEXT("Controls"));
 		Put(EMenuItem::ToTitle, TEXT("Title screen"));
@@ -1534,6 +1623,9 @@ void ACityGameMode::TogglePause()
 		break;
 	case EMenuPage::Main:
 		break;
+	case EMenuPage::Photo:
+		EndPhoto();
+		break;
 	default:
 		OpenPage(ParentPage);
 		break;
@@ -1609,6 +1701,7 @@ void ACityGameMode::MenuAccept()
 	case EMenuItem::Continue: StartAct(Save->Act, Save->RestIndex); break;
 	case EMenuItem::NewGame:  PlayFilm(true); break;
 	case EMenuItem::Film:     PlayFilm(false); break;
+	case EMenuItem::Photo:    StartPhoto(); break;
 	case EMenuItem::PlayAct:
 		SetFrozen(false);
 		StartAct(Entry.Value, -1);

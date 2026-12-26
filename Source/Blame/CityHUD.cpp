@@ -91,6 +91,14 @@ void ACityHUD::DrawHUD()
 		return;
 	}
 	Mode->PollRebind();
+	if (Mode->GetPage() == EMenuPage::Photo)
+	{
+		if (Mode->TickPhoto())
+		{
+			DrawCentred(TEXT("Move and look as usual. Jump and sneak go up and down. Click to save a picture. Esc or P to leave"), Canvas->ClipY * 0.945f, 0.8f, 0.5f);
+		}
+		return;
+	}
 	const float W = Canvas->ClipX;
 	const float H = Canvas->ClipY;
 	const AWanderer* Player = Cast<AWanderer>(GetOwningPawn());

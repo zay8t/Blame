@@ -660,10 +660,11 @@ const PAGES = {
   main: () => [save.has && ['Continue', () => startAct(save.act, save.rest), 'Act ' + (save.act + 1)], ['New game', () => playFilm(() => startAct(0))], ['Watch the film', () => playFilm(toTitle)], ['Acts', () => open('acts')], ['Records', () => open('records')], save.high > 0 && ['Endless descent', () => descend(true), save.deepest ? 'Deepest floor ' + save.deepest : ''], ['Difficulty', null, LEVELS[save.level].name, step('level', 0, 2)], ['Settings', () => open('settings')], ['Controls', () => open('controls')], log.length && ['Playtest report', () => open('report')], ['Credits', () => open('credits')]],
   credits: () => [['Back', back]],
   records: () => [['Back', back]],
-  pause: () => [['Resume', pause], !deep && ['Return to checkpoint', () => { pause(); if (scene3) endScene(); toCheckpoint(); fade = 1; }], ['Settings', () => open('settings')], ['Controls', () => open('controls')], ['Title screen', toTitle]],
+  pause: () => [['Resume', pause], phase === 'playing' && !TOUCH && ['Photo mode', startPhoto], !deep && ['Return to checkpoint', () => { pause(); if (scene3) endScene(); toCheckpoint(); fade = 1; }], ['Settings', () => open('settings')], ['Controls', () => open('controls')], ['Title screen', toTitle]],
   settings: () => [['Volume', null, pct(save.volume), step('volume', 0, 10)], ['Voices', null, save.voice ? 'On' : 'Off', () => { save.voice = !save.voice; applySettings(); write(); }], ['Music', null, save.tune ? 'On' : 'Off', () => { save.tune = !save.tune; applySettings(); write(); }], ['Difficulty', null, LEVELS[save.level].name, step('level', 0, 2)], ['Look speed', null, pct(save.look), step('look', 0, 10)], ['Invert look', null, save.invert ? 'On' : 'Off', () => { save.invert = !save.invert; write(); }], ['Brightness', null, pct(save.bright), step('bright', 0, 10)], ['Detail', null, DETAIL[save.detail], step('detail', 0, 3)], ['Back', back]],
   acts: () => [...ACTS.slice(0, save.high + 1).map((a, i) => [a.name, () => startAct(i), `Act ${i + 1}, records ${countRecords(i)} / ${a.records.length}${save.best[i] ? ', best ' + short(save.best[i]) : ''}`]), ['Back', back]],
   controls: () => TOUCH ? [['Back', back]] : [...ACTIONS.map(([id, name]) => [name, () => { waiting = id; drawMenu(); }, waiting === id ? 'Press a key' : keyName(id)]), ['Reset keys', () => { save.keys = {}; bindKeys(); write(); drawMenu(); }], ['Back', back]],
+  photo: () => [],
   report: () => [['Copy', copyReport, copied], ['Clear', () => { log.length = 0; keepLog(); back(); }], ['Back', back]],
 };
 const HELP = [['Left side', 'Drag to move. Drag far to run, which is loud'], ['Right side', 'Drag to look'], ['Sneak', 'Quiet. Hides you behind low blocks'], ['Fire', 'Hold to charge the emitter'], ['Throw', 'Makes a sound where it lands. They go and look'], ['Ash', 'Makes a cloud that eyes cannot see through. Two after each rest'], ['Scan', 'Read the nearest human'], ['Rest', 'Appears in safe rooms. Saves and recharges']];
@@ -674,11 +675,27 @@ let items = [];
 function open(p) { if (p === 'main' || p === 'pause') parent = p; page = p; pick = 0; waiting = ''; drawMenu(); sound.hush(p !== '' && phase !== 'title'); }
 function back() { open(parent); }
 function toTitle() { if (scene3) { scene3.then = null; endScene(); } phase = 'title'; line = ''; lineT = 0; open('main'); title(); }
+// Photo mode: the game stands still and the camera flies.
+let photo = null;
+function startPhoto() { photo = { p: V(camUE.x, camUE.y, camUE.z), yaw: P.look.yaw, pitch: P.look.pitch, shoot: false, told: '' }; fade = 0; open('photo'); clearKeys(); grab(); }
+function endPhoto() { photo = null; document.exitPointerLock?.(); clearKeys(); open('pause'); }
+function photoCamera(dt) {
+  const y = photo.yaw * D2R, q = photo.pitch * D2R, d = V(Math.cos(y) * Math.cos(q), Math.sin(y) * Math.cos(q), Math.sin(q)), k = n => keys[n] ? 1 : 0, s = dt * (keys.run ? 1800 : 600), f = k('up') - k('down'), r = k('right') - k('left');
+  const to = add(photo.p, V(d.x * f - Math.sin(y) * r, d.y * f + Math.cos(y) * r, d.z * f + k('jump') - k('sneak')), s), m = add(P.p, V(0, 0, 96)), far = dist3(to, m); to.z = Math.max(15, to.z);
+  if ((!city.solid(to) || city.solid(photo.p)) && (far < 3000 || far < dist3(photo.p, m))) photo.p = to;      // it stays near the player and outside the walls
+  camUE = photo.p; cam.position.copy(toThree(photo.p)); cam.lookAt(toThree(add(photo.p, d, 1000))); P.fig.root.node.visible = P.gun.visible = true;
+}
+/** Called straight after a frame is drawn, while the picture is still there. */
+function savePhoto() {
+  photo.shoot = false; const n = 'blame-' + Date.now() + '.png';
+  gl.domElement.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = n; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); if (photo) photo.told = 'Saved.  '; });
+}
 function pause() {
+  if (page === 'photo') return endPhoto();
   if (page === '' && (phase === 'playing' || phase === 'scene')) { open('pause'); document.exitPointerLock?.(); clearKeys(); } else if (page === 'pause') { open(''); grab(); } else if (page && page !== 'main') back();
 }
 function drawMenu() {
-  const m = $('menu'); m.hidden = page === ''; $('touch').hidden = !TOUCH || page !== ''; if (page === '') return;
+  const m = $('menu'); m.hidden = page === '' || page === 'photo'; $('touch').hidden = !TOUCH || page !== ''; if (m.hidden) return;
   m.classList.toggle('solid', page !== 'main'); items = PAGES[page]().filter(Boolean); m.replaceChildren();
   const el = (t, text) => { const e = document.createElement(t); if (text) e.textContent = text; return e; };
   if (page === 'main') m.append(el('h1', 'BLAME!'), el('p', 'an adaptation')); else m.append(el('h2', { pause: 'Paused', settings: 'Settings', acts: 'Acts', records: 'Records', controls: 'Controls', report: 'Playtest report', credits: 'Credits' }[page]));
@@ -719,6 +736,7 @@ addEventListener('keydown', e => {
   }
   if (phase === 'film') { e.preventDefault(); if (phaseT > .5) endFilm(); return; }
   if (phase === 'scene' && !page) { if (e.code === 'Escape' || bound[e.code] === 'pause') pause(); else endSceneSoon(); return; }
+  if (page === 'photo') { e.preventDefault(); if (e.code === 'Escape' || bound[e.code] === 'pause') endPhoto(); else if (e.code === 'Enter') photo.shoot = true; else if (bound[e.code]) keys[bound[e.code]] = true; return; }
   if (page) {
     if (page && items.length) {
       const move = { ArrowUp: -1, KeyW: -1, ArrowDown: 1, KeyS: 1 }[e.code]; if (move) { pick = (pick + move + items.length) % items.length; drawMenu(); }
@@ -738,11 +756,11 @@ addEventListener('blur', () => { if (playing() || phase === 'scene') pause(); cl
 document.addEventListener('visibilitychange', () => { if (document.hidden && playing()) pause(); });
 let locked = false; const view = $('view');
 function grab() { if (!TOUCH) try { view.requestPointerLock()?.catch?.(() => {}); } catch { /* the frame refuses it: dragging still looks around */ } }
-document.addEventListener('pointerlockchange', () => { const now = document.pointerLockElement === view; if (locked && !now && playing()) pause(); locked = now; });
-function lookBy(dx, dy, k) { if (!canAct()) return; const s = k * (.2 + .16 * save.look); P.look.yaw += dx * s; P.look.pitch = clamp(P.look.pitch - dy * s * (save.invert ? -1 : 1), -72, 62); }
+document.addEventListener('pointerlockchange', () => { const now = document.pointerLockElement === view; if (locked && !now && (playing() || page === 'photo')) pause(); locked = now; });
+function lookBy(dx, dy, k) { const s = k * (.2 + .16 * save.look); if (photo) { photo.yaw += dx * s; photo.pitch = clamp(photo.pitch - dy * s * (save.invert ? -1 : 1), -85, 85); return; } if (!canAct()) return; P.look.yaw += dx * s; P.look.pitch = clamp(P.look.pitch - dy * s * (save.invert ? -1 : 1), -72, 62); }
 const looks = new Map();
 view.addEventListener('pointerdown', e => {
-  sound.wake(); if (phase === 'ended' && phaseT > 14) return endToTitle(); if (page) return; if (phase === 'scene') return endSceneSoon();
+  sound.wake(); if (phase === 'ended' && phaseT > 14) return endToTitle(); if (photo && locked && e.button === 0) { photo.shoot = true; return; } if (page && !photo) return; if (phase === 'scene') return endSceneSoon();
   if (e.pointerType === 'mouse') { if (locked) { if (e.button === 0) keys.fire = true; } else { grab(); looks.set(e.pointerId, [e.clientX, e.clientY]); } return; }
   looks.set(e.pointerId, [e.clientX, e.clientY]);
 });
@@ -775,6 +793,7 @@ function title() { if (actNo || deep) buildAct(0); else if (!city) buildAct(0); 
 // ------------------------------------------------------------ drawing
 function tickCamera(dt) {
   const t = performance.now() / 1000; let from, aim;
+  if (photo) return photoCamera(dt);
   if (scene3) return shotCamera();
   if (phase === 'title') {
     const s = innerWidth < innerHeight ? 0 : 230; from = add(P.p, V(-330 + 25 * Math.sin(t * .11), -430, 70 + 14 * Math.sin(t * .17))); aim = add(from, V(700, 1000 - s, 300));
@@ -830,7 +849,7 @@ function drawText() {
   const roll = phase === 'ended' && phaseT > 11, C = $('credits');
   if (roll && C.hidden) { C.hidden = false; C.firstElementChild.replaceChildren(...creditLines()); } else if (!roll) C.hidden = true;
   $('card').hidden = !card || roll; $('card').style.opacity = card; if (card) { put('cardn', end ? '' : deep ? 'Endless descent' : 'Act ' + (actNo + 1)); put('cardt', end ? act().outro : act().name); put('cardr', end ? result : ''); }
-  put('line', page ? '' : line); put('prompt', page ? '' : phase === 'scene' ? (TOUCH ? 'Tap to skip' : 'Any key skips') : phase === 'film' ? '' : phase === 'ended' && phaseT > 14 ? (phaseT < 52 ? '' : TOUCH ? 'Tap for the title screen' : 'Any key for the title screen') : prompt === 'rest' ? (TOUCH ? '' : keyName('rest') + '  rest and save') : prompt === 'switch' ? (TOUCH ? '' : keyName('rest') + '  throw the switch') : prompt);
+  put('line', page ? '' : line); put('prompt', photo ? photo.told + 'Move and look as usual. Jump and sneak go up and down. Click or Enter saves a picture. Esc leaves' : page ? '' : phase === 'scene' ? (TOUCH ? 'Tap to skip' : 'Any key skips') : phase === 'film' ? '' : phase === 'ended' && phaseT > 14 ? (phaseT < 52 ? '' : TOUCH ? 'Tap for the title screen' : 'Any key for the title screen') : prompt === 'rest' ? (TOUCH ? '' : keyName('rest') + '  rest and save') : prompt === 'switch' ? (TOUCH ? '' : keyName('rest') + '  throw the switch') : prompt);
   $('prompt').classList.toggle('lit', phase === 'playing' && !!prompt);
   $('rest').hidden = !(playing() && (prompt === 'rest' || prompt === 'switch')); $('dot').hidden = !(P.charge > 0 && playing()); $('sneak').classList.toggle('on', P.sneak); $('fire').classList.toggle('on', P.charge > 0);
 }
@@ -861,12 +880,12 @@ let last = 0, slow = 0, frames = 0;
 function frame(now) {
   requestAnimationFrame(frame); const real = (now - last) / 1000, dt = clamp(real, .001, .05); last = now;
   tick(dt); if (phase === 'film') return; tickCamera(dt); city.cull(camUE); drawPlayer(dt); drawLamps(); drawMap(); drawText();
-  sound.ear.p = midOf(); sound.ear.yaw = P.look.yaw; if (FX.level) drawEffects(dt); else gl.render(scene, cam);
+  sound.ear.p = midOf(); sound.ear.yaw = P.look.yaw; if (FX.level) drawEffects(dt); else gl.render(scene, cam); if (photo?.shoot) savePhoto();
   // Lower the resolution if this device cannot keep up.
   if (real < .3) { slow += real; if (++frames === 90) { const avg = slow / 90; if (avg > 1 / 32 && scaleNow > .55) { scaleNow -= .15; resize(); } else if (avg > 1 / 26 && save.detail > 0 && page === '') { save.detail--; scaleNow = 1; applySettings(); write(); say('Detail lowered to keep the game smooth. Change it in Settings.', 4); } else if (avg < 1 / 55 && scaleNow < 1) { scaleNow = Math.min(1, scaleNow + .05); resize(); } slow = frames = 0; } }
 }
 title(); applySettings(); drawMenu(); requestAnimationFrame(t => { last = t; frame(t); });
 
 // For testing from the browser console.
-window.blame = { P, /** Draws one frame and says what it cost: draw calls and triangles. */ cost() { gl.info.autoReset = false; gl.info.reset(); if (FX.level) drawEffects(.016); else gl.render(scene, cam); gl.info.autoReset = true; return [FX.level, gl.info.render.calls, gl.info.render.triangles]; }, keys, save, startAct, tick, draw(dt) { tickCamera(dt); city.cull(camUE); drawPlayer(dt); }, lose, toss, tossAsh, get moths() { return moths; }, get mason() { return mason; }, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
+window.blame = { P, /** Draws one frame and says what it cost: draw calls and triangles. */ cost() { gl.info.autoReset = false; gl.info.reset(); if (FX.level) drawEffects(.016); else gl.render(scene, cam); gl.info.autoReset = true; return [FX.level, gl.info.render.calls, gl.info.render.triangles]; }, keys, save, startAct, tick, draw(dt) { tickCamera(dt); city.cull(camUE); drawPlayer(dt); }, lose, toss, tossAsh, get moths() { return moths; }, get mason() { return mason; }, startPhoto, endPhoto, get photo() { return photo; }, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
 }

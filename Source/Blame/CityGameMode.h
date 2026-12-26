@@ -24,14 +24,14 @@ enum class EUnitKind : uint8;
 
 enum class ECityPhase : uint8 { Title, Film, Scene, Playing, Lost, ActDone, Ended };
 enum class ELoss : uint8 { Caught, Fell, ChildTaken, Burned };
-enum class EMenuPage : uint8 { None, Main, Pause, Settings, Acts, Controls, Credits, Records };
+enum class EMenuPage : uint8 { None, Main, Pause, Settings, Acts, Controls, Credits, Records, Photo };
 enum class EMenuItem : uint8
 {
 	Continue, NewGame, Acts, Settings, Controls, Quit,
 	Resume, Retry, ToTitle,
 	Volume, Sensitivity, InvertY, Brightness, Quality, Fullscreen,
 	Voices, Music, Credits, Records, Descend, Difficulty, Rebind, ResetKeys,
-	PlayAct, Film, Back
+	PlayAct, Film, Photo, Back
 };
 
 /** What the difficulty setting changes. */
@@ -97,6 +97,8 @@ public:
 	FString KeyName(int32 Control) const;
 	/** Called every frame by the HUD, which also runs while the game is paused. */
 	void PollRebind();
+	/** Photo mode: the game stands still and the camera flies. Also called by the HUD. Returns false while a picture is being taken, when nothing may be drawn. */
+	bool TickPhoto();
 
 	void Say(const FString& Text, float Seconds);
 	void ReportNoise(const FVector& At, float Radius);
@@ -165,6 +167,11 @@ private:
 	UPROPERTY() TObjectPtr<USoundWaveProcedural> Drone;
 	UPROPERTY() TObjectPtr<UCitySave> Save;
 	UPROPERTY() TObjectPtr<ACameraActor> SceneCamera;
+	void StartPhoto();
+	void EndPhoto();
+	void MakeSceneCamera();
+	FRotator PhotoTurn = FRotator::ZeroRotator;
+	int32 PhotoHush = 0;       // frames left with nothing drawn on the screen
 	UPROPERTY() TObjectPtr<UMediaPlayer> FilmPlayer;
 	UPROPERTY() TObjectPtr<UMediaTexture> FilmPicture;
 	UPROPERTY() TObjectPtr<UMediaSoundComponent> FilmSound;

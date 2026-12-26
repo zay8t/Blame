@@ -385,10 +385,51 @@ class Moth {
     const flap = 12 + 38 * Math.sin(t * 34); this.wings[0].turn(0, 0, flap); this.wings[1].turn(0, 0, -flap);
   }
 }
+/** One of the machines that never stopped building. It comes down on a cable into a street ahead of the player, welds and goes up again. Enemies hardly hear footsteps beside its torch. The numbers match Mason.h. */
+class Mason {
+  constructor(at) {
+    const M = metalMat(.12), J = this.root = new Joint(null); J.wear('mason_body', M); this.arms = [0, 1, 2].map(() => new Joint(J, 0, 0, -70).wear('mason_arm', M));
+    const c = new THREE.Mesh(SHAPES.cyl, M); c.scale.set(16, 9000, 16); c.position.y = 4500; J.node.add(c);
+    this.sparks = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(84), 3)), new THREE.LineBasicMaterial({ color: 0xffffff, fog: false })); this.sparks.frustumCulled = false;
+    this.flare = new THREE.Sprite(new THREE.SpriteMaterial({ map: City.glow(), blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); scene.add(J.node, this.sparks, this.flare);
+    this.p = V(at.x, at.y, 5200); this.step = 'travel'; this.t = this.hiss = this.clock = 0; this.wait = 6; this.street = null; this.met = false; this.light = Object.assign(V(), { home: true, dimmed: 0 }); this.draw(.25);
+  }
+  gone() { for (const o of [this.root.node, this.sparks, this.flare]) o.removeFromParent(); this.sparks.geometry.dispose(); }
+  /** An open street some way ahead of the player, with room for the arms. */
+  choose() {
+    const [r, c] = city.cellAt(P.p), pick = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+    const open = (r, c) => { const d = city.get(r, c); return d && !d.wall; };
+    for (let i = 0; i < 60; i++) { const q = [r + pick(3, 9), c + pick(-6, 6)], [y, x] = q, at = city.pos(...q); if (open(y, x) && open(y + 1, x) && open(y - 1, x) && open(y, x + 1) && open(y, x - 1) && city.walkable(...q) && !city.isPocket(at)) return at; }
+    return null;
+  }
+  set(s) { this.step = s; this.t = this.hiss = 0; }
+  tick(dt) {
+    if (!playing()) { this.light.dimmed = 0; this.sparks.visible = this.flare.visible = false; return; }
+    this.clock += dt; this.t += dt; const k = clamp(this.t / 5, 0, 1), part = k * k * (3 - 2 * k); let open = .25;
+    if (this.step === 'travel') {
+      if (!this.street) { if ((this.wait -= dt) <= 0) { this.wait = 2; this.street = this.choose(); } }
+      else { const d = dist2(this.p, this.street), s = Math.min(d, 900 * dt); if (d > 0) { this.p.x += (this.street.x - this.p.x) / d * s; this.p.y += (this.street.y - this.p.y) / d * s; } if (d - s < 1) { this.set('drop'); sound.at('rumble', this.street, .8, 5000); } }
+    } else if (this.step === 'drop') { this.p.z = mix(5200, 820, part); open = .25 + .75 * part; if (this.t >= 5) this.set('weld'); }
+    else if (this.step === 'weld') {
+      open = 1; if ((this.hiss -= dt) <= 0) { this.hiss = 1.3; sound.at('steam', this.street, .5, 3200); }
+      if (!this.met && dist2(this.street, P.p) < 1400) { this.met = true; say('It is still building. Beside it, they hardly hear you.', 4); }
+      if (this.t >= 16) this.set('lift');
+    } else { this.p.z = mix(820, 5200, part); open = 1 - .75 * part; if (this.t >= 5) { this.set('travel'); this.street = null; this.wait = 5; } }
+    city.loud = this.step === 'weld' ? { p: this.street, r: 1400 } : null; this.draw(open);
+  }
+  draw(open) {
+    const lit = this.step === 'weld', tip = add(this.p, V(0, 0, -560)); this.root.node.position.copy(toThree(this.p)); this.root.node.rotation.y = -this.clock * 4 * D2R;
+    this.arms.forEach((a, i) => a.turn(-34 * (1 - open) + (lit ? 5 * Math.sin(this.clock * (1.7 + .4 * i) + i * 2) : 0), 120 * i, 0));
+    this.sparks.visible = this.flare.visible = lit; this.light.dimmed = lit ? rand(1.2, 3.4) : 0; if (!lit) return;
+    Object.assign(this.light, add(tip, V(0, 0, 40))); this.flare.position.copy(toThree(tip)); this.flare.scale.setScalar(rand(260, 520));
+    const a = this.sparks.geometry.attributes.position; for (let i = 0; i < 14; i++) { const w = V(rand(-1, 1), rand(-1, 1), rand(-1.3, .7)), r = rand(20, 190), u = toThree(add(tip, w, r * .6)), v = toThree(add(tip, w, r)); a.setXYZ(i * 2, u.x, u.y, u.z); a.setXYZ(i * 2 + 1, v.x, v.y, v.z); } a.needsUpdate = true;
+  }
+}
+let mason = null;
 let moths = [], metMoth = false;
 /** About one lamp in five has one, from act 3 on. */
 function hatch() {
-  moths.forEach(m => m.gone()); moths = []; metMoth = false; if (!deep && actNo < 2) return;
+  moths.forEach(m => m.gone()); moths = []; metMoth = false; mason?.gone(); mason = deep || actNo ? new Mason(add(city.point('S', V()), V(3000, 0, 0))) : null; if (!deep && actNo < 2) return;
   for (const [r, c] of city.find('L')) if ((r * 7 + c * 3) % 5 === 0) moths.push(new Moth(add(city.pos(r, c), V(0, 0, 430))));
 }
 
@@ -766,7 +807,7 @@ function drawPlayer(dt) {
 }
 function drawLamps() {
   const dim = city.dim; if (act().hazard === 'Dark' && (dim < 1 || drawLamps.was < 1)) light(mix(.3, 1, dim)); drawLamps.was = dim;
-  const near = [...city.lamps.filter(l => l.home || dim > .05), ...(city.fires || []).slice(0, 4)].sort((a, b) => dist2(a, P.p) - dist2(b, P.p));
+  const near = [...city.lamps.filter(l => l.home || dim > .05), ...(city.fires || []).slice(0, 4), ...(mason?.light.dimmed ? [mason.light] : [])].sort((a, b) => dist2(a, P.p) - dist2(b, P.p));
   pool.forEach((l, i) => { const p = near[i], d = p ? dist2(p, P.p) : 1e9; l.intensity = p ? LAMP * (p.home ? p.dimmed || 1 : dim) * clamp((7500 - d) / 2500, 0, 1) : 0; if (p) l.position.copy(toThree(p)); });
 }
 function drawMap() {
@@ -797,7 +838,7 @@ function drawText() {
 function tick(dt) {
   if (page && phase !== 'title') return;      // paused
   if (playing()) tickAsh(dt);
-  if (phase === 'playing' || phase === 'scene') moths.forEach(m => m.tick(dt));
+  if (phase === 'playing' || phase === 'scene') { moths.forEach(m => m.tick(dt)); mason?.tick(dt); }
   phaseT += dt; blink -= dt; prompt = ''; if (lineT > 0 && (lineT -= dt) <= 0) line = '';
   if ((impactT -= dt) <= 0) { impactT = rand(18, 50); sound.play('impact', rand(.12, .35), rand(-.8, .8)); }
   let want = 0;
@@ -827,5 +868,5 @@ function frame(now) {
 title(); applySettings(); drawMenu(); requestAnimationFrame(t => { last = t; frame(t); });
 
 // For testing from the browser console.
-window.blame = { P, /** Draws one frame and says what it cost: draw calls and triangles. */ cost() { gl.info.autoReset = false; gl.info.reset(); if (FX.level) drawEffects(.016); else gl.render(scene, cam); gl.info.autoReset = true; return [FX.level, gl.info.render.calls, gl.info.render.triangles]; }, keys, save, startAct, tick, draw(dt) { tickCamera(dt); city.cull(camUE); drawPlayer(dt); }, lose, toss, tossAsh, get moths() { return moths; }, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
+window.blame = { P, /** Draws one frame and says what it cost: draw calls and triangles. */ cost() { gl.info.autoReset = false; gl.info.reset(); if (FX.level) drawEffects(.016); else gl.render(scene, cam); gl.info.autoReset = true; return [FX.level, gl.info.render.calls, gl.info.render.triangles]; }, keys, save, startAct, tick, draw(dt) { tickCamera(dt); city.cull(camUE); drawPlayer(dt); }, lose, toss, tossAsh, get moths() { return moths; }, get mason() { return mason; }, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
 }

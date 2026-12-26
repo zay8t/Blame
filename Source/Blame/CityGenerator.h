@@ -135,6 +135,8 @@ public:
 	/** A cloud of ash that eyes cannot see through. */
 	void AddAsh(const FVector& At);
 	/** True if a cloud of ash hides Body from Eye. */
+	/** Something here is so loud that nobody hears a footstep. A radius of 0 means it has stopped. */
+	void SetLoud(const FVector& At, float Radius) { LoudAt = At; LoudRadius = Radius; }
 	bool IsInAsh(const FVector& At) const { return IsAshBetween(At, At); }
 	bool IsAshBetween(const FVector& Eye, const FVector& Body) const;
 	void BurstDebris(const FVector& At, int32 Count, float Speed);
@@ -255,6 +257,8 @@ private:
 	TArray<FCityDebris> Debris;
 	TArray<FCityPuff> Puffs;
 	int32 NextPuff = 0;
+	FVector LoudAt = FVector::ZeroVector;
+	float LoudRadius = 0.f;
 	UPROPERTY() TArray<FCityAsh> Ashes;
 	int32 NextDrop = 0;
 	FRandomStream Rng;

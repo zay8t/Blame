@@ -9,6 +9,7 @@ What was built, what is next, and what nobody has tested. New content is origina
 
 - Ash flasks: a thrown cloud that eyes cannot see through.
 - Moths: small machines that follow the player and give them away. A simulated player met 1 to 4 per run and was caught as often as without them.
+- The mason: a building machine that comes down on a cable, welds, and covers footsteps with its noise.
 
 ## Doing
 - Rendering the opening film, The Last Lamp.

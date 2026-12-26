@@ -117,6 +117,11 @@ def kit():
     build('listener_horn', [tube((x0, 0, 236), (x1, 0, 236 + 0), r0, r1) for (x0, r0), (x1, r1) in zip(bell, bell[1:])] + [tube((48, 0, 236), (51, 0, 236), 57, 57)]
           + [block((8 + 36 * .5, 40 * math.cos(a), 236 + 40 * math.sin(a)), (56, 2.4, 5), (math.degrees(a), 0, 0), .4) for a in [k * .7854 for k in range(8)]] + mirror([tube((-30, 14, 236), (-6, 30, 262), 2, 2), block((-22, 22, 214), (30, 6, 30), (0, 0, 10), 1.5)]) + [block((-40, 0, 252), (26, 10, 44), (0, -24, 0), 1.5)])
     build('listener_core', [tube((50, 0, 236), (52.5, 0, 236), 49, 49), limb((-20, 0, 176), (-24, 0, 226), 13, 9), ball((-6, 0, 180), (30, 34, 11)), limb((-24, 0, 226), (-18, 0, 238), 9, 8)] + [tube((-24 - .08 * (z - 186), 0, z), (-24 - .08 * (z - 186), 0, z + 3), 15, 15) for z in range(186, 226, 9)] + mirror([ball((18, 34, 180), (9, 9, 9)), ball((-26, 34, 180), (9, 9, 9)), limb((-26, 6, 200), (-8, 30, 182), 2, 2)]))
+    # The mason: a building machine that hangs from a cable. An original design: a drum in a cage, with three long arms.
+    build('mason_body', [tube((0, 0, -60), (0, 0, 60), 120, 120), tube((0, 0, 60), (0, 0, 96), 120, 60), tube((0, 0, 96), (0, 0, 190), 22, 16), tube((0, 0, -86), (0, 0, -60), 84, 120)] + [tube((0, 0, z), (0, 0, z + 12), 132, 132) for z in (-50, -6, 38)]
+          + [block((150 * math.cos(a), 150 * math.sin(a), 0), (18, 44, 150), (0, 0, math.degrees(a)), 3) for a in [k * math.pi / 3 for k in range(6)]] + [tube((165 * math.cos(a), 165 * math.sin(a), 74), (18 * math.cos(a), 18 * math.sin(a), 180), 4, 4) for a in [k * math.pi / 3 for k in range(6)]]
+          + [block((0, s * 176, 14), (110, 46, 70), bevel=4) for s in (-1, 1)] + [tube((60, s * 176, 30), (120, s * 200, 120), 6, 6) for s in (-1, 1)])
+    build('mason_arm', [ball((96, 0, 0), (26, 26, 26)), limb((96, 0, 0), (196, 0, -210), 17, 13), limb((100, 16, -10), (188, 16, -196), 5, 5), ball((196, 0, -210), (20, 20, 20)), limb((196, 0, -210), (44, 0, -440), 12, 7), limb((186, -14, -224), (66, -12, -404), 3.5, 3.5), tube((44, 0, -440), (22, 0, -474), 9, 3.5), tube((92, -30, 0), (92, 30, 0), 12, 12)])
     # The moth: a small machine that lives around lamps. An original design: a lens for a face, a ribbed tail and slatted wings.
     build('moth_core', [ball((2, 0, 0), (8, 5, 5)), tube((8, 0, 0), (12, 0, 0), 4.4, 3.4), tube((12, 0, 0), (12.8, 0, 0), 2.6, 2.6)] + [tube((-6 - 4 * k, 0, -.5 * k), (-9 - 4 * k, 0, -.5 * k), 4 - .7 * k, 3.6 - .7 * k) for k in range(4)] + mirror([limb((9, 2, 3), (17, 7, 9), .4, .25), limb((3, 3, -4), (6, 7, -10), .5, .3), limb((-2, 3, -4), (-5, 7, -10), .5, .3)]))
     for side, s in (('l', -1), ('r', 1)):
@@ -196,7 +201,7 @@ def main():
         # Rebuilds only the pieces from kit() and keeps everything else in Blame.blend as it is, hand edits included.
         bpy.ops.wm.open_mainfile(filepath=os.path.join(OUT, 'Blame.blend')); was = set(bpy.data.objects.keys())
         for o in list(bpy.data.objects):
-            if o.name.startswith(('mega_', 'find_', 'sentry_', 'listener_', 'moth_', 'switch_', 'vent_', 'face_plate', 'face_door', 'face_pipes', 'face_duct', 'face_ribs', 'face_conduit', 'high_', 'edge_', 'cover_', 'truss_')) or o.name in ('prop_machine', 'prop_fan', 'prop_tank', 'prop_bench', 'prop_ingots', 'prop_ears', 'prop_console'):
+            if o.name.startswith(('mega_', 'find_', 'sentry_', 'listener_', 'moth_', 'mason_', 'switch_', 'vent_', 'face_plate', 'face_door', 'face_pipes', 'face_duct', 'face_ribs', 'face_conduit', 'high_', 'edge_', 'cover_', 'truss_')) or o.name in ('prop_machine', 'prop_fan', 'prop_tank', 'prop_bench', 'prop_ingots', 'prop_ears', 'prop_console'):
                 was.discard(o.name); bpy.data.meshes.remove(o.data)
         kit(); shading([o.name for o in bpy.data.objects if o.name not in was]); export_only(was)
     else:

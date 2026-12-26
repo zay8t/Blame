@@ -378,7 +378,7 @@ class City {
   /** 0 while the vent on this tile is firing. A large number if there is no vent. */
   toFire(r, c) { const d = this.get(r, c); return d?.m === 'v' && !d.gone ? Math.max(0, VENT.fires - (this.ventT + (r * 7 + c * 3) % 5 * 1.4) % VENT.period) : 1000; }
   /** True close to a firing vent, where nobody can hear a footstep. */
-  roaring(p) { if (!this.jets) return false; const [r, c] = this.cellAt(p); for (let x = -2; x <= 2; x++) for (let y = -2; y <= 2; y++) if (this.toFire(r + x, c + y) <= 0) return true; return false; }
+  roaring(p) { if (this.loud && dist2(p, this.loud.p) < this.loud.r) return true; if (!this.jets) return false; const [r, c] = this.cellAt(p); for (let x = -2; x <= 2; x++) for (let y = -2; y <= 2; y++) if (this.toFire(r + x, c + y) <= 0) return true; return false; }
   gust(p, low) {
     if (this.act.hazard !== 'Wind' || !this.hz.level || this.isPocket(p)) return 0; const side = this.hz.n % 2 ? -1 : 1;
     for (let d = 200; d <= 1000; d += 200) { const c = this.at(V(p.x, p.y - side * d)); if (c && c.wall && !c.carved) return 0; }   // out of the wind

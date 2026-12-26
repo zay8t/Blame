@@ -740,6 +740,10 @@ float ACityGenerator::SecondsToFire(const FIntPoint& Cell) const
 
 bool ACityGenerator::IsRoaring(const FVector& At) const
 {
+	if (FVector::Dist2D(At, LoudAt) < LoudRadius)
+	{
+		return true;
+	}
 	const FIntPoint Middle = WorldToCell(At);
 	for (int32 X = -2; X <= 2; ++X)
 	{

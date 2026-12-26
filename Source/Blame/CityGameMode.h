@@ -16,6 +16,7 @@ class APartner;
 class ASafeguardUnit;
 class ASurvivor;
 class AMoth;
+class AMason;
 class AWanderer;
 class UCitySave;
 class USoundWaveProcedural;
@@ -160,6 +161,7 @@ private:
 	UPROPERTY() TArray<TObjectPtr<ASurvivor>> Survivors;
 	UPROPERTY() TArray<TObjectPtr<AMoth>> Moths;
 	bool bMetMoth = false;
+	UPROPERTY() TObjectPtr<AMason> Mason;
 	UPROPERTY() TObjectPtr<USoundWaveProcedural> Drone;
 	UPROPERTY() TObjectPtr<UCitySave> Save;
 	UPROPERTY() TObjectPtr<ACameraActor> SceneCamera;

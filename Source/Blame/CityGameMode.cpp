@@ -23,6 +23,7 @@
 #include "MediaPlayer.h"
 #include "MediaSoundComponent.h"
 #include "MediaTexture.h"
+#include "Mason.h"
 #include "Moth.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -112,6 +113,11 @@ void ACityGameMode::BuildAct(int32 Index)
 		Moth->Destroy();
 	}
 	Moths.Reset();
+	if (Mason)
+	{
+		Mason->Destroy();
+		Mason = nullptr;
+	}
 	bMetMoth = false;
 	if (Partner)
 	{
@@ -133,6 +139,11 @@ void ACityGameMode::BuildAct(int32 Index)
 	}
 	EdgeSpot = FindPoint(TEXT('E'), StartSpot);
 
+	if (ActIndex > 0)
+	{
+		Mason = GetWorld()->SpawnActor<AMason>();
+		Mason->Setup(StartSpot + FVector(3000.f, 0.f, 0.f));
+	}
 	// Moths live at about one lamp in five, from act 3 on.
 	if (ActIndex > 1)
 	{

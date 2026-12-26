@@ -41,6 +41,25 @@ namespace
 	constexpr float NearCity = 12000.f;
 	constexpr int32 FirstLives = 3;          // in the endless descent. Each floor finished gives one back
 	constexpr int32 MostLives = 5;
+
+	struct FFindInfo
+	{
+		const TCHAR* Name;
+		const TCHAR* Text;
+		int32 Most;
+	};
+	// In the order of EFind.
+	const FFindInfo FindInfo[] = {
+		{ TEXT("Wrapped boots"), TEXT("Your steps carry less far"), 2 },
+		{ TEXT("Deep satchel"), TEXT("One more ash flask after every rest"), 2 },
+		{ TEXT("Spare cell"), TEXT("The emitter holds one more charge"), 1 },
+		{ TEXT("Quick coil"), TEXT("The emitter charges a third faster"), 1 },
+		{ TEXT("Heat sink"), TEXT("Each shot strains you less"), 1 },
+		{ TEXT("Knee braces"), TEXT("You run an eighth faster"), 1 },
+		{ TEXT("Grey cloth"), TEXT("They take longer to notice you"), 2 },
+		{ TEXT("Spare heart"), TEXT("Two more lives"), 99 },
+	};
+	static_assert(UE_ARRAY_COUNT(FindInfo) == static_cast<int32>(EFind::Count), "Every find needs its text");
 	const TCHAR* const SaveSlot = TEXT("BlameSave");
 
 	const FCityLevel Levels[] =
@@ -253,6 +272,51 @@ void ACityGameMode::MakeFloor()
 	DeepLevel = Levels[Save ? FMath::Clamp(Save->Difficulty, 0, 2) : 1];
 	DeepLevel.Notice *= FMath::Min(1.f + 0.06f * (Floor - 1), 1.6f);
 	DeepLevel.Chase *= FMath::Min(1.f + 0.01f * (Floor - 1), 1.1f);
+	DeepLevel.Notice *= FMath::Pow(0.85f, static_cast<float>(CountFind(EFind::Cloth)));
+	DeepLevel.Charges += CountFind(EFind::Cell);
+}
+
+/** Three different finds to choose from, out of those the player can still carry. */
+void ACityGameMode::OfferFinds()
+{
+	Offered.Reset();
+	for (int32 i = 0; i < static_cast<int32>(EFind::Count); ++i)
+	{
+		if (HeldFinds[i] < FindInfo[i].Most)
+		{
+			Offered.Add(i);
+		}
+	}
+	while (Offered.Num() > 3)
+	{
+		Offered.RemoveAt(FMath::RandRange(0, Offered.Num() - 1));
+	}
+	OpenPage(EMenuPage::Finds);
+}
+
+void ACityGameMode::TakeFind(int32 Find)
+{
+	++HeldFinds[Find];
+	if (Find == static_cast<int32>(EFind::Heart))
+	{
+		Lives += 2;
+	}
+	CityAudio::Play2D(GetWorld(), ECitySound::Rest, 0.7f);
+	StartAct(ActIndex, -1);
+}
+
+FString ACityGameMode::ListFinds() const
+{
+	FString List;
+	for (int32 i = 0; i < static_cast<int32>(EFind::Count); ++i)
+	{
+		const int32 Many = CountFind(static_cast<EFind>(i));
+		if (Many > 0)
+		{
+			List += (List.IsEmpty() ? TEXT("") : TEXT(",  ")) + FString(FindInfo[i].Name) + (Many > 1 ? FString::Printf(TEXT(" x%d"), Many) : FString());
+		}
+	}
+	return List;
 }
 
 void ACityGameMode::EndDescent()
@@ -429,7 +493,7 @@ void ACityGameMode::CloseAct()
 	if (IsDeep())
 	{
 		Save->DeepestFloor = FMath::Max(Save->DeepestFloor, Floor);
-		Lives = FMath::Min(Lives + 1, MostLives);
+		Lives = FMath::Min(Lives + 1, MostLives + 2 * CountFind(EFind::Heart));
 		Result = FString::Printf(TEXT("Floor %d in %s.  Lives %d."), Floor, *Clock(ActSeconds), Lives);
 		++Floor;
 		Phase = ECityPhase::ActDone;
@@ -1369,7 +1433,7 @@ void ACityGameMode::Tick(float DeltaSeconds)
 		break;
 	case ECityPhase::ActDone:
 		WantFade = PhaseTime > 2.f ? 1.f : 0.f;
-		if (PhaseTime > 7.f)
+		if (PhaseTime > 7.f && Page == EMenuPage::None)
 		{
 			if (bDescentOver)
 			{
@@ -1378,9 +1442,13 @@ void ACityGameMode::Tick(float DeltaSeconds)
 				LineTime = 0.f;
 				OpenPage(EMenuPage::Main);
 			}
+			else if (IsDeep())
+			{
+				OfferFinds();
+			}
 			else
 			{
-				StartAct(IsDeep() ? ActIndex : ActIndex + 1, -1);
+				StartAct(ActIndex + 1, -1);
 			}
 		}
 		break;
@@ -1468,6 +1536,12 @@ TArray<FMenuEntry> ACityGameMode::GetMenu() const
 		Put(EMenuItem::Settings, TEXT("Settings"));
 		Put(EMenuItem::Controls, TEXT("Controls"));
 		Put(EMenuItem::ToTitle, TEXT("Title screen"));
+		break;
+	case EMenuPage::Finds:
+		for (const int32 Find : Offered)
+		{
+			Put(EMenuItem::Find, FString::Printf(TEXT("%s.  %s"), FindInfo[Find].Name, FindInfo[Find].Text), Find);
+		}
 		break;
 	case EMenuPage::Settings:
 		Put(EMenuItem::Volume, FString::Printf(TEXT("Volume  <  %d  >"), Save->Volume));
@@ -1622,6 +1696,7 @@ void ACityGameMode::TogglePause()
 		SetFrozen(false);
 		break;
 	case EMenuPage::Main:
+	case EMenuPage::Finds:      // one has to be chosen
 		break;
 	case EMenuPage::Photo:
 		EndPhoto();
@@ -1702,6 +1777,7 @@ void ACityGameMode::MenuAccept()
 	case EMenuItem::NewGame:  PlayFilm(true); break;
 	case EMenuItem::Film:     PlayFilm(false); break;
 	case EMenuItem::Photo:    StartPhoto(); break;
+	case EMenuItem::Find:     TakeFind(Entry.Value); break;
 	case EMenuItem::PlayAct:
 		SetFrozen(false);
 		StartAct(Entry.Value, -1);
@@ -1711,6 +1787,10 @@ void ACityGameMode::MenuAccept()
 		Floor = 1;
 		Lives = FirstLives;
 		bDescentOver = false;
+		for (int32& Many : HeldFinds)
+		{
+			Many = 0;
+		}
 		StartAct(CityActs::Count, -1);
 		break;
 	case EMenuItem::Records:

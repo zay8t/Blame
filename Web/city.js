@@ -291,7 +291,8 @@ class City {
   /** Which block of the map a place is in, as the end of a name: |row|column. */
   static block(x, y) { return '|' + Math.max(0, x / TILE / 8 | 0) + '|' + ((y / TILE + MID) / 10 | 0); }
   /** Skips the blocks that are too far to matter. The plain textured walls behind them stay. */
-  cull(at) {
+  cull(at, dense) {
+    if (dense) this.cullKit(at, dense);
     const reach = [3000, 4800, 8000][FX.level]; for (const all of [this.skins, this.props]) for (const key in all) {
       const [, r, c] = key.split('|'), dx = Math.max(0, Math.abs((+r + .5) * 8 * TILE - at.x) - 4 * TILE), dy = Math.max(0, Math.abs((+c * 10 + 5 - MID) * TILE - at.y) - 5 * TILE); all[key].visible = Math.hypot(dx, dy) < (key.startsWith('high_slots_glow') || key.startsWith('truss') ? 2 : 1) * reach;
     }
@@ -319,8 +320,21 @@ class City {
     this.kitMesh = Object.entries(this.kit || {}).map(([key, list]) => { const [name] = key.split('|');
       const lit = name.endsWith('_glow'), m = new THREE.InstancedMesh(part(name), lit ? (City.windows ||= new THREE.MeshBasicMaterial({ color: 0xaebccb })) : this.wallMaterial(), list.length), long = name === 'mega_span' || name === 'mega_rib', d = V(1000, long ? 10000 : 1000, name === 'mega_span' ? 1000 : 10000), k = new THREE.Matrix4(); m.userData.stone = !lit;
       list.forEach((b, i) => { k.makeScale(b.s.y / d.y, b.s.z / d.z, b.s.x / d.x); k.setPosition(toThree(b.c)); m.setMatrixAt(i, k); m.setColorAt(i, new THREE.Color(b.g * .96, b.g, b.g * 1.05)); });
-      m.computeBoundingSphere(); this.group.add(m); return m;
+      m.computeBoundingSphere(); this.group.add(m); m.userData.list = list; m.userData.all = [m.instanceMatrix.array.slice(), m.instanceColor.array.slice()]; return m;
     });
+  }
+  /** Leaves out the towers that the fog hides completely. dense is the fog's density. */
+  cullKit(at, dense) {
+    const far = 2.4 / dense, o = this.kitAt; if (o && o.far === far && Math.hypot(at.x - o.x, at.y - o.y, at.z - o.z) < 500) return; this.kitAt = { x: at.x, y: at.y, z: at.z, far };
+    const gap = (a, c, s) => Math.max(0, Math.abs(a - c) - s / 2);
+    for (const m of this.kitMesh) {
+      const [M, C] = m.userData.all; let n = 0;
+      m.userData.list.forEach((b, i) => {
+        if (Math.hypot(gap(at.x, b.c.x, b.s.x), gap(at.y, b.c.y, b.s.y), gap(at.z, b.c.z, b.s.z)) > far + 500) return;
+        m.instanceMatrix.array.set(M.subarray(i * 16, i * 16 + 16), n * 16); m.instanceColor.array.set(C.subarray(i * 3, i * 3 + 3), n * 3); n++;
+      });
+      m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
+    }
   }
   distance(G) {
     this.farFrom = this.boxes.length;      // everything after this is scenery that casts no shadow

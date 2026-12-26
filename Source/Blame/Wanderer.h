@@ -87,6 +87,10 @@ private:
 	void MenuAccept();
 
 	bool CanAct() const;
+	/** Seconds to charge a shot, with what the player carries. */
+	float GetChargeSeconds() const;
+	/** How far the feet are heard, compared with bare boots. */
+	float GetStepNoise() const;
 	void Shoot();
 	void TickSteps(float DeltaSeconds);
 	void TickWeapon(float DeltaSeconds);

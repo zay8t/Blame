@@ -211,6 +211,13 @@ void ACityHUD::DrawMenu(const ACityGameMode* Mode)
 		DrawCredits(H * 0.05f);
 		Y = H * 0.88f;
 	}
+	else if (Page == EMenuPage::Finds)
+	{
+		DrawRect(FLinearColor::Black, 0.f, 0.f, W, H);
+		DrawCentred(TEXT("SOMETHING LEFT ON THE STAIRS"), H * 0.2f, 1.6f, 0.9f);
+		DrawCentred(TEXT("You can carry one thing further down."), H * 0.2f + 60.f, 0.9f, 0.6f);
+		Y = H * 0.4f;
+	}
 	else if (Page == EMenuPage::Records)
 	{
 		// The chosen act's records stand above the list of acts.
@@ -231,6 +238,10 @@ void ACityHUD::DrawMenu(const ACityGameMode* Mode)
 	{
 		static const TCHAR* const Titles[] = { TEXT(""), TEXT(""), TEXT("PAUSED"), TEXT("SETTINGS"), TEXT("ACTS"), TEXT("") };
 		DrawCentred(Titles[static_cast<int32>(Page)], H * 0.2f, 1.8f, 0.9f);
+		if (Page == EMenuPage::Pause)
+		{
+			DrawCentred(Mode->ListFinds(), H * 0.2f + 62.f, 0.8f, 0.55f);
+		}
 		Y = H * 0.34f;
 	}
 

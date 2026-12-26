@@ -58,7 +58,7 @@ Every key can be changed under **Controls**. A gamepad also works. Inside the ed
 
 Each act has its own walls, light, fog and props. The names and order of acts 1 to 6 come from the team's concept document, which says they must still be checked against the manga. Acts 7 to 12 are an original continuation: see `Docs/Design/acts-7-12.md`. People are called the scientist, the visitor and the child, and their looks and lines are original.
 
-**Endless descent:** opens in the main menu once act 1 is finished. Each floor is joined at random from 28 stretches of the City, so no two runs match. Floors get longer, enemies get sharper, and wind, darkness and water take turns. You start with three lives and win one back per floor, up to five. The menu keeps your deepest floor. It does not touch the story's save.
+**Endless descent:** opens in the main menu once act 1 is finished. Each floor is joined at random from 28 stretches of the City, so no two runs match. Floors get longer, enemies get sharper, and wind, darkness and water take turns. You start with three lives and win one back per floor, up to five. After each floor you choose one of three things to carry, such as quieter boots, one more charge or two more lives, and it stays with you for that run. The menu keeps your deepest floor. It does not touch the story's save.
 
 **Enemies**
 - **Safeguard:** patrol, hear, see, chase, search, give up. Faster clicking means more danger.

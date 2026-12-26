@@ -387,8 +387,18 @@ void AWanderer::Landed(const FHitResult& Hit)
 	if (Mode && Mode->IsPlaying())
 	{
 		CityAudio::PlayAt(GetWorld(), ECitySound::Step, GetActorLocation(), 0.8f, 1800.f);
-		Mode->ReportNoise(GetActorLocation(), 1000.f);
+		Mode->ReportNoise(GetActorLocation(), 1000.f * GetStepNoise());
 	}
+}
+
+float AWanderer::GetChargeSeconds() const
+{
+	return ChargeSeconds * (Mode && Mode->CountFind(EFind::Coil) > 0 ? 0.75f : 1.f);
+}
+
+float AWanderer::GetStepNoise() const
+{
+	return Mode ? FMath::Pow(0.75f, static_cast<float>(Mode->CountFind(EFind::Boots))) : 1.f;
 }
 
 bool AWanderer::NeedsCharge() const
@@ -405,7 +415,7 @@ void AWanderer::AddCharge()
 void AWanderer::Refill()
 {
 	Charges = Mode ? Mode->GetLevel().Charges : 3;
-	Flasks = FlaskCount;
+	Flasks = FlaskCount + (Mode ? Mode->CountFind(EFind::Satchel) : 0);
 	Strain = 0.f;
 	TrickleTime = 0.f;
 }
@@ -442,7 +452,7 @@ void AWanderer::Tick(float DeltaSeconds)
 	ACityGenerator* City = Mode->GetCity();
 	const float Flood = City ? City->GetFlood(GetFeet()) : 0.f;
 	const float Drag = FMath::Lerp(1.f, 0.6f, Flood);
-	Move->MaxWalkSpeed = Drag * (bCharging ? 120.f : (bSprinting ? SprintSpeed : WalkSpeed));
+	Move->MaxWalkSpeed = Drag * (bCharging ? 120.f : (bSprinting ? SprintSpeed * (Mode->CountFind(EFind::Braces) > 0 ? 1.12f : 1.f) : WalkSpeed));
 	Move->MaxWalkSpeedCrouched = bCharging ? 80.f : SneakSpeed;
 	if (City && Mode->IsPlaying())
 	{
@@ -518,7 +528,7 @@ void AWanderer::TickSteps(float DeltaSeconds)
 		CityAudio::PlayAt(GetWorld(), ECitySound::Step, GetActorLocation(), bSneaking ? 0.07f : (bRunning ? 0.55f : 0.22f), 1500.f);
 		Mode->GetCity()->Splash(GetActorLocation(), bSneaking ? 0.3f : (bRunning ? 1.f : 0.6f));
 		const float Flood = Mode->GetCity()->GetFlood(GetFeet());
-		Mode->ReportNoise(GetActorLocation(), bSneaking ? 120.f : (bRunning ? 1500.f : 550.f) * FMath::Lerp(1.f, 1.6f, Flood));
+		Mode->ReportNoise(GetActorLocation(), GetStepNoise() * (bSneaking ? 120.f : (bRunning ? 1500.f : 550.f) * FMath::Lerp(1.f, 1.6f, Flood)));
 	}
 }
 
@@ -544,7 +554,7 @@ void AWanderer::TickWeapon(float DeltaSeconds)
 	{
 		SetActorRotation(FMath::RInterpTo(GetActorRotation(), FRotator(0.f, GetControlRotation().Yaw, 0.f), DeltaSeconds, 12.f));
 		ChargeTime += DeltaSeconds;
-		if (ChargeTime >= ChargeSeconds)
+		if (ChargeTime >= GetChargeSeconds())
 		{
 			Shoot();
 		}
@@ -577,7 +587,7 @@ void AWanderer::Shoot()
 	BeamLife = BeamSeconds;
 	LaunchCharacter(FVector(-Direction.X, -Direction.Y, 0.f) * 280.f, true, false);
 
-	Strain += StrainPerShot;
+	Strain += StrainPerShot * (Mode->CountFind(EFind::Sink) > 0 ? 0.6f : 1.f);
 	if (Strain >= 1.f)
 	{
 		Strain = 0.4f;
@@ -592,7 +602,7 @@ void AWanderer::DrawGlow(float DeltaSeconds)
 	const FVector Ahead = Weapon->GetForwardVector();
 	const FVector Up = Weapon->GetUpVector();
 	const FVector Side = Weapon->GetRightVector() * 4.f;
-	const float Heat = FMath::Clamp(ChargeTime / ChargeSeconds, 0.f, 1.f);
+	const float Heat = FMath::Clamp(ChargeTime / GetChargeSeconds(), 0.f, 1.f);
 
 	// Remaining charges are bars of light on the weapon. There is no HUD counter.
 	for (int32 i = 0; i < Charges; ++i)

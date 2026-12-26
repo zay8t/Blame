@@ -24,15 +24,18 @@ enum class EUnitKind : uint8;
 
 enum class ECityPhase : uint8 { Title, Film, Scene, Playing, Lost, ActDone, Ended };
 enum class ELoss : uint8 { Caught, Fell, ChildTaken, Burned };
-enum class EMenuPage : uint8 { None, Main, Pause, Settings, Acts, Controls, Credits, Records, Photo };
+enum class EMenuPage : uint8 { None, Main, Pause, Settings, Acts, Controls, Credits, Records, Photo, Finds };
 enum class EMenuItem : uint8
 {
 	Continue, NewGame, Acts, Settings, Controls, Quit,
 	Resume, Retry, ToTitle,
 	Volume, Sensitivity, InvertY, Brightness, Quality, Fullscreen,
 	Voices, Music, Credits, Records, Descend, Difficulty, Rebind, ResetKeys,
-	PlayAct, Film, Photo, Back
+	PlayAct, Film, Photo, Find, Back
 };
+
+/** What the player can carry down the endless descent. One is chosen after each floor. The order and numbers match FINDS in Web/game.js. */
+enum class EFind : uint8 { Boots, Satchel, Cell, Coil, Sink, Braces, Cloth, Heart, Count };
 
 /** What the difficulty setting changes. */
 struct FCityLevel
@@ -82,6 +85,10 @@ public:
 	UTexture* GetFilm() const;
 
 	const FCityLevel& GetLevel() const;
+	/** How many of this find the player carries. Always 0 outside the descent. */
+	int32 CountFind(EFind Find) const { return IsDeep() ? HeldFinds[static_cast<int32>(Find)] : 0; }
+	/** The names of everything carried, for the pause menu. */
+	FString ListFinds() const;
 	void SkipScene();
 	bool IsLostToFall() const { return bLostToFall; }
 	bool IsScene(CityActs::EScene Kind) const { return Phase == ECityPhase::Scene && SceneKind == Kind; }
@@ -188,6 +195,10 @@ private:
 	// The endless descent. DeepAct points into the arrays below it.
 	void MakeFloor();
 	void EndDescent();
+	void OfferFinds();
+	void TakeFind(int32 Find);
+	int32 HeldFinds[static_cast<int32>(EFind::Count)] = {};
+	TArray<int32> Offered;
 	CityActs::FAct DeepAct = CityActs::All[0];
 	FCityLevel DeepLevel;
 	FString DeepName;

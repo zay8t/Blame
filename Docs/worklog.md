@@ -10,6 +10,8 @@ What was built, what is next, and what nobody has tested. New content is origina
 - Ash flasks: a thrown cloud that eyes cannot see through.
 - Moths: small machines that follow the player and give them away. A simulated player met 1 to 4 per run and was caught as often as without them.
 - The mason: a building machine that comes down on a cable, welds, and covers footsteps with its noise.
+- Finds in the endless descent: after each floor the player chooses one of three things to carry. Eight kinds, in both versions. Whether they are balanced needs people to play it.
+- The browser version draws about 1 million triangles a frame, down from 2.5 to 2.8 million, by leaving out towers and people that the fog hides. The picture is the same.
 
 ## Next
 1. New ways to use the City: more to find, more to do on the way.

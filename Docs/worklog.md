@@ -11,15 +11,11 @@ What was built, what is next, and what nobody has tested. New content is origina
 - Moths: small machines that follow the player and give them away. A simulated player met 1 to 4 per run and was caught as often as without them.
 - The mason: a building machine that comes down on a cable, welds, and covers footsteps with its noise.
 
-## Doing
-- Rendering the opening film, The Last Lamp.
-
 ## Next
-1. Cut the film and add it to both versions.
-2. New ways to use the City: more to find, more to do on the way.
-3. More for the endless descent.
-4. Living scenery: machines, moving lights, distant movement.
-5. Cheaper drawing for the browser version on Low.
+1. New ways to use the City: more to find, more to do on the way.
+2. More for the endless descent.
+3. Living scenery: machines, moving lights, distant movement.
+4. Cheaper drawing for the browser version on Low.
 
 ## Not tested
 - Real Unreal has never compiled this. It is checked against stand-in headers and a simulated player.
@@ -29,3 +25,4 @@ What was built, what is next, and what nobody has tested. New content is origina
 - Photo mode is in the pause menu, in both versions. Tested in the browser. In Unreal the flying camera and `HighResShot` are not tested.
 - `Tools/make_apk.py` builds the APK. The user asked for one at the end: rebuild it from the final Web version and send it to them.
 - Fixed: a tap now skips the film on a phone, and leaving the page during a paused cutscene no longer resumes it.
+- The full film is cut and in both versions: nine shots, 49 seconds, 9.5 MB. Playing it in Unreal is not tested.

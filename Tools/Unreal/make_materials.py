@@ -425,5 +425,5 @@ import_folder("Voices", ".wav", "V_")
 import_folder("Sounds", ".wav", "S_")
 import_folder("Music", ".wav", "T_")
 # Prepare.bat looks for this file, so it runs again when the number changes.
-with open(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "City", "made-6.txt"), "w") as mark:
+with open(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "City", "made-7.txt"), "w") as mark:
     mark.write("Made by Tools/Unreal/make_materials.py")

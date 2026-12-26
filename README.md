@@ -2,9 +2,9 @@
 
 A third-person stealth-survival game in twelve acts, made in Unreal Engine C++. Non-commercial student fan adaptation of Tsutomu Nihei's manga. All code, sounds and dialogue here are original, and no manga art is included.
 
-**Status: the Unreal version has not been compiled in Unreal yet.** Its code was compiled against stand-in Unreal headers, and an automated test played all six acts from start to finish, along with menus, saving, key changes, cutscenes, enemies and partners. The first real compile may still show errors, and the import of models, voices and materials has not been run in Unreal. The material shader code was checked with a separate HLSL compiler. The browser version has been played by a bot in a real browser. Difficulty still needs human testers.
+**Status: the Unreal version has not been compiled in Unreal yet.** Its code was compiled against stand-in Unreal headers, and an automated test played all twelve acts from start to finish, along with menus, saving, key changes, cutscenes, enemies and partners. The first real compile may still show errors, and the import of models, voices and materials has not been run in Unreal. The material shader code was checked with a separate HLSL compiler. The browser version has been played by a bot in a real browser. Difficulty still needs human testers.
 
-**Size:** each act is about 900 to 1,030 m long and 240 m wide, with 1.2 to 1.5 km of walking at the shortest. Around that stands a skyline 60 km deep on each side.
+**Size:** twelve acts, 12.3 km of City in all. Each act is about 900 to 1,280 m long and 240 m wide. Around that stands a skyline 60 km deep on each side.
 
 ## Play it in a browser
 `Web/` is a lighter version of the same game for phones and laptops that cannot run Unreal. It has the same levels, rules and dialogue. Open `Web/index.html` in a browser (it needs internet for the 3D library).
@@ -30,13 +30,14 @@ In the editor, open `Blame.uproject` and press Play. The map looks empty until t
 | Space | Jump |
 | Hold left mouse | Charge and fire the GBE |
 | Q | Scan the nearest human |
-| E | Rest and save, in a human pocket |
+| G | Throw a bolt. Enemies go to the sound |
+| E | Rest and save, in a human pocket. Throw a switch in act 12 |
 | Hold Tab or M | Sketch map |
 | Esc or P | Pause and settings |
 
 Every key can be changed under **Controls**. A gamepad also works. Inside the editor, use P, because Esc stops the game.
 
-## The six acts
+## The twelve acts
 | # | Act | What it adds |
 |---|---|---|
 | 1 | The Wanderer | First steps, stealth, the GBE, shifting walls |
@@ -45,17 +46,23 @@ Every key can be changed under **Controls**. A gamepad also works. Inside the ed
 | 4 | The Safeguard Revealed | A hunter that never loses you |
 | 5 | Transformation | The guardian, who destroys a chasing unit every 25 seconds |
 | 6 | The Edge | Escort the child, who can be caught |
+| 7 | Downdraft | Wind that pushes you on open ledges |
+| 8 | The Flooded Works | Water that rises and falls, and the Keeper, who draws enemies away |
+| 9 | The Foundry | Floor vents that burn |
+| 10 | Blackout | Lamps that fail. Enemies see less and hear more |
+| 11 | The Listening Floor | Listeners, which are blind and hunt by sound |
+| 12 | The Last Switch | Seven switches that open the way to the end |
 
-Each act has its own walls, light, fog and props. Act names and order come from the team's concept document, which says they must still be checked against the manga. People are called the scientist, the visitor and the child, and their looks and lines are original.
+Each act has its own walls, light, fog and props. The names and order of acts 1 to 6 come from the team's concept document, which says they must still be checked against the manga. Acts 7 to 12 are an original continuation: see `Docs/Design/acts-7-12.md`. People are called the scientist, the visitor and the child, and their looks and lines are original.
 
 **Enemies**
 - **Safeguard:** patrol, hear, see, chase, search, give up. Faster clicking means more danger.
 - **Silicon Life:** sleeps in place. Sneaking past is safe. If woken it scrapes, rushes for a few seconds, then tires. Safeguard destroy it, so lure one into the other.
 - **Hunter:** always knows roughly where you are. The GBE only stuns it for eight seconds. You run slightly faster than it does.
-
+- **Listener:** has no eyes. Stand still or sneak, and throw a bolt to send it elsewhere.
 - **Sentry:** a mast with one lens that sweeps its light from side to side. It never moves. Stay in its light too long and it calls everything nearby. Sneak, keep behind cover, or shoot it.
 
-**To find:** charge cells refill one GBE charge, and are left where they are if you are full. Records are short written notes. The Acts menu shows how many you have read.
+**To find:** charge cells refill one GBE charge, and are left where they are if you are full. Records are short written notes, and **Records** in the main menu lists the ones you have read. The Acts menu shows how many, and your best time.
 
 **GBE:** three charges shown on the weapon. It cuts walls, floors and units. It calls everything nearby, and a new unit arrives 20 seconds later. Two shots within about 20 seconds cause a blackout.
 
@@ -92,10 +99,10 @@ Row and column match the map in `CityMaps.h`, counting from 0.
 |---|---|
 | Dialogue, records, cutscenes, act names | `Source/Blame/CityActs.h`. Then run `python Tools/check_levels.py` |
 | Levels | `Tools/core_maps.txt` holds the hand-made sections, and `Tools/grow_city.py` adds the districts around them. Run it to write `Source/Blame/CityMaps.h`, then run `python Tools/check_levels.py`. You can also edit `CityMaps.h` by hand, but running `grow_city.py` again replaces it |
-| Models | `SourceArt/Models/Blame.blend`, or `Tools/Blender/make_models.py`. Keep part names and pivots. `--kit` rebuilds only the large City pieces, sentries, cells and records |
+| Models | `SourceArt/Models/Blame.blend`, or `Tools/Blender/make_models.py`. Keep part names and pivots. `--kit` rebuilds only the large City pieces, sentries, Listeners, switches, props, cells and records |
 | Voices | Record over the `.wav` files in `SourceArt/Voices`, keeping their names. New lines: `node Tools/make_voices.mjs` |
 | Sounds | Add recordings to `SourceArt/Sounds`, see the README there |
-| Music | `SourceArt/Music`: `title`, `chase` and `ending`. Made by `Tools/make_music.py` |
+| Music | `SourceArt/Music`: `title`, `chase`, `ending` and `shelter`, which plays where people live. Made by `Tools/make_music.py` |
 | Credits, and each act's look and props | `Credits` and `FLook` in `Source/Blame/CityActs.h` |
 | Difficulty levels | `Levels` in `CityGameMode.cpp`, and `LEVELS` in `Web/game.js` |
 | Player and GBE numbers | `Source/Blame/Wanderer.h` |

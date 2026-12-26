@@ -349,6 +349,15 @@ def widen(rows, act):
     return g
 
 
+def hollow(g):
+    """Rock that nobody can touch becomes empty air, so walls stand free and the City shows behind them."""
+    deep = lambda r, c: all(g[y][x] == '@' for y in range(max(0, r - 2), min(len(g), r + 3)) for x in range(max(0, c - 2), min(W, c + 3)))
+    cut = [(r, c) for r in range(len(g)) for c in range(W) if g[r][c] == '@' and deep(r, c)]
+    for r, c in cut:
+        g[r][c] = ' '
+    return g
+
+
 def main():
     text = open(os.path.join(HERE, 'core_maps.txt'), encoding='utf-8').read()
     cores = {int(n): body.strip('\n').split('\n') for n, body in re.findall(r'^== (\d)\n(.*?)(?=^== |\Z)', text, re.S | re.M)}
@@ -362,7 +371,7 @@ def main():
             done.append(row)
             for k, name in enumerate(PLAN[act].get(i, [])):
                 done += district(name, f'{act}-{i}-{k}') + [wall_row()]
-        out += [f'\tstatic const TCHAR* const Map{act}[] =', '\t{'] + ['\t\tTEXT("' + ''.join(r) + '"),' for r in done] + ['\t};', '']
+        out += [f'\tstatic const TCHAR* const Map{act}[] =', '\t{'] + ['\t\tTEXT("' + ''.join(r) + '"),' for r in hollow(done)] + ['\t};', '']
         print('act', act, len(done), 'rows,', len(done) * 4, 'm long')
     with open(os.path.join(HERE, '..', 'Source', 'Blame', 'CityMaps.h'), 'w', encoding='utf-8') as f:
         f.write('\n'.join(out) + '}\n')

@@ -4,10 +4,12 @@ A third-person stealth-survival game in six short acts, made in Unreal Engine C+
 
 **Status: the Unreal version has not been compiled in Unreal yet.** Its code was compiled against stand-in Unreal headers, and an automated test played all six acts from start to finish, along with menus, saving, key changes, cutscenes, enemies and partners. The first real compile may still show errors, and the import of models, voices and materials has not been run in Unreal. The material shader code was checked with a separate HLSL compiler. The browser version has been played by a bot in a real browser. Difficulty still needs human testers.
 
+**Size:** each act is about 900 to 1,030 m long and 240 m wide, with 1.2 to 1.5 km of walking at the shortest. Around that stands a skyline 60 km deep on each side.
+
 ## Play it in a browser
 `Web/` is a lighter version of the same game for phones and laptops that cannot run Unreal. It has the same levels, rules and dialogue. Open `Web/index.html` in a browser (it needs internet for the 3D library).
 
-After changing `Source/Blame/CityActs.h`, a model, a voice or a sound, run `python Tools/export_web.py` to copy it in. Enemy and player numbers are separate, in `Web/game.js`.
+After changing `Source/Blame/CityActs.h`, `CityMaps.h`, a model, a voice or a sound, run `python Tools/export_web.py` to copy it in. Enemy and player numbers are separate, in `Web/game.js`.
 
 ## Run the Unreal version
 1. Install **Unreal Engine 5.8** from the Epic Games Launcher.
@@ -51,6 +53,10 @@ Each act has its own walls, light, fog and props. Act names and order come from 
 - **Silicon Life:** sleeps in place. Sneaking past is safe. If woken it scrapes, rushes for a few seconds, then tires. Safeguard destroy it, so lure one into the other.
 - **Hunter:** always knows roughly where you are. The GBE only stuns it for eight seconds. You run slightly faster than it does.
 
+- **Sentry:** a mast with one lens that sweeps its light from side to side. It never moves. Stay in its light too long and it calls everything nearby. Sneak, keep behind cover, or shoot it.
+
+**To find:** charge cells refill one GBE charge, and are left where they are if you are full. Records are short written notes. The Acts menu shows how many you have read.
+
 **GBE:** three charges shown on the weapon. It cuts walls, floors and units. It calls everything nearby, and a new unit arrives 20 seconds later. Two shots within about 20 seconds cause a blackout.
 
 **Difficulty:** Easy, Normal and Hard change how fast enemies notice and chase you, how many charges you carry, and how fast an empty emitter recovers.
@@ -79,13 +85,14 @@ The game records how long each act took and where the player was caught or fell.
 - **Browser:** title screen, **Playtest report**, **Copy**.
 - **Unreal:** send `Saved/playtest.txt`.
 
-Row and column match the map in `CityActs.h`, counting from 0.
+Row and column match the map in `CityMaps.h`, counting from 0.
 
 ## Change things
 | To change | Edit |
 |---|---|
-| Levels, dialogue, cutscenes, act names | `Source/Blame/CityActs.h`, one character per 4 m tile. Then run `python Tools/check_levels.py` |
-| Models | `SourceArt/Models/Blame.blend`, or `Tools/Blender/make_models.py`. Keep part names and pivots |
+| Dialogue, records, cutscenes, act names | `Source/Blame/CityActs.h`. Then run `python Tools/check_levels.py` |
+| Levels | `Tools/core_maps.txt` holds the hand-made sections, and `Tools/grow_city.py` adds the districts around them. Run it to write `Source/Blame/CityMaps.h`, then run `python Tools/check_levels.py`. You can also edit `CityMaps.h` by hand, but running `grow_city.py` again replaces it |
+| Models | `SourceArt/Models/Blame.blend`, or `Tools/Blender/make_models.py`. Keep part names and pivots. `--kit` rebuilds only the large City pieces, sentries, cells and records |
 | Voices | Record over the `.wav` files in `SourceArt/Voices`, keeping their names. New lines: `node Tools/make_voices.mjs` |
 | Sounds | Add recordings to `SourceArt/Sounds`, see the README there |
 | Music | `SourceArt/Music`: `title`, `chase` and `ending`. Made by `Tools/make_music.py` |
@@ -104,3 +111,16 @@ After changing any art in `SourceArt`, delete `Content/City` and run `Prepare.ba
 - Sounds are made in code. The slots for real recordings are ready but empty.
 - Bodies are separate rigid parts moved by code, so there is no skinned mesh, facial animation or lip sync.
 - Difficulty numbers are guesses until people have played it.
+
+## Optional 3D tools
+None of these is needed to run the game. They run on your own PC, not in the project.
+
+| Tool | Use here | Needs |
+|---|---|---|
+| [Blender MCP](https://github.com/ahujasid/blender-mcp) | Lets Claude edit `SourceArt/Models/Blame.blend` in an open Blender window | Blender and `uv`. Follow its README |
+| [Poly Haven](https://polyhaven.com) | Free CC0 surfaces. `Prepare.bat` already downloads four | Internet |
+| [Hunyuan3D 2.1](https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1) | Makes a model from an image | A graphics card with 10 GB or more. Its licence excludes the EU, UK and South Korea |
+| [UniRig](https://github.com/VAST-AI-Research/UniRig) | Adds a skeleton to a model | An NVIDIA card with 8 GB or more |
+| [MapAnything](https://github.com/facebookresearch/map-anything) | Turns photos of a place into 3D points | An NVIDIA card is advised. Check the licence of the model you download |
+
+To add a model to the game, save it as `SourceArt/Models/SM_prop_name.fbx`, add `name` to an act's props in `CityActs.h`, delete `Content/City` and run `Prepare.bat`.

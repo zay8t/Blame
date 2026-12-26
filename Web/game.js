@@ -13,7 +13,7 @@ const KEY = 'blame-save-1';
 const save = Object.assign({ has: false, act: 0, rest: -1, high: 0, volume: 8, voice: true, tune: true, level: 1, keys: {}, look: 5, bright: 5, invert: false, detail: TOUCH ? 1 : 2 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
 save.act = clamp(save.act | 0, 0, ACTS.length - 1); save.high = clamp(save.high | 0, 0, ACTS.length - 1);
 // Older saves used true and false for the single rest point.
-save.rest = save.rest === true ? 0 : save.rest === false ? -1 : save.rest | 0; save.level = clamp(save.level | 0, 0, 2); if (!save.keys || typeof save.keys !== 'object') save.keys = {};
+save.rest = save.rest === true ? 0 : save.rest === false ? -1 : save.rest | 0; save.level = clamp(save.level | 0, 0, 2); if (!Array.isArray(save.records)) save.records = []; ACTS.forEach((_, i) => { save.records[i] |= 0; }); if (!save.keys || typeof save.keys !== 'object') save.keys = {};
 const write = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* private window: play on without saving */ } };
 
 // Difficulty: how fast enemies notice you, how fast they chase, charges, and seconds to regain a charge when empty.
@@ -24,7 +24,7 @@ const L = () => LEVELS[save.level];
 const FOG = 0x59636c;
 const gl = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !TOUCH, powerPreference: 'high-performance' });
 gl.toneMapping = THREE.ACESFilmicToneMapping;
-const scene = new THREE.Scene(); scene.background = new THREE.Color(FOG); scene.fog = new THREE.FogExp2(FOG, (TOUCH ? .00017 : .00015));
+const scene = new THREE.Scene(); scene.background = new THREE.Color(FOG); scene.fog = new THREE.FogExp2(FOG, (TOUCH ? .00012 : .0001));
 const cam = new THREE.PerspectiveCamera(56, 1, 12, 60000);
 const dome = new THREE.HemisphereLight(0xc4d2de, 0x2a2f34, 1.5); scene.add(dome);
 const sky = new THREE.DirectionalLight(0xd2e0ec, 1.8); sky.position.set(.45, 1, .5); scene.add(sky);
@@ -41,7 +41,7 @@ function setEffects() {
   const want = Math.max(0, save.detail - 1), was = FX.level;
   try { if (want && !pipe) { if (!gl.capabilities.isWebGL2 || !gl.extensions.has('EXT_color_buffer_float')) throw 0; pipe = new FX.Pipeline(gl, scene, cam, suns); } FX.level = want; } catch { FX.level = 0; save.detail = Math.min(save.detail, 1); }
   gl.shadowMap.enabled = !!FX.level; gl.shadowMap.type = THREE.PCFSoftShadowMap; suns.set(!!FX.level);
-  if (!!was !== !!FX.level) { Unit.safeguard = Unit.silicon = null; if (city) { city.restyle(); light(); if (phase === 'title') { buildAct(actNo); title(); } } }
+  if (!!was !== !!FX.level) { Unit.safeguard = Unit.silicon = Unit.sentry = null; if (city) { city.restyle(); light(); if (phase === 'title') { buildAct(actNo); title(); } } }
 }
 const puffs = [];                             // smoke from blasts: {p, t}
 let drip = 0, hot = 0;
@@ -151,11 +151,22 @@ function fireBeam(a, d) {
 class Unit {
   constructor(kind, a, b = a) {
     Object.assign(this, { kind, a, b, p: V(a.x, a.y), yaw: kind === 'silicon' ? rand(0, 360) : 0, state: 'patrol', last: a, path: [], alert: 0, t: 0, unseen: 0, repath: 0, pause: 0, click: rand(.5, 3), stride: 0, toB: true, stun: 0, rise: 0, limbs: [], knees: [], clock: rand(0, 9) });
+    if (kind === 'sentry') { this.t = rand(0, 12); this.mid = Unit.facing(a); }
     if (kind === 'hunter') { this.fig = new Figure('hunter', .7, 1.28); this.node = this.fig.root.node; this.set('chase'); }
     else this.build();
     this.eye = glowBar(kind === 'safeguard' ? 18 : 12, 2.6); this.eye.material.fog = false; scene.add(this.node, this.eye);
   }
+  /** A sentry watches the way with the longest view. */
+  static facing(a) {
+    const [r, c] = city.cellAt(a); let best = -1, yaw = 0;
+    [[1, 0, 0], [-1, 0, 180], [0, 1, 90], [0, -1, -90]].forEach(([x, y, to]) => { let n = 0; while (n < 7 && city.get(r + x * (n + 1), c + y * (n + 1)) && !city.get(r + x * (n + 1), c + y * (n + 1)).wall) n++; if (n > best) { best = n; yaw = to; } }); return yaw;
+  }
   build() {
+    if (this.kind === 'sentry') {
+      const root = new Joint(null), shell = (Unit.sentry ||= armourMat(.2)); this.node = root.node; root.wear('sentry_base', shell); this.trunk = new Joint(root, 0, 0, 262).wear('sentry_head', shell);
+      const cone = new THREE.Mesh(Unit.ray ||= new THREE.ConeGeometry(.56, 1, 20, 1, true).translate(0, -.5, 0).rotateX(Math.PI / 2 - .13), new THREE.MeshBasicMaterial({ color: 0xdcebf8, transparent: true, opacity: .05, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+      cone.scale.setScalar(1500); cone.position.z = -30; this.trunk.node.add(cone); this.cone = cone; return;
+    }
     const si = this.kind === 'silicon', root = new Joint(null), T = this.trunk = new Joint(root); this.node = root.node;
     const M = Unit[this.kind] ||= si ? { core: plainMat(.07), shell: armourMat(.26) } : { core: plainMat(.09), shell: armourMat(.66) }, [core, shell, upper, lower] = si ? ['silicon_core', 'silicon_shards', 'silicon_upper', 'silicon_lower'] : ['guard_core', 'guard_shell', 'guard_upper', 'guard_lower'];
     T.wear(core, M.core).wear(shell, M.shell);
@@ -167,11 +178,11 @@ class Unit {
   set(s) {
     if (s === this.state) return;
     if (s === 'wary' && this.kind === 'silicon') sound.at('scrape', this.p, 1, 3500);
-    if (s === 'chase' && this.kind !== 'silicon') sound.at('shriek', this.p, 1, 5000);
+    if (s === 'chase' && this.kind !== 'silicon' && this.kind !== 'sentry') sound.at('shriek', this.p, 1, 5000);
     this.state = s; this.t = this.unseen = this.repath = 0; this.pause = s === 'wary' ? .7 : 0; this.path = [];
   }
   hear(at, r) {
-    const d = dist2(at, this.p); if (this.kind === 'hunter') return;
+    const d = dist2(at, this.p); if (this.kind === 'hunter' || this.kind === 'sentry') return;
     if (this.kind === 'silicon') { if (this.state === 'patrol' && d < Math.min(r * 1.4, 2600)) { this.last = at; this.set('wary'); } return; }
     if (this.state !== 'chase' && d < r) this.look(at);
   }
@@ -180,9 +191,9 @@ class Unit {
   destroy() { sound.at('down', this.p, 1, 4000); city.burst(add(this.p, V(0, 0, 150)), 30, 700); this.gone(); }
   sees(at, low, top) {
     if (city.isPocket(at)) return false;
-    const e = add(this.p, V(0, 0, 262)), d = dist3(e, at); if (d > (low ? 1500 : 2600)) return false;
+    const e = add(this.p, V(0, 0, 262)), d = dist3(e, at); if (d > (low ? 1500 : this.kind === 'sentry' ? 2300 : 2600)) return false;
     const f = fwd(this.yaw), L = dist2(at, this.p) || 1;
-    if (this.state !== 'chase' && ((at.x - this.p.x) * f.x + (at.y - this.p.y) * f.y) / L < .35 && d > 300) return false;
+    if (this.state !== 'chase' && ((at.x - this.p.x) * f.x + (at.y - this.p.y) * f.y) / L < (this.kind === 'sentry' ? .85 : .35) && d > 300) return false;
     return !city.blocked(e, at) || !city.blocked(e, add(at, V(0, 0, top)));
   }
   go(to) { this.path = city.path(this.p, to) || []; }
@@ -199,15 +210,17 @@ class Unit {
     return !this.path.length;
   }
   rush(at, speed, dt) { const L = dist2(this.p, at), s = Math.min(L, speed * dt); if (L > 1) { this.yaw = yawTo(this.p, at); this.p.x += (at.x - this.p.x) / L * s; this.p.y += (at.y - this.p.y) / L * s; } this.path = []; this.repath = 0; }
+  /** Far units stop and are not drawn. They carry on when the player comes near. */
   tick(dt) {
+    if (this.kind !== 'hunter' && dist2(this.p, P.p) > 13000) { this.node.visible = this.eye.visible = false; this.alert = 0; if (this.state !== 'patrol') this.set('patrol'); return; }
     const x = this.p.x, y = this.p.y;
     if (playing()) {
       this.t += dt; this.repath -= dt; this.pause -= dt; this[this.kind](dt);
-      if (this.state === 'chase' && this.stun <= 0) {
+      if (this.state === 'chase' && this.stun <= 0 && this.kind !== 'sentry') {
         const touch = q => dist2(q, this.p) < 130 && Math.abs(q.z) < 200 && !city.isPocket(q);
         if (touch(P.p)) lose('caught'); else if (partner?.kind === 'Child' && partner.with && touch(partner.p)) lose('child');
       }
-      if ((this.click -= dt) <= 0 && !this.asleep) { this.click = { patrol: 2.6, wary: 1.1, chase: .28, search: .8 }[this.state] * rand(.85, 1.15) * (this.kind === 'hunter' ? 2 : 1); sound.at('click', this.p, this.state === 'chase' ? .9 : .6, 3400); }
+      if ((this.click -= dt) <= 0 && !this.asleep && this.kind !== 'sentry') { this.click = { patrol: 2.6, wary: 1.1, chase: .28, search: .8 }[this.state] * rand(.85, 1.15) * (this.kind === 'hunter' ? 2 : 1); sound.at('click', this.p, this.state === 'chase' ? .9 : .6, 3400); }
     }
     this.pose(Math.hypot(this.p.x - x, this.p.y - y) / dt, dt);
   }
@@ -246,6 +259,15 @@ class Unit {
       if (this.t > 4.5) this.set('search');
     } else if (this.t > 4) this.set('patrol');
   }
+  sentry(dt) {
+    if (this.state === 'chase') {      // the alarm: it stares, then forgets
+      if (this.sees(midOf(), P.sneak, P.sneak ? 35 : 70)) this.last = V(P.p.x, P.p.y); this.yaw = turnTo(this.yaw, yawTo(this.p, this.last), dt * 3); if (this.t > 7) { this.alert = 0; this.set('patrol'); } return;
+    }
+    if (!this.sees(midOf(), P.sneak, P.sneak ? 35 : 70)) { this.alert = Math.max(0, this.alert - .35 * dt); this.yaw = turnTo(this.yaw, this.mid + 65 * Math.sin(this.t * .45), dt * 3); return; }
+    // It stops on what it sees. That pause is the time to get out of the light.
+    this.t -= dt; this.last = V(P.p.x, P.p.y); this.alert = Math.min(1, this.alert + .8 * L().notice * dt);
+    if (this.alert >= 1) { this.set('chase'); sound.at('shriek', this.p, 1, 6000); noise(this.last, 5000); }
+  }
   hunter(dt) {
     this.state = 'chase'; if (this.stun > 0) { this.stun -= dt; return; }
     if (dist2(P.p, this.p) < 420 && this.sees(midOf(), P.sneak, 40)) return this.rush(P.p, 520 * L().chase, dt);
@@ -255,6 +277,7 @@ class Unit {
     this.clock += dt; const t = this.clock, near = dist2(this.p, P.p) < 14000; this.node.visible = this.eye.visible = near; if (!near) return;
     let z = 262, x = 28, glow = this.state === 'chase' ? 1 : .22 + .6 * this.alert;
     if (this.fig) { this.fig.animate(speed, this.stun > 0 ? 1 : 0, 0, 0, false, dt); z = this.stun > 0 ? 150 : 212; x = 24; glow = this.stun > 0 ? .08 : 1; }
+    else if (this.kind === 'sentry') { x = 31; glow = this.state === 'chase' ? (Math.sin(t * 22) > 0 ? 1 : .3) : .5 + .5 * this.alert; this.cone.material.opacity = .1 * glow; }
     else if (this.kind === 'silicon') {
       const R = this.rise; this.stride += speed * dt * .035; this.trunk.at(0, 0, mix(-44, 6, R) + 2 * Math.sin(t * 1.3)); z = 74 * R; x = 80; glow = R > .2 ? R : 0;
       this.limbs.forEach((l, i) => { const o = i % 2 ? 1 : -1, s = Math.sin(this.stride + (i % 3) * 2.1 + (i % 2) * Math.PI) * Math.min(1, speed / 200); l.turn(0, 26 * s, o * mix(84, 46 - 10 * s, R)); this.knees[i].turn(0, 0, o * mix(25, 116, R)); });
@@ -299,7 +322,7 @@ class Partner {
       if (!city.lockedNear(this.p, 800)) this.skill = 0;
       else if (this.skill > 3) { this.skill = 0; city.openDoors(this.p, 800); say('Open. Quickly.', 3); }
     } else if (this.kind === 'Guardian' && this.skill > 25) {
-      const i = units.findIndex(u => u.kind !== 'hunter' && u.state === 'chase' && dist2(u.p, this.p) < 1000);
+      const i = units.findIndex(u => u.kind !== 'hunter' && u.kind !== 'sentry' && u.state === 'chase' && dist2(u.p, this.p) < 1000);
       if (i >= 0) { units[i].destroy(); units.splice(i, 1); this.skill = 0; }
     }
   }
@@ -339,8 +362,12 @@ function closeAct() {
 function toCheckpoint() {
   city.restore(); units.forEach(u => u.gone()); units = []; reinforceT = 0; hunterOut = false;
   for (const [a, b] of ['12', '34', '56', '78']) city.find(a).forEach((x, i) => { const y = city.find(b)[i]; if (y) units.push(new Unit('safeguard', city.pos(...x), city.pos(...y))); });
+  for (const c of city.find('w')) units.push(new Unit('sentry', city.pos(...c)));
   for (const c of city.find('s')) units.push(new Unit('silicon', city.pos(...c)));
-  const at = rests[atRest] || startSpot; partner?.put(partnerSaved ? add(at, V(0, 130)) : city.point('C', startSpot), partnerSaved); revive(at);
+  const at = rests[atRest] || startSpot; partner?.put(partnerSaved ? add(at, V(0, 130)) : city.point('C', startSpot), partnerSaved);
+  // Past the reveal the hunter is already out, a long way back. Its entrance is not played again.
+  if (atRest >= 0 && city.find('R').some(([r]) => at.x > r * TILE)) { hunterOut = true; const x = city.point('X', startSpot); units.push(new Unit('hunter', x)); if (act().dies && partner) { partner.put(x, true); partner.die(); } }
+  revive(at);
 }
 function lose(why) {
   if (phase !== 'playing') return; phase = 'lost'; phaseT = 0; keys.fire = false; tale.deaths.push([why, ...city.cellAt(P.p)]); keepLog();
@@ -356,6 +383,12 @@ function rest() {
   if (!canAct() || dist2(P.p, nearRest()) >= 350) return;
   note('rests'); atRest = rests.indexOf(nearRest()); partnerSaved = !!partner?.with; refill(); Object.assign(save, { act: actNo, rest: act().fromStart || !partner || partnerSaved ? atRest : -1 }); write();
   blink = 2.5; say('You sleep. The City keeps building.', 4); sound.play('rest', .6);
+}
+const NEAR = 12000, countRecords = i => ACTS[i].records.filter((_, k) => save.records[i] >> k & 1).length;
+/** Charge cells are taken only when there is room for them. Records are read by walking up to them. */
+function takeFinds() {
+  if (P.charges < L().charges && city.take(P.p, 'g') >= 0) { P.charges++; P.trickle = 0; sound.play('rest', .5); if (lineT <= 0) { line = 'One more charge.'; lineT = 2.5; } }
+  const i = lineT <= 0 ? city.take(P.p, 'i') : -1; if (i >= 0 && i < act().records.length) { say(act().records[i], 6); save.records[actNo] |= 1 << i; write(); }
 }
 function tickAct(dt) {
   const at = P.p; city.at(at) && mark(at);
@@ -376,10 +409,10 @@ function tickAct(dt) {
   if (dist2(at, nearRest()) < 350) prompt = 'rest';
   else if (act().scan && edge < 900) prompt = TOUCH ? 'Scan' : keyName('scan') + '  scan';
   else if (!act().scan && edge < 300) { if (partner && !partner.dead && (!partner.joined || dist2(partner.p, at) > 1000)) prompt = 'Not alone.'; else finishAct(); }
-  teach(dt);
-  if (reinforceT > 0 && (reinforceT -= dt) <= 0 && units.length < 12) {
-    const spots = [...'P12345678'].flatMap(m => city.find(m)).map(c => city.pos(...c)).filter(p => dist2(p, at) > 2000 && city.path(p, lastBlast));
-    if (spots.length) { const u = new Unit('safeguard', spots[Math.random() * spots.length | 0], lastBlast); u.look(lastBlast); units.push(u); }
+  takeFinds(); teach(dt);
+  if (reinforceT > 0 && (reinforceT -= dt) <= 0 && units.filter(u => dist2(u.p, at) < NEAR).length < 12) {
+    const spots = [...'P12345678'].flatMap(m => city.find(m)).map(c => city.pos(...c)).filter(p => dist2(p, at) > 2000 && dist2(p, at) < NEAR).sort(() => Math.random() - .5), spot = spots.find(p => city.path(p, lastBlast));
+    if (spot) { const u = new Unit('safeguard', spot, lastBlast); u.look(lastBlast); units.push(u); }
   }
 }
 // ------------------------------------------------------------ cutscenes
@@ -437,7 +470,7 @@ const PAGES = {
   credits: () => [['Back', back]],
   pause: () => [['Resume', pause], ['Return to checkpoint', () => { pause(); if (scene3) endScene(); toCheckpoint(); fade = 1; }], ['Settings', () => open('settings')], ['Controls', () => open('controls')], ['Title screen', toTitle]],
   settings: () => [['Volume', null, pct(save.volume), step('volume', 0, 10)], ['Voices', null, save.voice ? 'On' : 'Off', () => { save.voice = !save.voice; applySettings(); write(); }], ['Music', null, save.tune ? 'On' : 'Off', () => { save.tune = !save.tune; applySettings(); write(); }], ['Difficulty', null, L().name, step('level', 0, 2)], ['Look speed', null, pct(save.look), step('look', 0, 10)], ['Invert look', null, save.invert ? 'On' : 'Off', () => { save.invert = !save.invert; write(); }], ['Brightness', null, pct(save.bright), step('bright', 0, 10)], ['Detail', null, DETAIL[save.detail], step('detail', 0, 3)], ['Back', back]],
-  acts: () => [...ACTS.slice(0, save.high + 1).map((a, i) => [a.name, () => startAct(i), 'Act ' + (i + 1)]), ['Back', back]],
+  acts: () => [...ACTS.slice(0, save.high + 1).map((a, i) => [a.name, () => startAct(i), `Act ${i + 1}, records ${countRecords(i)} / ${a.records.length}`]), ['Back', back]],
   controls: () => TOUCH ? [['Back', back]] : [...ACTIONS.map(([id, name]) => [name, () => { waiting = id; drawMenu(); }, waiting === id ? 'Press a key' : keyName(id)]), ['Reset keys', () => { save.keys = {}; bindKeys(); write(); drawMenu(); }], ['Back', back]],
   report: () => [['Copy', copyReport, copied], ['Clear', () => { log.length = 0; keepLog(); back(); }], ['Back', back]],
 };
@@ -542,7 +575,7 @@ addEventListener('pointerup', () => { if (TOUCH && !looks.size) keys.fire = fals
 
 function endToTitle() { title(); phase = 'title'; open('main'); }
 /** The title screen shows the first bridge, with the wanderer standing on it. */
-function title() { if (actNo) buildAct(0); else if (!city) buildAct(0); city.restore(); units.forEach(u => u.gone()); units = []; revive(add(city.pos(9, 13), V(0, 0))); P.yaw = 62; line = ''; fade = 1; }
+function title() { if (actNo) buildAct(0); else if (!city) buildAct(0); city.restore(); units.forEach(u => u.gone()); units = []; revive(add(city.pos(9, MID + 3), V(0, 0))); P.yaw = 62; line = ''; fade = 1; }
 
 // ------------------------------------------------------------ drawing
 function tickCamera(dt) {
@@ -583,17 +616,17 @@ function drawLamps() {
 }
 function drawMap() {
   const c = $('map'), on = keys.map && playing(); c.hidden = !on; if (!on) return;
-  const s = Math.floor(clamp((innerHeight - 60) / city.rows, 6, 16)), W = COLS * s + 48, H = city.rows * s + 40, k = Math.min(devicePixelRatio, 2);
+  const s = Math.floor(clamp(Math.min((innerHeight - 60) / 56, (innerWidth - 60) / COLS), 4, 16)), shown = Math.min(56, city.rows), from = clamp(Math.round(P.p.x / TILE) - 28, 0, city.rows - shown), W = COLS * s + 48, H = shown * s + 40, k = Math.min(devicePixelRatio, 2);
   if (c.width !== W * k || c.height !== H * k) { c.width = W * k; c.height = H * k; c.style.width = W + 'px'; c.style.height = H + 'px'; }
   const x = c.getContext('2d'); x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, W, H); x.fillStyle = '#0b0d0fe0'; x.fillRect(0, 0, W, H); x.strokeStyle = '#ccd3da'; x.lineWidth = 1.1; x.beginPath();
   const line = (a, b, e, f, seed) => { const r = seeded(seed), j = () => (r(), (r() - .5) * 3); for (let i = 0; i < 2; i++) { x.moveTo(a + j(), b + j()); x.lineTo(e + j(), f + j()); } };
   const openAt = (r, q) => { const d = city.get(r, q); return d && d.floor && d.m !== '#'; };
   for (const d of city.cells) {
-    if (!d.seen || !openAt(d.r, d.c)) continue; const X = 24 + d.c * s, Y = H - 20 - (d.r + 1) * s, z = d.r * 100 + d.c;
+    if (!d.seen || d.r < from || d.r >= from + shown || !openAt(d.r, d.c)) continue; const X = 24 + d.c * s, Y = H - 20 - (d.r - from + 1) * s, z = d.r * 100 + d.c;
     if (!openAt(d.r + 1, d.c)) line(X, Y, X + s, Y, z); if (!openAt(d.r - 1, d.c)) line(X, Y + s, X + s, Y + s, z + 1); if (!openAt(d.r, d.c - 1)) line(X, Y, X, Y + s, z + 2); if (!openAt(d.r, d.c + 1)) line(X + s, Y, X + s, Y + s, z + 3);
     if (d.m === 'H') line(X + 2, Y + s / 2, X + s - 2, Y + s / 2, z + 4);
   }
-  x.stroke(); const mx = 24 + (P.p.y / TILE + MID + .5) * s, my = H - 20 - (P.p.x / TILE + .5) * s; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); line(mx - 5, my - 5, mx + 5, my + 5, 7); line(mx - 5, my + 5, mx + 5, my - 5, 8); x.stroke();
+  x.stroke(); const mx = 24 + (P.p.y / TILE + MID + .5) * s, my = H - 20 - (P.p.x / TILE - from + .5) * s; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); line(mx - 5, my - 5, mx + 5, my + 5, 7); line(mx - 5, my + 5, mx + 5, my - 5, 8); x.stroke();
 }
 const put = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
 function drawText() {

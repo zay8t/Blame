@@ -22,7 +22,8 @@ Out of scope for now: multiplayer, facial animation.
 ## Current state
 Read README.md first. The six acts, enemies, partners, cutscenes, voices, difficulty levels, key changes, menus and saving exist in Source/Blame and in Web/. Nothing has been compiled in Unreal yet, so compile before adding anything.
 
-- Levels, dialogue and cutscene shots are text in CityActs.h. Run Tools/check_levels.py after editing.
+- Dialogue, records and cutscene shots are text in CityActs.h. Maps are in CityMaps.h, written by Tools/grow_city.py from Tools/core_maps.txt, 61 tiles wide. Run Tools/check_levels.py after editing either.
+- Map marks added for the larger City: `w` sentry, `g` charge cell, `i` record. Boxes are drawn in batches, so move them with MovePiece, not by component.
 - Models come from Tools/Blender/make_models.py, voices from Tools/make_voices.mjs, textures from Tools/make_textures.py. Tools/Unreal/make_materials.py imports them.
 - Web/ is the browser version. Run Tools/export_web.py after changing levels, models, voices or sounds. Keep numbers in Web/game.js matched to Source/Blame.
 - High-end drawing is in Web/effects.js (browser) and Tools/Unreal/make_materials.py (Unreal). README.md lists each effect. Every detailed Unreal material has a plain fallback, so keep that.

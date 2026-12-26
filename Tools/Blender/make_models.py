@@ -1,6 +1,7 @@
 """Builds every character, enemy and the emitter as Blender models.
 
 Run it in Blender (Scripting tab, Run Script), or with:  pip install bpy  then  python Tools/Blender/make_models.py
+Add --kit to rebuild only the large City pieces and the finds, and leave the rest of Blame.blend alone.
 It writes SourceArt/Models/: Blame.blend to edit by hand, one .fbx per part for Unreal, and models.json for the browser version.
 
 Each body part is its own mesh with its pivot on the joint, so the game's animation code can move it.
@@ -19,6 +20,9 @@ def ball(c, r, rot=(0, 0, 0)):
     return ('ball', Vector(c), Vector(r), Euler([math.radians(a) for a in rot]))
 def limb(a, b, ra, rb):
     return ('limb', Vector(a), Vector(b), ra, rb)
+def tube(a, b, ra, rb):
+    """Like limb, with flat ends."""
+    return ('tube', Vector(a), Vector(b), ra, rb)
 def block(c, s, rot=(0, 0, 0), bevel=1.0):
     return ('block', Vector(c), Vector(s), Euler([math.radians(a) for a in rot]), bevel)
 
@@ -33,6 +37,9 @@ def add_shape(bm, s, fine=True):
             if not fine and r < 2.6:
                 continue
             bmesh.ops.create_uvsphere(bm, u_segments=20 if fine else 9, v_segments=12 if fine else 6, radius=r, matrix=Matrix.Translation(p))
+    elif s[0] == 'tube':
+        a, b, ra, rb = s[1:]
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=6 if max(ra, rb) < 6 else 16, radius1=ra, radius2=rb, depth=(b - a).length, matrix=Matrix.LocRotScale((a + b) / 2, (b - a).to_track_quat('Z', 'Y'), None))
     else:
         t = bmesh.new()
         bmesh.ops.create_cube(t, size=1, matrix=Matrix.Diagonal((*s[2], 1)))
@@ -96,7 +103,7 @@ def mirror(shapes):
     for s in shapes:
         out.append(s)
         s = list(s); s[1] = Vector((s[1].x, -s[1].y, s[1].z))
-        if s[0] == 'limb':
+        if s[0] in ('limb', 'tube'):
             s[2] = Vector((s[2].x, -s[2].y, s[2].z))
         else:
             s[3] = Euler((-s[3].x, s[3].y, -s[3].z))
@@ -256,6 +263,50 @@ def props():
     line = [Vector((3 * math.sin(i), -200 + 20 * i, -78 * (1 - ((i - 10) / 10) ** 2))) for i in range(21)]
     build('prop_cable', [limb(line[i], line[i + 1], 2.4, 2.4) for i in range(20)] + [limb(line[i] + Vector((9, 0, -10 * (1 - ((i - 10) / 10) ** 2))), line[i + 1] + Vector((9, 0, -10 * (1 - ((i - 9) / 10) ** 2))), 1.4, 1.4) for i in range(20)])
 
+def kit():
+    """The City at full scale, and the things to find in it. The large pieces fill a 1000 x 1000 x 10000 box around the origin, so the game can stretch them like a plain block."""
+    def rng(seed):
+        s = [seed]
+        def roll(a, b):
+            s[0] = (s[0] * 1103515245 + 12345) & 0x7fffffff
+            return a + (b - a) * (s[0] >> 8) / (0x7fffffff >> 8)
+        return roll
+    for name, seed in (('mega_tower', 11), ('mega_stack', 47)):
+        r, parts, z = rng(seed), [], -5000
+        while z < 4990:                                    # storeys of different widths, some leaning out over the last
+            h = min(r(380, 1500), 5000 - z); w, d = r(640, 960), r(640, 960); parts.append(block((r(-20, 20), r(-20, 20), z + h / 2), (w, d, h), bevel=0))
+            parts.append(block((0, 0, z + h - 18), (min(1000, w + 70), min(1000, d + 70), 36), bevel=0))
+            for side in (-1, 1):
+                for k in range(int(r(1, 4))):              # ribs up the faces
+                    y = r(-.42, .42) * d; parts.append(block((side * w / 2, y, z + h / 2), (r(30, 80), r(24, 70), h), bevel=0))
+                    x = r(-.42, .42) * w; parts.append(block((x, side * d / 2, z + h / 2), (r(24, 70), r(30, 80), h), bevel=0))
+                if r(0, 1) < .6: parts.append(block((side * 440, r(-250, 250), z + r(.2, .8) * h), (120, r(160, 420), r(60, 260)), bevel=0))   # rooms hung on the outside
+            z += h
+        build(name, parts + [tube((x, y, -5000), (x, y, 5000), 22, 22) for x, y in ((478, 300), (478, 350), (-478, -280), (330, -478))])
+    # A span with a truss beneath it, along y.
+    build('mega_span', [block((0, 0, 330), (1000, 10000, 260), bevel=0), block((0, 0, -440), (620, 10000, 120), bevel=0)] + [block((s * 460, 0, 470), (60, 10000, 60), bevel=0) for s in (-1, 1)]
+          + [tube((s * 300, y, -400), (s * 300, y + 500 * k, 220), 34, 34) for s in (-1, 1) for y in range(-4500, 4501, 1000) for k in (-1, 1)] + [block((0, y, -40), (700, 110, 700), bevel=0) for y in range(-5000 + 55, 5001, 1978)])
+    # A shaft hanging from above: rings, pipes, and a broken end.
+    build('mega_shaft', [tube((0, 0, -4300), (0, 0, 5000), 300, 330)] + [tube((0, 0, z), (0, 0, z + 90), 430 + 60 * (k % 3 == 0), 430 + 60 * (k % 3 == 0)) for k, z in enumerate(range(-4200, 4900, 700))]
+          + [tube((390 * math.cos(a), 390 * math.sin(a), -4600 + 500 * (i % 3)), (390 * math.cos(a), 390 * math.sin(a), 5000), 34, 34) for i, a in enumerate([k * .785 for k in range(8)])] + [tube((0, 0, -5000), (0, 0, -4300), 120, 260)])
+    # An arch across the whole City. The legs stand outside the map, y -5000 to 5000. z runs from -5000 at the feet to 5000.
+    curve = [Vector((0, -4600 * math.cos(math.pi * i / 14), -1500 + 5900 * math.sin(math.pi * i / 14))) for i in range(15)]
+    ribs = []
+    for i in range(14):
+        a, b = curve[i], curve[i + 1]; ribs.append(block((a + b) / 2, (1000, (b - a).length * 1.3, 620), (math.degrees(math.atan2(b.z - a.z, b.y - a.y)), 0, 0), 0)); ribs.append(block(a, (700, 260, 900), (math.degrees(math.atan2(b.z - a.z, b.y - a.y)), 0, 0), 0))
+    build('mega_rib', ribs + [block((0, s * 4650, -3250), (1000, 640, 3500), bevel=0) for s in (-1, 1)] + [block((x, s * 4650, -3250), (120, 700, 3500), bevel=0) for s in (-1, 1) for x in (-380, 0, 380)])
+    # Furniture of the machine: a pump and a fan.
+    build('prop_machine', [block((-4, 0, 14), (62, 170, 28), bevel=2), tube((-4, -62, 74), (-4, 30, 74), 38, 38), tube((-4, -70, 74), (-4, -62, 74), 44, 44), tube((-4, 30, 74), (-4, 38, 74), 44, 44), block((-6, 62, 62), (52, 42, 96), bevel=2), block((22, 62, 84), (4, 30, 30), bevel=.6), limb((-4, -20, 110), (-4, -20, 210), 9, 9), limb((-4, -20, 210), (-34, -20, 224), 9, 9), limb((-6, 62, 108), (-6, 62, 150), 6, 6), limb((-6, 62, 150), (-34, 62, 162), 6, 6)]
+          + [tube((-4, -46 + 22 * k, 74), (-4, -43 + 22 * k, 74), 41, 41) for k in range(4)] + [block((-4, y, 34), (54, 10, 34), bevel=1) for y in (-52, 20)])
+    build('prop_fan', [block((-22, 0, 150), (24, 190, 14), bevel=1), block((-22, 0, 330), (24, 190, 14), bevel=1), block((-22, -90, 240), (24, 14, 180), bevel=1), block((-22, 90, 240), (24, 14, 180), bevel=1), tube((-30, 0, 240), (-8, 0, 240), 15, 13)]
+          + [block((-20, 42 * math.cos(a), 240 + 42 * math.sin(a)), (3, 62, 24), (math.degrees(a), 22, 0), .4) for a in [k * 1.0472 for k in range(6)]] + [tube((-9, y, 158), (-9, y, 322), 1.5, 1.5) for y in range(-75, 76, 25)])
+    # Things to find.
+    build('find_cell', [tube((0, 0, 0), (0, 0, 8), 26, 26), tube((0, 0, 8), (0, 0, 62), 9, 7), tube((0, 0, 62), (0, 0, 68), 17, 17)] + [tube((15 * math.cos(a), 15 * math.sin(a), 66), (15 * math.cos(a), 15 * math.sin(a), 108), 1.6, 1.6) for a in (.5, 2.6, 4.7)] + [tube((0, 0, 106), (0, 0, 111), 17, 17)])
+    build('find_core', [tube((0, 0, 71), (0, 0, 104), 9.5, 9.5)])
+    build('find_record', [block((0, 0, 84), (14, 74, 168), (0, -7, 0), 2.5), block((0, 0, 7), (54, 96, 14), bevel=2)] + [block((-9.6 - .123 * (z - 84), -24 + w / 2, z), (1.6, w, 3), (0, -7, 0), 0) for z, w in ((146, 44), (137, 30), (128, 48), (119, 38), (110, 20), (96, 46), (87, 34))])
+    build('sentry_base', [tube((0, 0, 0), (0, 0, 14), 48, 40), tube((0, 0, 14), (0, 0, 236), 9, 6), tube((0, 0, 120), (0, 0, 132), 14, 14), block((0, 0, 236), (22, 22, 14), bevel=2)] + [tube((44 * math.cos(a), 44 * math.sin(a), 0), (8 * math.cos(a), 8 * math.sin(a), 96), 4.5, 3) for a in (.52, 2.62, 4.71)] + [tube((11, 4 * k, 14), (9, 4 * k, 230), 1.6, 1.6) for k in (-1, 1)])
+    build('sentry_head', [tube((-26, 0, 0), (20, 0, 0), 23, 27), tube((20, 0, 0), (30, 0, 0), 20, 17), tube((-44, 0, 0), (-26, 0, 0), 9, 20), block((-14, 0, 30), (44, 9, 26), (0, 14, 0), 1.5), block((26, 0, 21), (26, 50, 5), (0, -12, 0), 1)] + mirror([block((-6, 27, 2), (34, 7, 24), (0, 0, -6), 1.4), tube((-20, 24, -8), (-34, 14, -20), 2.4, 2.4)]))
+
 # joint name: [(mesh, surface)]. Limb joints are used for both sides. Surfaces: cloth, skin, metal, dark, glow
 CLOTH_LIMBS = {'upperarm': [('upperarm', 'cloth')], 'forearm': [('forearm', 'cloth'), ('hand', 'skin')], 'thigh': [('thigh', 'cloth')], 'shin': [('shin', 'cloth')]}
 PLATE_LIMBS = {'upperarm': [('upperarm_thin', 'dark')], 'forearm': [('forearm_plate', 'metal'), ('hand_long', 'dark')], 'thigh': [('thigh_plate', 'metal')], 'shin': [('shin_plate', 'metal')]}
@@ -277,7 +328,7 @@ def pack(o):
     for loop in m.loops:
         p = m.vertices[loop.vertex_index].co; n = normals[loop.index].vector; t = uv[loop.index].uv
         # Browser axes: x right, y up, z back.
-        key = (*(round(c / size * 32767) for c in (p.y, p.z, -p.x)), *(round(c * 127) for c in (n.y, n.z, -n.x)), *(round(c * 1024) for c in t))
+        key = (*(round(c / size * 32767) for c in (p.y, p.z, -p.x)), *(round(c * 127) for c in (n.y, n.z, -n.x)), *((0, 0) if size > 2000 else (round(c * 1024) for c in t)))      # the large pieces take their texture from the world
         if key not in seen:
             seen[key] = len(verts); verts.append(key)
         index.append(seen[key])
@@ -286,12 +337,14 @@ def pack(o):
     b = lambda fmt, data: base64.b64encode(struct.pack('<%d%s' % (len(data), fmt), *data)).decode()
     return {'s': round(size, 4), 'p': b('h', [c for v in verts for c in v[:3]]), 'n': b('b', [c for v in verts for c in v[3:6]]), 't': b('h', [c for v in verts for c in v[6:]]), 'i': b('H', index)}
 
-def export_only():
+def export_only(skip=()):
     os.makedirs(OUT, exist_ok=True)
     parts = [o for o in bpy.data.objects if o.type == 'MESH']
     with open(os.path.join(OUT, 'models.json'), 'w') as f:
         json.dump({'bodies': BODIES, 'parts': {o.name: pack(o) for o in sorted(parts, key=lambda o: o.name)}}, f, separators=(',', ':'))
     for o in parts:
+        if o.name in skip:
+            continue
         c = o.copy(); c.data = o.data.copy(); bpy.context.scene.collection.objects.link(c)
         # Unreal mirrors y and multiplies metres by 100 when it imports.
         c.data.transform(Matrix.Diagonal((.01, -.01, .01, 1))); c.data.flip_normals(); c.location = (0, 0, 0)
@@ -301,11 +354,22 @@ def export_only():
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    people(); gear(); armoured(); machines(); weapon(); props()
-    export_only()
+    if '--kit' in sys.argv:
+        # Rebuilds only the pieces from kit() and keeps everything else in Blame.blend as it is, hand edits included.
+        bpy.ops.wm.open_mainfile(filepath=os.path.join(OUT, 'Blame.blend')); was = set(bpy.data.objects.keys())
+        for o in list(bpy.data.objects):
+            if o.name.startswith(('mega_', 'find_', 'sentry_')) or o.name in ('prop_machine', 'prop_fan'):
+                was.discard(o.name); bpy.data.meshes.remove(o.data)
+        kit(); export_only(was)
+    else:
+        people(); gear(); armoured(); machines(); weapon(); props(); kit()
+        export_only()
     # Spread the parts out so the file is easy to browse. Positions are ignored by the export.
-    for i, o in enumerate(sorted(bpy.data.objects, key=lambda o: o.name)):
+    big = [o for o in bpy.data.objects if o.name.startswith('mega_')]
+    for i, o in enumerate(sorted((o for o in bpy.data.objects if o not in big), key=lambda o: o.name)):
         o.location = ((i % 8) * 160, (i // 8) * 160, 0)
+    for i, o in enumerate(big):
+        o.location = (-8000, (i - 2) * 12000, 5000)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'Blame.blend'), compress=True)
     for o in bpy.data.objects:
         print('%-16s %5d triangles' % (o.name, len(o.data.polygons)))

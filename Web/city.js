@@ -2,7 +2,7 @@
 // Positions use the Unreal version's axes and centimetres: x forward, y right, z up.
 // toThree() turns them into three.js axes for drawing.
 'use strict';
-const TILE = 400, COLS = 21, MID = 10, DOOR = 420, GATE = 900, COVER = 150;
+const TILE = 400, COLS = ACTS[0].map[0].length, MID = COLS >> 1, HALF = COLS * TILE / 2, DOOR = 420, GATE = 900, COVER = 150;
 const V = (x = 0, y = 0, z = 0) => ({ x, y, z });
 const add = (a, b, s = 1) => V(a.x + b.x * s, a.y + b.y * s, a.z + b.z * s);
 const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -165,26 +165,28 @@ class City {
       if (hard || gate || m === '#') {
         const slab = seeded((r / 3 | 0) * 97 + (c / 4 | 0) * 31 + 5); slab();
         cell.h = gate ? GATE : 1100 + slab() * 1500 + (hard ? 900 : 0);
+        if (hard && slab() < .14) cell.h += 3000 + slab() * 8000;   // a tower that goes on up into the haze
         cell.wallBox = this.box(base, V(TILE, TILE, TILE), gate ? G[3] : G[slab() * 3 | 0]);
         this.placeWall(cell); if (!gate) this.detail(base, cell.h, G);
       }
       if (cell.cover) this.box(add(base, V(0, 0, COVER / 2)), V(330, 330, COVER), G[3]);
+      if (m === 'g' || m === 'i') this.find1(m, base);
       if (m === 'L' || m === 'l') this.lamp(add(base, V(150, 150, 0)));
       this.cells.push(cell);
     }));
-    // Solid mass far below the rooms. Bridges have nothing under them.
-    let first = -1;
-    for (let r = 0; r <= this.rows; r++) {
-      const room = r < this.rows && this.act.map[r].includes('@');
-      if (room) {
-        if (first < 0) first = r;
-        if (r % 4 === 3) this.box(V(r * TILE, 0, 3000 + 250 * (r % 3)), V(320, 13400, 420), G[0]);
-      } else if (first >= 0) {
-        const n = r - first; this.box(V((first + (n - 1) / 2) * TILE, 0, -21500), V(n * TILE, COLS * TILE, 40000), G[0]); first = -1;
+    // Solid mass far below the rooms, except under shafts. Bridges have nothing under them.
+    this.markShafts(); const mass = (r, c) => { const d = this.get(r, c); return !!d && !d.shaft && this.act.map[r].includes('@'); };
+    const runEnd = (r, c) => { if (!mass(r, c) || mass(r, c - 1)) return -1; while (mass(r, c + 1)) c++; return c; };
+    for (let r = 0; r < this.rows; r++) {
+      if (!this.act.map[r].includes('@')) continue;
+      if (r % 4 === 3) this.box(V(r * TILE, 0, 3000 + 250 * (r % 3) + ((r / 24 | 0) % 3) * 2100), V(320, COLS * TILE * 1.6, 420), G[0]);
+      for (let c = 0; c < COLS; c++) {
+        const end = runEnd(r, c); if (end < 0 || runEnd(r - 1, c) === end) continue; let last = r; while (runEnd(last + 1, c) === end) last++;
+        const p = this.pos(r, c), q = this.pos(last, end); this.box(V((p.x + q.x) / 2, (p.y + q.y) / 2, -21500), V(q.x - p.x + TILE, q.y - p.y + TILE, 40000), G[0]);
       }
     }
     for (const e of this.find('E')) this.box(add(this.pos(...e), V(0, 0, -20600)), V(900, 900, 41000), G[0]);
-    this.distance(G); this.flush(); this.dress();
+    this.distance(G); this.flush(); this.kitUp(); this.dress();
 
     const N = 140; this.bits = new THREE.InstancedMesh(SHAPES.cube, new THREE.MeshLambertMaterial({ color: 0x8b9095 }), N);
     this.bits.frustumCulled = false; this.debris = Array.from({ length: N }, () => ({ life: 0, p: V(), v: V(), s: rand(5, 26) })); this.next = 0;
@@ -219,28 +221,64 @@ class City {
     if (this.rng() < .35) this.box(add(base, V(0, 0, this.pick(600, top))), V(450, 450, this.pick(30, 110)), G[this.rng() * 4 | 0]);
     if (this.rng() < .3) this.box(add(base, V(this.pick(-150, 150), (this.rng() < .5 ? -1 : 1) * 215, 250 + top / 2)), V(38, 38, top - 500), G[1], true);
   }
+  /** Finds holes large enough to have no bottom. Small pits keep the solid mass 15 m below. */
+  markShafts() {
+    const seen = new Set();
+    for (const c of this.cells) {
+      if (c.m !== ' ' || seen.has(c)) continue; const hole = [c]; seen.add(c);
+      for (let h = 0; h < hole.length; h++) for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = this.get(hole[h].r + x, hole[h].c + y); if (n && n.m === ' ' && !seen.has(n)) { seen.add(n); hole.push(n); } }
+      if (hole.length >= 30) for (const h of hole) h.shaft = true;
+    }
+  }
+  /** A large Blender piece stretched to fill a box. */
+  mega(name, c, s, grey) { ((this.kit ||= {})['mega_' + name] ||= []).push({ c, s, g: grey }); }
+  kitUp() {
+    this.kitMesh = Object.entries(this.kit || {}).map(([name, list]) => {
+      const m = new THREE.InstancedMesh(part(name), this.wallMaterial(), list.length), long = name === 'mega_span' || name === 'mega_rib', d = V(1000, long ? 10000 : 1000, name === 'mega_span' ? 1000 : 10000), k = new THREE.Matrix4(); m.frustumCulled = false;
+      list.forEach((b, i) => { k.makeScale(b.s.y / d.y, b.s.z / d.z, b.s.x / d.x); k.setPosition(toThree(b.c)); m.setMatrixAt(i, k); m.setColorAt(i, new THREE.Color(b.g * .96, b.g, b.g * 1.05)); });
+      this.group.add(m); return m;
+    });
+  }
   distance(G) {
     this.farFrom = this.boxes.length;      // everything after this is scenery that casts no shadow
-    const L = this.rows * TILE;
-    for (let i = 0; i < 230; i++) {
-      const side = this.rng() < .5 ? -1 : 1, away = 5200 + 42000 * this.rng() ** 2, s = V(this.pick(500, 4200), this.pick(500, 3200), this.pick(16000, 70000));
-      const c = V(this.pick(-9000, L + 30000), side * (away + s.y / 2), this.pick(-16000, 16000));
-      this.box(c, s, G[this.rng() * 2 | 0]);
-      if (i % 3 === 0) this.box(V(c.x, c.y, this.pick(-6000, 9000)), V(s.x * 1.5, s.y * 1.8, this.pick(80, 420)), G[1]);
+    const L = this.rows * TILE, some = (a, b) => this.pick(a, b), side = () => this.rng() < .5 ? -1 : 1;
+    for (let i = 0; i < 260 + this.rows * 3; i++) {
+      const y = side(), away = HALF + 1000 + 60000 * this.rng() ** 2, s = V(some(600, 6400), some(600, 5200), some(16000, 90000));
+      const c = V(some(-9000, L + 30000), y * (away + s.y / 2), some(-16000, 16000)), g = G[this.rng() * 2 | 0];
+      if (i % 11 === 0) this.mega('shaft', c, V(s.x, s.x, s.z), g); else if (away < HALF + 16000) this.mega(i % 2 ? 'tower' : 'stack', c, s, g); else this.box(c, s, g);
+      if (i % 3 === 0) this.box(V(c.x, c.y, some(-6000, 9000)), V(s.x * 1.5, s.y * 1.8, some(80, 420)), G[1]);
     }
-    for (let i = 0; i < 26; i++) this.box(V(i % 2 ? -this.pick(3500, 16000) : L + this.pick(9000, 40000), this.pick(-14000, 14000), this.pick(-9000, 9000)), V(this.pick(800, 2500), this.pick(1200, 5200), this.pick(20000, 60000)), G[0]);
-    this.builders = [0, 1, 2, 3].map(i => this.box(V(0, (i % 2 ? 1 : -1) * (6200 + 900 * i), 900 + 1300 * i), V(1500, 700, 520), G[3]));
+    // Spans as long as a city, crossing far overhead and far below, with shafts hanging from them.
+    for (let x = 6000; x < L; x += some(7000, 15000)) {
+      const up = this.rng() < .7, z = up ? some(14000, 30000) : -some(5000, 16000), deep = some(900, 3200); this.mega('span', V(x, 0, z), V(some(1200, 4200), 170000, deep), G[0]);
+      for (let i = 0; up && i < 3; i++) { const hang = some(3000, 9000); this.mega('shaft', V(x, side() * some(HALF, 40000), z - deep / 2 - hang / 2), V(1400, 1400, hang), G[1]); }
+    }
+    for (let r = 14; r < this.rows; r += 26) this.mega('rib', V(r * TILE, 0, 2600 + 900 * (r % 3)), V(1500, HALF * 2 + 5600, 17000), G[r % 2]);   // arches over the whole City
+    for (let i = 0; i < 40; i++) this.box(V(i % 2 ? -some(3500, 16000) : L + some(9000, 40000), some(-24000, 24000), some(-9000, 9000)), V(some(800, 2500), some(2200, 9200), some(20000, 80000)), G[0]);
+    this.builders = Array.from({ length: 10 }, (_, i) => this.box(V(0, (i % 2 ? 1 : -1) * (HALF + 1600 + 900 * i), 900 + 1300 * i), V(1500 + 420 * i, 700 + 160 * i, 520 + 130 * i), G[3]));
   }
+  /** A charge cell (g) or a record (i). */
+  find1(m, p) {
+    const cell = m === 'g', node = new THREE.Group(), body = new THREE.Mesh(part(cell ? 'find_core' : 'find_record'), cell ? glowMat : (City.post ||= plainMat(.3))); node.add(body); if (cell) node.add(new THREE.Mesh(part('find_cell'), City.metal ||= metalMat(.3)));
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: City.glow(), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: cell ? .8 : .3 })); s.scale.setScalar(cell ? 260 : 420); s.position.set(0, cell ? 88 : 150, 0); node.add(s);
+    node.position.copy(toThree(p)); this.group.add(node); (this.finds ||= []).push({ m, p, i: (this.finds || []).filter(f => f.m === m).length, body, s, taken: false });
+  }
+  /** Picks up a charge cell or reads a record within reach. Returns its number, or -1. */
+  take(p, m) {
+    const f = this.finds?.find(f => f.m === m && !f.taken && dist2(f.p, p) < 200 && Math.abs(p.z) < 300); if (!f) return -1;
+    f.taken = true; f.s.visible = false; if (m === 'g') f.body.visible = false; return f.i;
+  }
+  static glow() { return City.halo ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 2, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(.12, 'rgba(225,238,248,.38)'); g.addColorStop(.45, 'rgba(200,220,235,.1)'); g.addColorStop(1, 'rgba(200,220,235,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })(); }
   lamp(p) {
     this.box(add(p, V(0, 0, 260)), V(14, 14, 520), .17, true); this.lamps.push(add(p, V(-150, -150, 470)));
     const m = new THREE.Mesh(SHAPES.cube, glowMat); m.scale.set(34, 10, 34); m.position.copy(toThree(add(p, V(0, 0, 528)))); this.group.add(m);
-    City.halo ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 2, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(.12, 'rgba(225,238,248,.38)'); g.addColorStop(.45, 'rgba(200,220,235,.1)'); g.addColorStop(1, 'rgba(200,220,235,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
+City.glow();
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: City.halo, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: .55 }));
     s.scale.setScalar(900); s.position.copy(toThree(add(p, V(0, 0, 528)))); this.group.add(s); (this.halos ||= []).push(s);
   }
   wallMaterial() { return (City.mats ||= {})[this.act.look.walls + (FX.level ? 1 : 0)] ||= worldMaterial(this.act.look.walls); }
   /** Swaps materials when the detail setting changes. */
-  restyle() { for (const m of [this.boxMesh, this.farMesh, this.pipeMesh]) m.material = this.wallMaterial(); }
+  restyle() { for (const m of [this.boxMesh, this.farMesh, this.pipeMesh, ...this.kitMesh]) m.material = this.wallMaterial(); }
   flush() {
     const make = (list, geo) => {
       const m = new THREE.InstancedMesh(geo, this.wallMaterial(), list.length); m.frustumCulled = false;
@@ -333,6 +371,7 @@ class City {
   }
   restore() {
     this.shift = 'off'; this.time = 0; this.shut = 'b';
+    for (const f of this.finds || []) if (f.m === 'g') f.taken = !(f.body.visible = f.s.visible = true);
     for (const c of this.cells) {
       if (c.gate) c.wall = c.m === 'b' || c.m === 'd';
       if (c.gone) { c.gone = false; this.boxes[c.floorBox].show = true; this.draw(c.floorBox); }

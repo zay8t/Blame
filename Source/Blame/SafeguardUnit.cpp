@@ -45,18 +45,25 @@ void ASafeguardUnit::BuildBody()
 
 	if (Kind == EUnitKind::Sentry)
 	{
-		// A mast with one lens. Made of plain shapes, so it needs no Blender part.
+		// A mast with one lens. Plain shapes stand in until the Blender parts are imported.
 		UMaterialInstanceDynamic* Shell = Paint(this, ESurface::Flake, FLinearColor(0.2f, 0.21f, 0.22f));
-		AddShape(this, RootComponent, EShape::Cylinder, FVector(0.f, 0.f, 8.f), FVector(90.f, 90.f, 16.f), Shell);
-		AddShape(this, RootComponent, EShape::Cylinder, FVector(0.f, 0.f, 120.f), FVector(16.f, 16.f, 240.f), Shell);
-		for (int32 i = 0; i < 3; ++i)
-		{
-			const float Turn = i * 2.0944f;
-			AddShape(this, RootComponent, EShape::Cone, FVector(34.f * FMath::Cos(Turn), 34.f * FMath::Sin(Turn), 45.f), FVector(12.f, 12.f, 90.f), Shell);
-		}
 		Trunk = AddJoint(this, RootComponent, FVector(0.f, 0.f, EyeHeight));
-		AddShape(this, Trunk, EShape::Cylinder, FVector::ZeroVector, FVector(58.f, 58.f, 34.f), Shell);
-		AddShape(this, Trunk, EShape::Cube, FVector(-34.f, 0.f, 8.f), FVector(46.f, 12.f, 60.f), Shell);
+		if (AddModel(this, RootComponent, TEXT("sentry_base"), Shell))
+		{
+			AddModel(this, Trunk, TEXT("sentry_head"), Shell);
+		}
+		else
+		{
+			AddShape(this, RootComponent, EShape::Cylinder, FVector(0.f, 0.f, 8.f), FVector(90.f, 90.f, 16.f), Shell);
+			AddShape(this, RootComponent, EShape::Cylinder, FVector(0.f, 0.f, 120.f), FVector(16.f, 16.f, 240.f), Shell);
+			for (int32 i = 0; i < 3; ++i)
+			{
+				const float Turn = i * 2.0944f;
+				AddShape(this, RootComponent, EShape::Cone, FVector(34.f * FMath::Cos(Turn), 34.f * FMath::Sin(Turn), 45.f), FVector(12.f, 12.f, 90.f), Shell);
+			}
+			AddShape(this, Trunk, EShape::Cylinder, FVector::ZeroVector, FVector(58.f, 58.f, 34.f), Shell);
+			AddShape(this, Trunk, EShape::Cube, FVector(-34.f, 0.f, 8.f), FVector(46.f, 12.f, 60.f), Shell);
+		}
 		Gaze = NewObject<USpotLightComponent>(this);
 		Gaze->SetMobility(EComponentMobility::Movable);
 		Gaze->SetupAttachment(Trunk);

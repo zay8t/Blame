@@ -216,22 +216,22 @@ namespace CityActs
 	{
 		{ TEXT("The Wanderer"), TEXT("Find a human who still carries the gene."), TEXT("A trace. Somewhere above."), Map1, UE_ARRAY_COUNT(Map1), People1, UE_ARRAY_COUNT(People1), Records1, UE_ARRAY_COUNT(Records1),
 			EPartner::None, false, false, true, TEXT(""), Shots1, UE_ARRAY_COUNT(Shots1),
-			{ TEXT("Concrete"), 1.f, 1.f, 1.f, 1.f, 0.42f, TEXT("pipes rubble sign") } },
+			{ TEXT("Concrete"), 1.f, 1.f, 1.f, 1.f, 0.42f, TEXT("pipes rubble sign fan") } },
 		{ TEXT("The Capitol"), TEXT("Someone here can read the trace."), TEXT("She walks behind you now."), Map2, UE_ARRAY_COUNT(Map2), People2, UE_ARRAY_COUNT(People2), Records2, UE_ARRAY_COUNT(Records2),
 			EPartner::Scientist, false, false, false, TEXT("I can read it. I can open doors too. Do not run ahead of me."), Shots2, UE_ARRAY_COUNT(Shots2),
 			{ TEXT("Panel"), 1.15f, 0.9f, 1.1f, 1.15f, 0.24f, TEXT("desk cabinet chair sign") } },
 		{ TEXT("The Electro-Fishers"), TEXT("People live here. It has been a long time."), TEXT("The village lamps go out behind you."), Map3, UE_ARRAY_COUNT(Map3), People3, UE_ARRAY_COUNT(People3), Records3, UE_ARRAY_COUNT(Records3),
 			EPartner::Scientist, true, false, false, TEXT("Voices. Real ones."), Shots3, UE_ARRAY_COUNT(Shots3),
-			{ TEXT("Plate"), 0.85f, 1.1f, 0.95f, 1.f, 0.62f, TEXT("crate net pipes") } },
+			{ TEXT("Plate"), 0.85f, 1.1f, 0.95f, 1.f, 0.62f, TEXT("crate net pipes machine") } },
 		{ TEXT("The Safeguard Revealed"), TEXT("The visitor from the village is following."), TEXT("You carry what is left of her work."), Map4, UE_ARRAY_COUNT(Map4), People4, UE_ARRAY_COUNT(People4), Records4, UE_ARRAY_COUNT(Records4),
 			EPartner::Scientist, true, true, false, TEXT("I know that walk. Keep moving."), Shots4, UE_ARRAY_COUNT(Shots4),
-			{ TEXT("Concrete"), 0.42f, 1.35f, 0.6f, 0.72f, 0.5f, TEXT("rubble pipes sign") } },
+			{ TEXT("Concrete"), 0.42f, 1.35f, 0.6f, 0.72f, 0.5f, TEXT("rubble pipes sign fan") } },
 		{ TEXT("Transformation"), TEXT("She came back as one of them."), TEXT("She stops at the last door. She cannot cross it."), Map5, UE_ARRAY_COUNT(Map5), People5, UE_ARRAY_COUNT(People5), Records5, UE_ARRAY_COUNT(Records5),
 			EPartner::Guardian, true, false, false, TEXT("I remember you. Mostly."), Shots5, UE_ARRAY_COUNT(Shots5),
-			{ TEXT("Growth"), 0.68f, 1.15f, 0.8f, 0.9f, 0.52f, TEXT("growth growth pipes") } },
+			{ TEXT("Growth"), 0.68f, 1.15f, 0.8f, 0.9f, 0.52f, TEXT("growth growth pipes machine") } },
 		{ TEXT("The Edge"), TEXT("Take the child to the edge of the City."), TEXT("The child breathes in. The City continues."), Map6, UE_ARRAY_COUNT(Map6), People6, UE_ARRAY_COUNT(People6), Records6, UE_ARRAY_COUNT(Records6),
 			EPartner::Child, false, false, false, TEXT("Is it far?"), Shots6, UE_ARRAY_COUNT(Shots6),
-			{ TEXT("Concrete"), 1.75f, 1.1f, 1.35f, 1.4f, 0.3f, TEXT("rubble sign crate") } },
+			{ TEXT("Concrete"), 1.75f, 1.1f, 1.35f, 1.4f, 0.3f, TEXT("rubble sign crate fan") } },
 	};
 	static constexpr int32 Count = UE_ARRAY_COUNT(All);
 

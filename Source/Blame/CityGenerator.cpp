@@ -274,6 +274,23 @@ FCityPiece ACityGenerator::AddPiece(const FVector& Center, const FVector& Size, 
 	return AddToBatch(Key, bRound ? CylinderShape : CubeShape, Shades[Tone], bSolid, bShadow && bSolid, FTransform(FRotator::ZeroRotator, Center, Size / 100.f));
 }
 
+void ACityGenerator::AddMega(const TCHAR* Name, const FVector& Center, const FVector& Size, int32 Shade)
+{
+	const FString Kind(Name);
+	if (UStaticMesh* Mesh = CityLook::Model(Kind))
+	{
+		// The pieces are modelled 10 m x 10 m x 100 m. Spans lie along Y, and arches fill Y and Z.
+		const bool bLong = Kind == TEXT("mega_span") || Kind == TEXT("mega_rib");
+		const FVector Drawn(1000.f, bLong ? 10000.f : 1000.f, Kind == TEXT("mega_span") ? 1000.f : 10000.f);
+		const FVector Scale(Size.X / Drawn.X, Size.Y / Drawn.Y, Size.Z / Drawn.Z);
+		AddToBatch(FString::Printf(TEXT("%s%d"), Name, Shade), Mesh, Shades[Shade], false, false, FTransform(FRotator::ZeroRotator, Center, Scale));
+	}
+	else if (Kind != TEXT("mega_rib"))
+	{
+		AddPiece(Center, Size, Shade, false, Kind == TEXT("mega_shaft"), false);
+	}
+}
+
 FCityPiece ACityGenerator::AddProp(const FString& Name, UMaterialInstanceDynamic* Skin, const FTransform& Where)
 {
 	UStaticMesh* Mesh = CityLook::Model(Name);
@@ -367,13 +384,23 @@ void ACityGenerator::AddFind(TCHAR Mark, int32 Index, const FVector& At)
 	// A record is a leaning post. A charge cell is a small bright drum on a stand.
 	if (bCell)
 	{
-		AddPiece(At + FVector(0.f, 0.f, 35.f), FVector(46.f, 46.f, 70.f), 1, false);
+		if (!AddProp(TEXT("find_cell"), Shades[3], FTransform(FRotator::ZeroRotator, At)).IsSet())
+		{
+			AddPiece(At + FVector(0.f, 0.f, 35.f), FVector(46.f, 46.f, 70.f), 1, false);
+		}
 		Item.Body = AddBlock(At + FVector(0.f, 0.f, 88.f), FVector(20.f, 20.f, 34.f), 3, false, true);
 	}
 	else
 	{
 		Item.Body = AddBlock(At + FVector(0.f, 0.f, 80.f), FVector(16.f, 70.f, 160.f), 3, false);
 		Item.Body->SetRelativeRotation(FRotator(-9.f, 0.f, 0.f));
+	}
+	if (UStaticMesh* Mesh = CityLook::Model(bCell ? TEXT("find_core") : TEXT("find_record")))
+	{
+		Item.Body->SetStaticMesh(Mesh);
+		Item.Body->SetMaterial(0, Shades[3]);
+		Item.Body->SetRelativeLocationAndRotation(At, FRotator::ZeroRotator);
+		Item.Body->SetRelativeScale3D(FVector(1.f));
 	}
 	Item.Light = NewObject<UPointLightComponent>(this);
 	Item.Light->SetMobility(EComponentMobility::Movable);
@@ -439,7 +466,19 @@ void ACityGenerator::AddDistantCity()
 		const float Away = HalfCity + 1000.f + 60000.f * FMath::Square(Rng.FRand());
 		const FVector Size(Rng.FRandRange(600.f, 6400.f), Rng.FRandRange(600.f, 5200.f), Rng.FRandRange(16000.f, 90000.f));
 		const FVector Center(Rng.FRandRange(-9000.f, Length + 30000.f), Side * (Away + Size.Y * 0.5f), Rng.FRandRange(-16000.f, 16000.f));
-		AddPiece(Center, Size, Rng.RandRange(0, 1), false, i % 11 == 0, false);
+		const int32 Shade = Rng.RandRange(0, 1);
+		if (i % 11 == 0)
+		{
+			AddMega(TEXT("mega_shaft"), Center, FVector(Size.X, Size.X, Size.Z), Shade);
+		}
+		else if (Away < HalfCity + 16000.f)
+		{
+			AddMega(i % 2 ? TEXT("mega_tower") : TEXT("mega_stack"), Center, Size, Shade);
+		}
+		else
+		{
+			AddPiece(Center, Size, Shade, false, false, false);
+		}
 		if (i % 3 == 0)
 		{
 			// Ledges and spans that lead nowhere.
@@ -452,12 +491,17 @@ void ACityGenerator::AddDistantCity()
 		const bool bAbove = Rng.FRand() < 0.7f;
 		const float Z = bAbove ? Rng.FRandRange(14000.f, 30000.f) : -Rng.FRandRange(5000.f, 16000.f);
 		const float Deep = Rng.FRandRange(900.f, 3200.f);
-		AddPiece(FVector(X, 0.f, Z), FVector(Rng.FRandRange(1200.f, 4200.f), 170000.f, Deep), 0, false, false, false);
+		AddMega(TEXT("mega_span"), FVector(X, 0.f, Z), FVector(Rng.FRandRange(1200.f, 4200.f), 170000.f, Deep), 0);
 		for (int32 i = 0; bAbove && i < 3; ++i)
 		{
 			const float Hang = Rng.FRandRange(3000.f, 9000.f);
-			AddPiece(FVector(X, (Rng.FRand() < 0.5f ? -1.f : 1.f) * Rng.FRandRange(HalfCity, 40000.f), Z - Deep * 0.5f - Hang * 0.5f), FVector(900.f, 900.f, Hang), 1, false, true, false);
+			AddMega(TEXT("mega_shaft"), FVector(X, (Rng.FRand() < 0.5f ? -1.f : 1.f) * Rng.FRandRange(HalfCity, 40000.f), Z - Deep * 0.5f - Hang * 0.5f), FVector(1400.f, 1400.f, Hang), 1);
 		}
+	}
+	// Arches over the whole City. Their feet stand outside the map.
+	for (int32 Row = 14; Row < Rows; Row += 26)
+	{
+		AddMega(TEXT("mega_rib"), FVector(Row * TileSize, 0.f, 2600.f + 900.f * (Row % 3)), FVector(1500.f, HalfCity * 2.f + 5600.f, 17000.f), Row % 2);
 	}
 	// Walls that close off the view ahead and behind.
 	for (int32 i = 0; i < 40; ++i)
@@ -692,7 +736,7 @@ void ACityGenerator::AddLighting(const CityActs::FLook& ActLook)
 	if (FogActor)
 	{
 		UExponentialHeightFogComponent* Fog = FogActor->GetComponent();
-		Fog->SetFogDensity(0.07f * ActLook.Thickness);
+		Fog->SetFogDensity(0.05f * ActLook.Thickness);
 		Fog->SetFogHeightFalloff(0.001f);
 		Fog->SetFogInscatteringColor(FLinearColor(0.05f, 0.056f, 0.064f) * ActLook.Haze);
 		Fog->SetFogMaxOpacity(1.f);

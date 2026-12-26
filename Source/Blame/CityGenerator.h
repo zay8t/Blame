@@ -36,7 +36,7 @@ struct FCityFind
 	TCHAR Mark = TEXT('g');
 	int32 Index = 0;                // records count in map order
 	FVector At = FVector::ZeroVector;
-	UStaticMeshComponent* Body = nullptr;
+	UStaticMeshComponent* Body = nullptr;     // the bright part of a cell, or the whole record
 	UPointLightComponent* Light = nullptr;
 	bool bTaken = false;
 };
@@ -134,6 +134,8 @@ private:
 	/** Adds a Blender part to a batch. */
 	FCityPiece AddProp(const FString& Name, UMaterialInstanceDynamic* Skin, const FTransform& Where);
 	FCityPiece AddToBatch(const FString& Key, UStaticMesh* Mesh, UMaterialInstanceDynamic* Skin, bool bSolid, bool bShadow, const FTransform& Where);
+	/** A large Blender piece stretched to fill a box. Without the import it is a plain block, and an arch is left out. */
+	void AddMega(const TCHAR* Name, const FVector& Center, const FVector& Size, int32 Shade);
 	void MovePiece(const FCityPiece& Piece, const FTransform& Where);
 	void ShowPiece(const FCityPiece& Piece, bool bShow);
 	void FlushBatches();

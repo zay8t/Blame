@@ -30,6 +30,10 @@ namespace
 	constexpr int32 MaxWallsPerShot = 8;
 	constexpr int32 MaxPuffs = 4;
 	constexpr float PuffSeconds = 7.f;
+	constexpr float AshSeconds = 11.f;     // how long a cloud hangs. Same as ASH in Web/game.js
+	constexpr float AshRadius = 380.f;
+	/** A cloud swells in half a second and shrinks in its last two. */
+	float AshSize(float Age) { return AshRadius * FMath::Clamp(FMath::Min(Age / 0.5f, (AshSeconds - Age) / 2.f), 0.f, 1.f); }
 	constexpr int32 MaxFloorsPerShot = 2;
 	constexpr int32 MidCol = CityActs::Width / 2;
 	constexpr float HalfCity = CityActs::Width * 200.f;   // half the width of the map
@@ -997,6 +1001,62 @@ void ACityGenerator::TickPuffs(float DeltaSeconds)
 	}
 }
 
+void ACityGenerator::AddAsh(const FVector& At)
+{
+	const bool bSoft = CityLook::Has(CityLook::ESurface::Smoke);
+	FCityAsh New;
+	New.At = FVector(At.X, At.Y, FMath::Max(At.Z, 0.0) + 120.0);
+	New.Skin = CityLook::Paint(this, bSoft ? CityLook::ESurface::Smoke : CityLook::ESurface::Cloth, FLinearColor(0.3f, 0.32f, 0.35f));
+	for (int32 i = 0; i < 3; ++i)
+	{
+		UStaticMeshComponent* Ball = CityLook::AddShape(this, RootComponent, CityLook::EShape::Sphere, New.At, FVector(1.f), New.Skin);
+		Ball->SetCastShadow(false);
+		New.Balls.Add(Ball);
+	}
+	Ashes.Add(New);
+}
+
+void ACityGenerator::TickAsh(float DeltaSeconds)
+{
+	for (int32 i = Ashes.Num() - 1; i >= 0; --i)
+	{
+		FCityAsh& Item = Ashes[i];
+		Item.Age += DeltaSeconds;
+		const float Size = AshSize(Item.Age);
+		for (int32 Ball = 0; Ball < Item.Balls.Num(); ++Ball)
+		{
+			const float Turn = Ball * 2.1f + Item.Age * 0.15f;
+			Item.Balls[Ball]->SetWorldLocation(Item.At + FVector(FMath::Cos(Turn), FMath::Sin(Turn), 0.15f * Ball) * (Size * 0.4f));
+			// The shape is 100 across, and the balls together fill the radius that hides things.
+			Item.Balls[Ball]->SetRelativeScale3D(FVector(FMath::Max(0.01f, Size * 0.0145f)));
+		}
+		Item.Skin->SetScalarParameterValue(TEXT("Density"), 0.05f);
+		if (Item.Age >= AshSeconds)
+		{
+			for (UStaticMeshComponent* Ball : Item.Balls)
+			{
+				Ball->DestroyComponent();
+			}
+			Ashes.RemoveAt(i);
+		}
+	}
+}
+
+bool ACityGenerator::IsAshBetween(const FVector& Eye, const FVector& Body) const
+{
+	const FVector Way = Body - Eye;
+	const double Length = FMath::Max(1.0, static_cast<double>(FVector::DotProduct(Way, Way)));
+	for (const FCityAsh& Item : Ashes)
+	{
+		const double Part = FMath::Clamp(static_cast<double>(FVector::DotProduct(Item.At - Eye, Way)) / Length, 0.0, 1.0);
+		if (FVector::Dist(Eye + Way * Part, Item.At) < AshSize(Item.Age))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 void ACityGenerator::Splash(const FVector& At, float Strength)
 {
 	// The floor material draws a spreading ring for each of the last four splashes.
@@ -1816,6 +1876,7 @@ void ACityGenerator::Tick(float DeltaSeconds)
 	TickShift(DeltaSeconds);
 	TickDebris(DeltaSeconds);
 	TickPuffs(DeltaSeconds);
+	TickAsh(DeltaSeconds);
 	TickHazard(DeltaSeconds);
 	TickVents(DeltaSeconds);
 	// When the last switch is thrown the builders stop. All but one.

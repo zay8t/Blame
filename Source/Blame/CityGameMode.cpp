@@ -340,6 +340,7 @@ void ACityGameMode::StartAct(int32 Index, int32 AtRest)
 	ActShots = 0;
 	ActDeaths = 0;
 	ActThrows = 0;
+	ActAsh = 0;
 	bWholeAct = RestIndex < 0;
 	bClosing = false;
 	bPartnerSaved = GetAct().bPartnerFromStart || (RestIndex >= 0 && GetAct().Partner != EPartner::None);
@@ -971,7 +972,7 @@ void ACityGameMode::TakeFinds(AWanderer* Player)
 /** Teaches the controls in act 1. Each lesson waits for its place, then stays until the player has done it. */
 void ACityGameMode::Teach(const AWanderer* Player, float DeltaSeconds)
 {
-	static const int32 Places[] = { 0, 3, 5, 13, 15, 16, 29, 38 };
+	static const int32 Places[] = { 0, 3, 5, 13, 15, 16, 29, 33, 38 };
 	if (ActIndex != 0 || Lesson >= static_cast<int32>(UE_ARRAY_COUNT(Places)) || City->IsPocket(Player->GetActorLocation()))
 	{
 		return;
@@ -1019,6 +1020,10 @@ void ACityGameMode::Teach(const AWanderer* Player, float DeltaSeconds)
 	case 6:
 		Text = FString::Printf(TEXT("%s  throw a bolt. They go to the sound, not to you"), *KeyName(CityKeys::Throw));
 		bDone = ActThrows > 0;
+		break;
+	case 7:
+		Text = FString::Printf(TEXT("%s  throw a flask of ash. Eyes cannot see through it"), *KeyName(CityKeys::Ash));
+		bDone = ActAsh > 0;
 		break;
 	default:
 		Text = FString::Printf(TEXT("Hold %s to cut through the sealed wall. Then run"), *KeyName(CityKeys::Fire));

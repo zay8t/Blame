@@ -64,6 +64,17 @@ struct FCityCell
 	bool IsGate() const { return Mark == TEXT('a') || Mark == TEXT('b') || Mark == TEXT('d'); }
 };
 
+/** Ash from a thrown flask: three soft balls that swell, hang and thin out. */
+USTRUCT()
+struct FCityAsh
+{
+	GENERATED_BODY()
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Balls;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Skin;
+	FVector At = FVector::ZeroVector;
+	float Age = 0.f;
+};
+
 /** A cloud left by the GBE. It spreads and thins out. */
 struct FCityPuff
 {
@@ -121,6 +132,10 @@ public:
 	/** Rings on the wet floor. */
 	void Splash(const FVector& At, float Strength);
 	void Puff(const FVector& At);
+	/** A cloud of ash that eyes cannot see through. */
+	void AddAsh(const FVector& At);
+	/** True if a cloud of ash hides Body from Eye. */
+	bool IsAshBetween(const FVector& Eye, const FVector& Body) const;
 	void BurstDebris(const FVector& At, int32 Count, float Speed);
 
 	// The act's hazard, and the vents.
@@ -190,6 +205,7 @@ private:
 	void AddPlant(const FVector& At);
 	void AddStoveAir(const FVector& At);
 	void TickPuffs(float DeltaSeconds);
+	void TickAsh(float DeltaSeconds);
 	bool HasLineOnGrid(const FVector& A, const FVector& B) const;
 	bool IsGateOccupied(TCHAR Group) const;
 	void PlaceWall(const FIntPoint& Cell, FCityCell& Data);
@@ -238,6 +254,7 @@ private:
 	TArray<FCityDebris> Debris;
 	TArray<FCityPuff> Puffs;
 	int32 NextPuff = 0;
+	UPROPERTY() TArray<FCityAsh> Ashes;
 	int32 NextDrop = 0;
 	FRandomStream Rng;
 	EShift Shift = EShift::Off;

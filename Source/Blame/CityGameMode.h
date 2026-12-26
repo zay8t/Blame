@@ -85,6 +85,7 @@ public:
 	bool IsScene(CityActs::EScene Kind) const { return Phase == ECityPhase::Scene && SceneKind == Kind; }
 	void CountShot() { ++ActShots; }
 	void CountThrow() { ++ActThrows; }
+	void CountAsh() { ++ActAsh; }
 	/** How the act went, for the end card. */
 	const FString& GetResult() const { return Result; }
 	/** The records read so far in an act. Unread ones are dots. */
@@ -202,6 +203,7 @@ private:
 	int32 ActShots = 0;
 	int32 ActDeaths = 0;
 	int32 ActThrows = 0;
+	int32 ActAsh = 0;
 	bool bWholeAct = false;      // played from the start, so its time counts
 	FString Result;
 	int32 Waiting = -1;          // the control waiting for a new key

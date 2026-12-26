@@ -359,6 +359,10 @@ bool ASafeguardUnit::SeesPoint(const FVector& Body, bool bLow, float TopHeight, 
 	{
 		return false;
 	}
+	if (Distance > 300.f && City->IsAshBetween(Eye, Body))
+	{
+		return false;
+	}
 	FCollisionQueryParams Query(FName(TEXT("SafeguardSight")), false, this);
 	Query.AddIgnoredActor(Target);
 	for (const float Height : { 0.f, TopHeight })

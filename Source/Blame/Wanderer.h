@@ -53,6 +53,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Bolt") float ThrowSpeed = 1050.f;
 	UPROPERTY(EditAnywhere, Category = "Bolt") float ThrowNoise = 1500.f;
 	UPROPERTY(EditAnywhere, Category = "Bolt") float ThrowSeconds = 4.f;      // between throws
+	UPROPERTY(EditAnywhere, Category = "Bolt") int32 FlaskCount = 2;          // ash flasks after each rest
 	UPROPERTY(EditAnywhere, Category = "GBE") float ChargeSeconds = 1.4f;
 	UPROPERTY(EditAnywhere, Category = "GBE") float BeamLength = 9000.f;
 	UPROPERTY(EditAnywhere, Category = "GBE") float StrainPerShot = 0.6f;
@@ -72,6 +73,8 @@ private:
 	void StopFire();
 	void Scan();
 	void Throw();
+	void ThrowAsh();
+	void Launch(bool bWithAsh);
 	void TickBolt(float DeltaSeconds);
 	void Rest();
 	void ShowMap();
@@ -114,6 +117,8 @@ private:
 	FVector BoltAt = FVector::ZeroVector;
 	FVector BoltSpeed = FVector::ZeroVector;
 	bool bBoltFlying = false;
+	bool bAshFlying = false;   // the thing in the air is a flask, not a bolt
+	int32 Flasks = 2;
 	float BeamLife = 0.f;
 	float LookSpeed = 1.f;
 	float LookPitch = 1.f;

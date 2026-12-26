@@ -92,23 +92,47 @@ const P = {
 }
 const eyeOf = () => add(P.p, V(0, 0, P.sneak ? 85 : 160)), midOf = () => add(P.p, V(0, 0, P.sneak ? 50 : 90));
 const canAct = () => playing() && P.out <= 0;
-function refill() { P.charges = L().charges; P.strain = 0; P.trickle = 0; }
+function refill() { P.charges = L().charges; P.flasks = 2; P.strain = 0; P.trickle = 0; }
 function revive(at) { refill(); Object.assign(P, { p: V(at.x, at.y, 0), v: V(), z: 0, yaw: 0, sneak: false, ground: true, charge: 0, out: 0, beamT: 0, wait: 0, fly: null }); P.bolt.visible = false; P.look = { yaw: 0, pitch: -6 }; keys.fire = false; camPos = null; }
 function noise(at, r) { if (city.isPocket(at) && r < 3000) return; if (r < 2500 && city.roaring(at)) r *= .35; units.forEach(u => u.hear(at, r)); }
 
 /** A thrown bolt makes a sound where it lands. Everything near goes to look there. */
 function toss() {
-  if (!canAct() || P.wait > 0 || P.charge > 0) return; P.wait = 4; note('throws'); P.fig.play('Throw', { from: .42, to: .95, speed: 1.5, upper: true, quick: .06 }); const y = P.look.yaw * D2R, q = clamp(P.look.pitch, -30, 50) * D2R;
-  P.fly = { p: add(P.p, V(0, 0, P.sneak ? 95 : 150)), v: V(Math.cos(y) * Math.cos(q) * 1050, Math.sin(y) * Math.cos(q) * 1050, Math.sin(q) * 1050 + 300) }; P.bolt.visible = true;
+  if (!canAct() || P.wait > 0 || P.charge > 0) return; launch(false); note('throws');
+}
+/** Ash hides whatever is behind it from eyes. Things that listen or feel the floor do not care. */
+function tossAsh() {
+  if (!canAct() || !P.flasks || P.fly || P.wait > 3.4 || P.charge > 0) return; const w = Math.max(P.wait, .6); launch(true); P.wait = w; P.flasks--; note('ash'); say(P.flasks ? 'One flask left.' : 'That was the last flask.', 2);
+}
+function launch(ash) {
+  P.wait = 4; P.fig.play('Throw', { from: .42, to: .95, speed: 1.5, upper: true, quick: .06 }); const y = P.look.yaw * D2R, q = clamp(P.look.pitch, -30, 50) * D2R;
+  P.fly = { ash, p: add(P.p, V(0, 0, P.sneak ? 95 : 150)), v: V(Math.cos(y) * Math.cos(q) * 1050, Math.sin(y) * Math.cos(q) * 1050, Math.sin(q) * 1050 + 300) }; P.bolt.visible = true;
 }
 function tickBolt(dt) {
   P.wait -= dt; const b = P.fly; if (!b) return; b.v.z -= 980 * dt;
   for (let i = 0; i < 4 && P.fly; i++) {
     const to = add(b.p, b.v, dt / 4);
-    if (city.solid(to)) { P.fly = null; P.bolt.visible = false; city.burst(b.p, 3, 140); sound.at('bolt', b.p, .9, 4000); noise(b.p, 1500); } else if (to.z < -3000) { P.fly = null; P.bolt.visible = false; } else b.p = to;
+    if (city.solid(to)) { P.fly = null; P.bolt.visible = false; city.burst(b.p, 3, 140); if (b.ash) { sound.at('steam', b.p, .6, 3000); addAsh(b.p); noise(b.p, 600); } else { sound.at('bolt', b.p, .9, 4000); noise(b.p, 1500); } } else if (to.z < -3000) { P.fly = null; P.bolt.visible = false; } else b.p = to;
   }
   P.bolt.position.copy(toThree(b.p)); P.bolt.rotation.set(b.p.x * .03, 0, b.p.z * .05);
 }
+// Clouds of ash. The numbers match AddAsh in CityGenerator.cpp.
+const ASH = { life: 11, r: 380 }, ashes = [];
+const ashSize = a => ASH.r * clamp(Math.min(a.t / .5, (ASH.life - a.t) / 2), 0, 1);
+function addAsh(p) {
+  const mat = new THREE.SpriteMaterial({ map: City.soot(), color: 0x4d5259, transparent: true, depthWrite: false, opacity: .8 }), balls = Array.from({ length: 9 }, (_, i) => { const s = new THREE.Sprite(mat); scene.add(s); return s; });
+  ashes.push({ p: V(p.x, p.y, Math.max(p.z, 0) + 120), t: 0, mat, balls });
+}
+function tickAsh(dt) {
+  for (let i = ashes.length; i--;) {
+    const a = ashes[i]; a.t += dt; const r = ashSize(a);
+    if (a.t >= ASH.life) { clearAsh(i); continue; }
+    a.balls.forEach((b, k) => { const w = k * 2.4 + a.t * .15, h = r * (k ? .5 : 0); b.position.copy(toThree(add(a.p, V(Math.cos(w) * h, Math.sin(w) * h, (k % 3) * .22 * r)))); b.scale.setScalar(Math.max(1, r * 1.7)); });
+  }
+}
+function clearAsh(i) { const a = ashes[i]; a.balls.forEach(b => b.removeFromParent()); a.mat.dispose(); ashes.splice(i, 1); }
+/** True if a cloud of ash hides b from a. */
+const ashBetween = (a, b) => ashes.some(c => { const w = V(b.x - a.x, b.y - a.y, b.z - a.z), q = clamp(((c.p.x - a.x) * w.x + (c.p.y - a.y) * w.y + (c.p.z - a.z) * w.z) / Math.max(1, w.x * w.x + w.y * w.y + w.z * w.z), 0, 1); return dist3(add(a, w, q), c.p) < ashSize(c); });
 function tickPlayer(dt) {
   tickBolt(dt);
   P.scan -= dt; P.strain = Math.max(0, P.strain - .01 * dt); if (P.out > 0) P.out -= dt;
@@ -220,6 +244,7 @@ class Unit {
   sees(at, low, top) {
     if (city.isPocket(at)) return false;
     const e = add(this.p, V(0, 0, 262)), d = dist3(e, at); if (d > (low ? 1500 : this.kind === 'sentry' ? 2300 : 2600) * city.sight(low)) return false;
+    if (d > 300 && ashBetween(e, at)) return false;
     const f = fwd(this.yaw), L = dist2(at, this.p) || 1;
     if (this.state !== 'chase' && ((at.x - this.p.x) * f.x + (at.y - this.p.y) * f.y) / L < (this.kind === 'sentry' ? .85 : .35) && d > 300) return false;
     return !city.blocked(e, at) || !city.blocked(e, add(at, V(0, 0, top)));
@@ -395,7 +420,7 @@ function buildAct(i) {
   units.forEach(u => u.gone()); units = []; people.forEach(q => q.fig.root.node.removeFromParent()); people = []; partner?.gone(); partner = null; city?.dispose();
   actNo = clamp(i, 0, ACTS.length - 1); city = new City(act(), scene, sound);
   const look = act().look; scene.fog.color.copy(FOG_BASE).multiplyScalar(look.haze); scene.background.copy(scene.fog.color); scene.fog.density = FOG_DENSE * look.thick;
-  light(); FX.u.fxWet.value = look.wet; puffs.length = 0; hot = 0; if (pipe) { pipe.envAt = null; pipe.last.clear(); }
+  light(); FX.u.fxWet.value = look.wet; puffs.length = 0; hot = 0; while (ashes.length) clearAsh(0); if (pipe) { pipe.envAt = null; pipe.last.clear(); }
   startSpot = city.point('S', V()); rests = city.find('H').map(c => city.pos(...c)); edgeSpot = city.point('E', startSpot);
   let n = 0; act().map.forEach((row, r) => [...row].forEach((m, c) => {
     if ((m !== 'n' && m !== 'N') || n >= act().people.length) return;
@@ -405,7 +430,7 @@ function buildAct(i) {
   if (act().partner !== 'None') partner = new Partner(act().partner);
 }
 function startAct(i, rest = -1) {
-  rest = Math.min(rest, 9); lesson = rest >= 0 ? 6 : 0; learning = null; tale = { act: i + 1, level: L().name, secs: 0, deaths: [], shots: 0, throws: 0, rests: 0, done: false, whole: rest < 0 }; log.push(tale); if (log.length > 40) log.shift();
+  rest = Math.min(rest, 9); lesson = rest >= 0 ? 6 : 0; learning = null; tale = { act: i + 1, level: L().name, secs: 0, deaths: [], shots: 0, throws: 0, ash: 0, rests: 0, done: false, whole: rest < 0 }; log.push(tale); if (log.length > 40) log.shift();
   buildAct(i); phase = 'playing'; phaseT = 0; cardT = 5; rest = Math.min(rest, rests.length - 1); atRest = rest; toldIntro = rest >= 0; partnerSaved = act().fromStart || (rest >= 0 && !!partner);
   if (rest >= 0) city.finds?.forEach(f => { if (f.m === 'k' && f.p.x < rests[rest].x) city.throwOne(f); });   // thrown before this save
   open(''); line = ''; toCheckpoint(); fade = 1; if (deep) return; Object.assign(save, { has: true, act: actNo, rest, high: Math.max(save.high, actNo) }); write(); if (rest < 0) playScene('intro');
@@ -538,6 +563,7 @@ const LESSONS = [
   { at: 15, show: () => 'Listen. Faster clicking means it is hunting you', done: s => s.t > 6 },
   { at: 16, show: () => TOUCH ? 'Tap Map to see where you have been' : `Hold ${keyName('map')} for your map`, done: () => keys.map },
   { at: 29, show: () => (TOUCH ? 'Tap Throw' : `${keyName('throw')}  throw a bolt`) + '. They go to the sound, not to you', done: () => tale.throws > 0 },
+  { at: 33, show: () => (TOUCH ? 'Tap Ash' : `${keyName('ash')}  throw a flask of ash`) + '. Eyes cannot see through it', done: () => tale.ash > 0 },
   { at: 38, show: () => (TOUCH ? 'Hold Fire' : 'Hold the left mouse button') + ' to cut through the sealed wall. Then run', done: () => tale.shots > 0 },
 ];
 let lesson = 0, learning = null;
@@ -563,7 +589,7 @@ const PAGES = {
   controls: () => TOUCH ? [['Back', back]] : [...ACTIONS.map(([id, name]) => [name, () => { waiting = id; drawMenu(); }, waiting === id ? 'Press a key' : keyName(id)]), ['Reset keys', () => { save.keys = {}; bindKeys(); write(); drawMenu(); }], ['Back', back]],
   report: () => [['Copy', copyReport, copied], ['Clear', () => { log.length = 0; keepLog(); back(); }], ['Back', back]],
 };
-const HELP = [['Left side', 'Drag to move. Drag far to run, which is loud'], ['Right side', 'Drag to look'], ['Sneak', 'Quiet. Hides you behind low blocks'], ['Fire', 'Hold to charge the emitter'], ['Throw', 'Makes a sound where it lands. They go and look'], ['Scan', 'Read the nearest human'], ['Rest', 'Appears in safe rooms. Saves and recharges']];
+const HELP = [['Left side', 'Drag to move. Drag far to run, which is loud'], ['Right side', 'Drag to look'], ['Sneak', 'Quiet. Hides you behind low blocks'], ['Fire', 'Hold to charge the emitter'], ['Throw', 'Makes a sound where it lands. They go and look'], ['Ash', 'Makes a cloud that eyes cannot see through. Two after each rest'], ['Scan', 'Read the nearest human'], ['Rest', 'Appears in safe rooms. Saves and recharges']];
 const creditLines = () => CREDITS.map(l => { const e = document.createElement(l[0] === '#' ? 'h3' : 'p'); e.textContent = l.replace('#', '') || '\u00a0'; return e; });
 let copied = '';
 async function copyReport() { try { await navigator.clipboard.writeText(report()); copied = 'Copied'; } catch { copied = 'Select the text above'; } drawMenu(); copied = ''; }
@@ -601,7 +627,7 @@ $('menu').addEventListener('click', e => { const b = e.target.closest('button');
 // ------------------------------------------------------------ controls
 const keys = {}, stick = { on: false, x: 0, y: 0, far: false, id: null, ox: 0, oy: 0 };
 const clearKeys = () => { for (const k in keys) keys[k] = false; stick.on = false; stick.id = null; $('stick').hidden = true; looks.clear(); };
-const ACTIONS = [['up', 'Forward', 'KeyW'], ['down', 'Back', 'KeyS'], ['left', 'Left', 'KeyA'], ['right', 'Right', 'KeyD'], ['run', 'Run (loud)', 'ShiftLeft'], ['sneak', 'Sneak (quiet)', 'KeyC'], ['jump', 'Jump', 'Space'], ['fire', 'Charge the emitter', 'KeyF'], ['scan', 'Scan a human', 'KeyQ'], ['rest', 'Rest and save', 'KeyE'], ['map', 'Map', 'Tab'], ['pause', 'Pause', 'KeyP'], ['throw', 'Throw a bolt', 'KeyG']];
+const ACTIONS = [['up', 'Forward', 'KeyW'], ['down', 'Back', 'KeyS'], ['left', 'Left', 'KeyA'], ['right', 'Right', 'KeyD'], ['run', 'Run (loud)', 'ShiftLeft'], ['sneak', 'Sneak (quiet)', 'KeyC'], ['jump', 'Jump', 'Space'], ['fire', 'Charge the emitter', 'KeyF'], ['scan', 'Scan a human', 'KeyQ'], ['rest', 'Rest and save', 'KeyE'], ['map', 'Map', 'Tab'], ['pause', 'Pause', 'KeyP'], ['throw', 'Throw a bolt', 'KeyG'], ['ash', 'Throw an ash flask', 'KeyH']];
 let bound = {}, waiting = '';
 function bindKeys() { bound = {}; for (const [id, , key] of ACTIONS) bound[save.keys[id] || key] = id; for (const [k, id] of [['ArrowUp', 'up'], ['ArrowDown', 'down'], ['ArrowLeft', 'left'], ['ArrowRight', 'right'], ['ShiftRight', 'run'], ['Escape', 'pause']]) bound[k] ||= id; }
 const keyName = id => { const k = save.keys[id] || ACTIONS.find(a => a[0] === id)[2]; return k.replace(/^(Key|Digit)/, '').replace(/(Left|Right)$/, (s, _, i) => i ? '' : s).replace(/^Arrow/, ''); };
@@ -626,7 +652,7 @@ addEventListener('keydown', e => {
   }
   if (phase === 'ended' && phaseT > 14) return endToTitle();
   const id = bound[e.code]; if (!id) return; e.preventDefault(); keys[id] = true;
-  ({ jump, sneak, scan, rest, pause, throw: toss })[id]?.();
+  ({ jump, sneak, scan, rest, pause, throw: toss, ash: tossAsh })[id]?.();
 });
 addEventListener('keyup', e => { const id = bound[e.code]; if (id) keys[id] = false; });
 // A press during a cutscene skips it, but not in the first moment, when keys are still held from before.
@@ -660,7 +686,7 @@ $('touch').addEventListener('pointerdown', e => {
   } else looks.set(e.pointerId, [e.clientX, e.clientY]);
 });
 const press = (id, down, up) => { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); sound.wake(); down(); }); if (up) for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, up); };
-press('fire', () => { keys.fire = true; }, () => { keys.fire = false; }); press('jump', jump); press('sneak', sneak); press('scan', scan); press('throw', toss); press('rest', rest); press('pause', pause); press('mapb', () => { keys.map = !keys.map; });
+press('fire', () => { keys.fire = true; }, () => { keys.fire = false; }); press('jump', jump); press('sneak', sneak); press('scan', scan); press('throw', toss); press('ash', tossAsh); press('rest', rest); press('pause', pause); press('mapb', () => { keys.map = !keys.map; });
 // The thumb that holds Fire can also aim.
 $('fire').addEventListener('pointerdown', e => { e.target.releasePointerCapture?.(e.pointerId); looks.set(e.pointerId, [e.clientX, e.clientY]); });
 addEventListener('pointerup', () => { if (TOUCH && !looks.size) keys.fire = false; });
@@ -734,6 +760,7 @@ function drawText() {
 
 function tick(dt) {
   if (page && phase !== 'title') return;      // paused
+  if (playing()) tickAsh(dt);
   phaseT += dt; blink -= dt; prompt = ''; if (lineT > 0 && (lineT -= dt) <= 0) line = '';
   if ((impactT -= dt) <= 0) { impactT = rand(18, 50); sound.play('impact', rand(.12, .35), rand(-.8, .8)); }
   let want = 0;
@@ -763,5 +790,5 @@ function frame(now) {
 title(); applySettings(); drawMenu(); requestAnimationFrame(t => { last = t; frame(t); });
 
 // For testing from the browser console.
-window.blame = { P, /** Draws one frame and says what it cost: draw calls and triangles. */ cost() { gl.info.autoReset = false; gl.info.reset(); if (FX.level) drawEffects(.016); else gl.render(scene, cam); gl.info.autoReset = true; return [FX.level, gl.info.render.calls, gl.info.render.triangles]; }, keys, save, startAct, tick, draw(dt) { tickCamera(dt); city.cull(camUE); drawPlayer(dt); }, lose, toss, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
+window.blame = { P, /** Draws one frame and says what it cost: draw calls and triangles. */ cost() { gl.info.autoReset = false; gl.info.reset(); if (FX.level) drawEffects(.016); else gl.render(scene, cam); gl.info.autoReset = true; return [FX.level, gl.info.render.calls, gl.info.render.triangles]; }, keys, save, startAct, tick, draw(dt) { tickCamera(dt); city.cull(camUE); drawPlayer(dt); }, lose, toss, tossAsh, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
 }

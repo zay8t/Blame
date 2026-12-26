@@ -424,6 +424,8 @@ class City {
     for (let j = 0; j < 256; j++) for (let i = 0; i < 64; i++) { const h = 1 - j / 255, w = .3 + .7 * h, e = Math.abs(i / 31.5 - 1) / w, k = Math.max(0, 1 - e * e) ** 2 * (1 - h) ** 1.3 * s[(i + (j >> 5)) % 64] * (.9 + .2 * r()); const o = (j * 64 + i) * 4; d.data[o] = d.data[o + 1] = d.data[o + 2] = 255 * clamp(k, 0, 1); d.data[o + 3] = 255; }
     x.putImageData(d, 0, 0); return City.jetTex = new THREE.CanvasTexture(c);
   }
+  /** A soft, lumpy ball, for clouds. */
+  static soot() { return City.sootMap ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); for (let i = 0; i < 40; i++) { const a = i * 2.4, d = 30 * Math.sqrt(i / 40), r = 30 - 12 * i / 40, u = 64 + Math.cos(a) * d, v = 64 + Math.sin(a) * d, g = x.createRadialGradient(u, v, 0, u, v, r), l = 150 + (i * 37 % 100); g.addColorStop(0, `rgba(${l},${l},${l},.3)`); g.addColorStop(1, `rgba(${l},${l},${l},0)`); x.fillStyle = g; x.fillRect(0, 0, 128, 128); } return new THREE.CanvasTexture(c); })(); }
   static glow() { return City.halo ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 2, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(.12, 'rgba(225,238,248,.38)'); g.addColorStop(.45, 'rgba(200,220,235,.1)'); g.addColorStop(1, 'rgba(200,220,235,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })(); }
   lamp(p, home) {
     this.box(add(p, V(0, 0, 260)), V(14, 14, 520), .17, true); this.lamps.push(Object.assign(add(p, V(-150, -150, 470)), { home }));

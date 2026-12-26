@@ -125,6 +125,7 @@ void AWanderer::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindAction(TEXT("Fire"), IE_Released, this, &AWanderer::StopFire);
 	Input->BindAction(TEXT("Scan"), IE_Pressed, this, &AWanderer::Scan);
 	Input->BindAction(TEXT("Throw"), IE_Pressed, this, &AWanderer::Throw);
+	Input->BindAction(TEXT("Ash"), IE_Pressed, this, &AWanderer::ThrowAsh);
 	Input->BindAction(TEXT("Rest"), IE_Pressed, this, &AWanderer::Rest);
 	Input->BindAction(TEXT("ShowMap"), IE_Pressed, this, &AWanderer::ShowMap);
 	Input->BindAction(TEXT("ShowMap"), IE_Released, this, &AWanderer::HideMap);
@@ -254,15 +255,35 @@ void AWanderer::Throw()
 {
 	if (CanAct() && ThrowCooldown <= 0.f && !bFireHeld)
 	{
-		ThrowCooldown = ThrowSeconds;
-		const FRotator Look(FMath::Clamp(static_cast<float>(FRotator::NormalizeAxis(GetControlRotation().Pitch)), -30.f, 50.f), GetControlRotation().Yaw, 0.f);
-		BoltAt = GetFeet() + FVector(0.f, 0.f, bSneaking ? 95.f : 150.f);
-		BoltSpeed = Look.Vector() * ThrowSpeed + FVector(0.f, 0.f, 300.f);
-		bBoltFlying = true;
-		Bolt->SetVisibility(true);
+		Launch(false);
 		Mode->CountThrow();
-		PlayThrow(0.42f, 0.95f, 1.5f);
 	}
+}
+
+/** Ash hides whatever is behind it from eyes. Things that listen or feel the floor do not care. */
+void AWanderer::ThrowAsh()
+{
+	if (CanAct() && Flasks > 0 && !bBoltFlying && ThrowCooldown <= ThrowSeconds - 0.6f && !bFireHeld)
+	{
+		const float Wait = FMath::Max(ThrowCooldown, 0.6f);
+		Launch(true);
+		ThrowCooldown = Wait;      // a flask does not use up the bolt
+		--Flasks;
+		Mode->CountAsh();
+		Mode->Say(Flasks > 0 ? TEXT("One flask left.") : TEXT("That was the last flask."), 2.f);
+	}
+}
+
+void AWanderer::Launch(bool bWithAsh)
+{
+	ThrowCooldown = ThrowSeconds;
+	const FRotator Look(FMath::Clamp(static_cast<float>(FRotator::NormalizeAxis(GetControlRotation().Pitch)), -30.f, 50.f), GetControlRotation().Yaw, 0.f);
+	BoltAt = GetFeet() + FVector(0.f, 0.f, bSneaking ? 95.f : 150.f);
+	BoltSpeed = Look.Vector() * ThrowSpeed + FVector(0.f, 0.f, 300.f);
+	bBoltFlying = true;
+	bAshFlying = bWithAsh;
+	Bolt->SetVisibility(true);
+	PlayThrow(0.42f, 0.95f, 1.5f);
 }
 
 /** The bolt flies until it hits something. Everything near that place hears it. */
@@ -305,8 +326,17 @@ void AWanderer::TickBolt(float DeltaSeconds)
 		bBoltFlying = false;
 		Bolt->SetVisibility(false);
 		Mode->GetCity()->BurstDebris(BoltAt, 3, 140.f);
-		CityAudio::PlayAt(GetWorld(), ECitySound::Bolt, BoltAt, 0.9f, 4000.f);
-		Mode->ReportNoise(BoltAt, ThrowNoise);
+		if (bAshFlying)
+		{
+			CityAudio::PlayAt(GetWorld(), ECitySound::Steam, BoltAt, 0.6f, 3000.f);
+			Mode->GetCity()->AddAsh(BoltAt);
+			Mode->ReportNoise(BoltAt, 600.f);
+		}
+		else
+		{
+			CityAudio::PlayAt(GetWorld(), ECitySound::Bolt, BoltAt, 0.9f, 4000.f);
+			Mode->ReportNoise(BoltAt, ThrowNoise);
+		}
 	}
 	else if (Next.Z < -3000.f)
 	{
@@ -375,6 +405,7 @@ void AWanderer::AddCharge()
 void AWanderer::Refill()
 {
 	Charges = Mode ? Mode->GetLevel().Charges : 3;
+	Flasks = FlaskCount;
 	Strain = 0.f;
 	TrickleTime = 0.f;
 }

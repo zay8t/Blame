@@ -31,6 +31,7 @@ In the editor, open `Blame.uproject` and press Play. The map looks empty until t
 | Hold left mouse | Charge and fire the GBE |
 | Q | Scan the nearest human |
 | G | Throw a bolt. Enemies go to the sound |
+| H | Throw a flask of ash. Eyes cannot see through the cloud. Two after each rest |
 | E | Rest and save, in a human pocket. Throw a switch in act 12 |
 | Hold Tab or M | Sketch map |
 | Esc or P | Pause and settings |

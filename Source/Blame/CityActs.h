@@ -104,6 +104,7 @@ namespace CityActs
 		{ TEXT("You crossed the bridge? Nobody crosses the bridge."), TEXT("GENE: ABSENT") },
 		{ TEXT("When dust falls, the walls are about to move."), TEXT("GENE: ABSENT") },
 		{ TEXT("Beyond this room it opens out. Keep a wall beside you."), TEXT("GENE: ABSENT") },
+		{ TEXT("We count the doors, so that we notice when there is a new one."), TEXT("GENE: ABSENT") },
 		{ TEXT("I counted the lamps once. They had grown by morning."), TEXT("GENE: ABSENT") },
 		{ TEXT("I stopped walking here. It looked like an end."), TEXT("GENE: TRACE. SOURCE FURTHER UP.") },
 	};
@@ -149,6 +150,7 @@ namespace CityActs
 		{ TEXT("Our visitor has not eaten in days. She says she is fine."), TEXT("GENE: ABSENT") },
 		{ TEXT("Stay as long as you like. I am staying too."), TEXT("GENE: READING REFUSED") },
 		{ TEXT("We walked the long bridges to trade. Fewer came back each year."), TEXT("GENE: ABSENT") },
+		{ TEXT("My daughter thinks the floor above is a story we made up."), TEXT("GENE: ABSENT") },
 		{ TEXT("Listen for the hum. If it stops, stop with it."), TEXT("GENE: ABSENT") },
 	};
 	static const TCHAR* const Records3[] =
@@ -193,6 +195,7 @@ namespace CityActs
 	{
 		{ TEXT("That thing beside you. It nodded at me."), TEXT("GENE: ABSENT") },
 		{ TEXT("She stood at the door all night and faced outward."), TEXT("GENE: ABSENT") },
+		{ TEXT("You bleed the right colour. Sit down a while."), TEXT("GENE: ABSENT") },
 		{ TEXT("Two of them fought in the street. One had her voice."), TEXT("GENE: ABSENT") },
 	};
 	static const TCHAR* const Records5[] =
@@ -217,7 +220,9 @@ namespace CityActs
 	{
 		{ TEXT("The air changes past the last wall. I have felt it."), TEXT("GENE: ABSENT") },
 		{ TEXT("A child. I had forgotten the size of them."), TEXT("GENE: ABSENT") },
+		{ TEXT("They pass at the same time every day. We set our meals by it."), TEXT("GENE: ABSENT") },
 		{ TEXT("Past the last shaft the walls are thin. You can hear nothing through them."), TEXT("GENE: ABSENT") },
+		{ TEXT("Nobody has walked past here in that direction. Not once."), TEXT("GENE: ABSENT") },
 	};
 	static const TCHAR* const Records6[] =
 	{
@@ -238,7 +243,9 @@ namespace CityActs
 	{
 		{ TEXT("Wait for it to breathe in. Then walk."), TEXT("GENE: ABSENT") },
 		{ TEXT("Lie flat when the metal sings. I had a brother who stood."), TEXT("GENE: ABSENT") },
+		{ TEXT("Tie yourself to something when the wind stops. It is only breathing in."), TEXT("GENE: ABSENT") },
 		{ TEXT("We hang our washing on this side. Nobody hunts washing."), TEXT("GENE: ABSENT") },
+		{ TEXT("The rope was my mother's. It has never touched the bottom."), TEXT("GENE: ABSENT") },
 		{ TEXT("Leave the little one with us. There is a sky here, of a kind."), TEXT("GENE: ABSENT") },
 	};
 	static const TCHAR* const Records7[] =
@@ -259,6 +266,8 @@ namespace CityActs
 	static const FPerson People8[] =
 	{
 		{ TEXT("Low water, you walk. High water, you hide in it."), TEXT("GENE: ABSENT") },
+		{ TEXT("We move up a floor each year. The water is patient."), TEXT("GENE: ABSENT") },
+		{ TEXT("There is a pump under us. We keep it company."), TEXT("GENE: ABSENT") },
 		{ TEXT("I have counted the tides. They are getting closer together."), TEXT("GENE: ABSENT") },
 		{ TEXT("The heat comes from under us. Where do you think the water goes?"), TEXT("GENE: ABSENT") },
 	};
@@ -281,6 +290,7 @@ namespace CityActs
 	{
 		{ TEXT("It roars, you run. It stops, you stop."), TEXT("GENE: ABSENT") },
 		{ TEXT("They walk through the fire. It was made for them, not for us."), TEXT("GENE: ABSENT") },
+		{ TEXT("We bake bread on the far wall. It never goes cold."), TEXT("GENE: ABSENT") },
 		{ TEXT("My mother said the builders were small once. She held one."), TEXT("GENE: ABSENT") },
 		{ TEXT("Past here the lights are not reliable. Neither is anything else."), TEXT("GENE: ABSENT") },
 	};
@@ -303,6 +313,8 @@ namespace CityActs
 	{
 		{ TEXT("Sit. It always comes back. It has always come back."), TEXT("GENE: ABSENT") },
 		{ TEXT("I walk in the dark parts. I hide in the bright ones. Do the opposite."), TEXT("GENE: ABSENT") },
+		{ TEXT("Keep your eyes shut a minute. The dark gets smaller."), TEXT("GENE: ABSENT") },
+		{ TEXT("I drew the lamps on the wall, so I would remember where they were."), TEXT("GENE: ABSENT") },
 		{ TEXT("Trains, we called them. I do not know what they were."), TEXT("GENE: ABSENT") },
 		{ TEXT("Below us they pulled out everything that makes a noise."), TEXT("GENE: ABSENT") },
 	};
@@ -325,6 +337,7 @@ namespace CityActs
 	{
 		{ TEXT("Whisper."), TEXT("GENE: ABSENT") },
 		{ TEXT("Take small steps. Then stop. Then small steps."), TEXT("GENE: ABSENT") },
+		{ TEXT("We talk with our hands here. You can whisper, once."), TEXT("GENE: ABSENT") },
 		{ TEXT("I dropped a cup here once. We were nine then."), TEXT("GENE: ABSENT") },
 		{ TEXT("The switch room is under this. I have heard it think."), TEXT("GENE: ABSENT") },
 	};

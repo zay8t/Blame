@@ -717,7 +717,7 @@ function tick(dt) {
   else if (phase === 'lost') { want = 1; if (phaseT > 2.6) { toCheckpoint(); phase = 'playing'; phaseT = 0; } }
   else if (phase === 'done') { want = phaseT > 2 ? 1 : 0; if (phaseT > 7) startAct(actNo + 1); }
   else if (phase === 'ended') want = phaseT > 4 ? 1 : 0;
-  sound.music(phase === 'title' ? 'title' : phase === 'ended' ? 'ending' : phase === 'playing' && units.some(u => u.state === 'chase' && u.stun <= 0 && dist2(u.p, P.p) < 5000) ? 'chase' : phase === 'playing' || phase === 'done' ? '' : sound.want);
+  sound.music(phase === 'title' ? 'title' : phase === 'ended' ? 'ending' : phase === 'playing' && units.some(u => u.state === 'chase' && u.stun <= 0 && dist2(u.p, P.p) < 5000) ? 'chase' : phase === 'playing' && city.isPocket(P.p) ? 'shelter' : phase === 'playing' || phase === 'done' ? '' : sound.want);
   fade += clamp(want - fade, -1.1 * dt, 1.1 * dt);
   if (phase !== 'title') tickPlayer(dt);
   city.tick(dt, [P.p, ...units.map(u => u.p)]); units.slice().forEach(u => units.includes(u) && u.tick(dt)); partner?.tick(dt); people.forEach(q => q.fig.sit(dt));

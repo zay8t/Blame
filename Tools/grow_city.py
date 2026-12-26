@@ -15,17 +15,17 @@ PAIRS = ('12', '34', '56', '78')
 
 # After which hand-drawn row (counted from 0) each group of districts goes. 'pocket' is a place to rest.
 PLAN = {
-    1: {47: ['hall', 'maze', 'pocket', 'chasm'], 58: ['blocks', 'pocket', 'well']},
+    1: {47: ['hall', 'maze', 'pocket', 'chasm', 'pocket'], 58: ['blocks', 'pocket', 'well']},
     2: {34: ['stacks', 'nest', 'pocket'], 47: ['gates', 'lanes', 'pocket', 'well']},
-    3: {39: ['chasm', 'blocks', 'pocket'], 52: ['hall', 'gates', 'pocket', 'platforms']},
+    3: {39: ['chasm', 'blocks', 'pocket'], 52: ['hall', 'pocket', 'gates', 'pocket', 'platforms']},
     4: {14: ['lanes', 'stacks', 'pocket'], 36: ['maze', 'pocket'], 48: ['chasm', 'blocks', 'pocket']},
-    5: {19: ['well', 'hall'], 31: ['nest', 'pocket', 'chasm'], 44: ['blocks', 'gates', 'pocket']},
-    6: {27: ['maze', 'pocket', 'hall'], 38: ['lanes', 'pocket', 'well', 'chasm']},
-    7: {21: ['ledges', 'pocket', 'chasm'], 38: ['ledges', 'pocket', 'well', 'ledges']},
-    8: {22: ['basin', 'pocket', 'stacks'], 38: ['well', 'basin', 'pocket', 'platforms']},
-    9: {21: ['furnace', 'pocket', 'blocks'], 37: ['furnace', 'well', 'pocket', 'furnace']},
-    10: {21: ['platforms', 'pocket', 'nest'], 36: ['lanes', 'platforms', 'pocket', 'hall']},
-    11: {20: ['choir', 'pocket', 'stacks'], 36: ['maze', 'choir', 'pocket', 'choir']},
+    5: {19: ['well', 'hall'], 31: ['nest', 'pocket', 'chasm'], 44: ['blocks', 'pocket', 'gates', 'pocket']},
+    6: {27: ['maze', 'pocket', 'hall', 'pocket'], 38: ['lanes', 'pocket', 'well', 'pocket', 'chasm']},
+    7: {21: ['ledges', 'pocket', 'chasm', 'pocket'], 38: ['ledges', 'pocket', 'well', 'pocket', 'ledges']},
+    8: {22: ['basin', 'pocket', 'stacks', 'pocket'], 38: ['well', 'pocket', 'basin', 'pocket', 'platforms']},
+    9: {21: ['furnace', 'pocket', 'blocks', 'pocket'], 37: ['furnace', 'well', 'pocket', 'furnace']},
+    10: {21: ['platforms', 'pocket', 'nest', 'pocket'], 36: ['lanes', 'pocket', 'platforms', 'pocket', 'hall']},
+    11: {20: ['choir', 'pocket', 'stacks', 'pocket'], 36: ['maze', 'choir', 'pocket', 'choir']},
     12: {21: ['engine', 'pocket', 'platforms'], 37: ['gates', 'pocket', 'choir', 'pocket'], 52: ['furnace', 'pocket', 'engine']},
 }
 

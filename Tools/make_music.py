@@ -1,4 +1,4 @@
-# Composes the three pieces in SourceArt/Music. Needs numpy. Replace the .wav files with a composer's work at any time.
+# Composes the four pieces in SourceArt/Music. Needs numpy. Replace the .wav files with a composer's work at any time.
 import os, wave
 import numpy as np
 R = 22050
@@ -73,6 +73,16 @@ def ending():
         put(x, at, bell(n, 6), .2)
     save('ending', hall(x), 0)
 
+def shelter():
+    """For the places where people live. Warm, low and close, with long gaps."""
+    x = np.zeros(40 * R)
+    for i, chord in enumerate(((41, 53, 60, 65), (38, 53, 57, 65), (46, 53, 58, 62), (36, 52, 60, 64))):
+        for j, n in enumerate(chord):
+            put(x, i * 10 + j * .6, tone(n, 10.5, 3.5, 4.5, .16, .08), .4 if j else .7)
+    for at, n in ((3, 77), (5.5, 72), (14, 69), (24.5, 74), (26, 77), (35, 76)):
+        put(x, at, bell(n, 5), .1)
+    save('shelter', hall(x, 2.2, .35), 40 * R)
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
-    title(); chase(); ending()
+    title(); chase(); ending(); shelter()

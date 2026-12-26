@@ -662,6 +662,10 @@ void ACityGenerator::TickHazard(float DeltaSeconds)
 		if (FMath::Abs(Want - LampScale) > 0.02f)
 		{
 			LampScale = Want;
+			for (int32 i = 0; i < Suns.Num(); ++i)
+			{
+				Suns[i]->SetIntensity(SunPower[i] * FMath::Lerp(0.3f, 1.f, LampScale));
+			}
 			for (UPointLightComponent* Lamp : Lamps)
 			{
 				if (!IsPocket(Lamp->GetRelativeLocation()))
@@ -1110,6 +1114,9 @@ void ACityGenerator::AddLighting(const CityActs::FLook& ActLook)
 	Sky->SetCastShadows(false);
 	Sky->VolumetricScatteringIntensity = 0.f;     // the haze takes one directional light, and that is the sun
 	Sky->RegisterComponent();
+	Suns = { Sun, Sky };
+	SunPower[0] = Sun->Intensity;
+	SunPower[1] = Sky->Intensity;
 
 	FogActor = GetWorld()->SpawnActor<AExponentialHeightFog>();
 	if (FogActor)

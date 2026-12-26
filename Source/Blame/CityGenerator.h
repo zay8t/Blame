@@ -8,6 +8,7 @@
 class AExponentialHeightFog;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
+class UDirectionalLightComponent;
 class UPointLightComponent;
 class UPostProcessComponent;
 class UStaticMesh;
@@ -217,6 +218,8 @@ private:
 	int32 HazardCount = 0;
 	bool bHazardComing = false;
 	float LampScale = 1.f;
+	UPROPERTY() TArray<TObjectPtr<UDirectionalLightComponent>> Suns;   // the sun, then the fill
+	float SunPower[2] = { 0.f, 0.f };
 	float VentTime = 0.f;
 	float SteamTime = 0.f;
 	float GustTime = 0.f;

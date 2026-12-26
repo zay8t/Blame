@@ -1015,7 +1015,7 @@ void ACityGameMode::Tick(float DeltaSeconds)
 	}
 	Fade = FMath::FInterpConstantTo(Fade, WantFade, DeltaSeconds, 1.1f);
 
-	// Music is rare: the title, a chase, and the ending.
+	// Music is rare: the title, a chase, the ending, and the places where people live.
 	FString Music;
 	if (Phase == ECityPhase::Title)
 	{
@@ -1027,6 +1027,10 @@ void ACityGameMode::Tick(float DeltaSeconds)
 	}
 	else if (Phase == ECityPhase::Playing && Player)
 	{
+		if (City->IsPocket(Player->GetActorLocation()))
+		{
+			Music = TEXT("shelter");
+		}
 		for (const ASafeguardUnit* Unit : Units)
 		{
 			if (IsValid(Unit) && Unit->GetState() == EUnitState::Chase && FVector::Dist2D(Unit->GetActorLocation(), Player->GetActorLocation()) < 5000.f)

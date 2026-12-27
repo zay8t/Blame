@@ -392,7 +392,9 @@ class City {
   /** 0 while the vent on this tile is firing. A large number if there is no vent. */
   toFire(r, c) { const d = this.get(r, c); return d?.m === 'v' && !d.gone ? Math.max(0, VENT.fires - (this.ventT + (r * 7 + c * 3) % 5 * 1.4) % VENT.period) : 1000; }
   /** True close to a firing vent, where nobody can hear a footstep. */
-  roaring(p) { if (this.loud && dist2(p, this.loud.p) < this.loud.r) return true; if (!this.jets) return false; const [r, c] = this.cellAt(p); for (let x = -2; x <= 2; x++) for (let y = -2; y <= 2; y++) if (this.toFire(r + x, c + y) <= 0) return true; return false; }
+  /** True once the last switch has been thrown and the builders have stopped. */
+  still() { return !!this.find('k').length && !this.switches(false); }
+  roaring(p) { if (this.thud?.t > 0 && Math.abs(p.x - this.thud.x) < this.thud.r) return true; if (this.loud && dist2(p, this.loud.p) < this.loud.r) return true; if (!this.jets) return false; const [r, c] = this.cellAt(p); for (let x = -2; x <= 2; x++) for (let y = -2; y <= 2; y++) if (this.toFire(r + x, c + y) <= 0) return true; return false; }
   gust(p, low) {
     if (this.act.hazard !== 'Wind' || !this.hz.level || this.isPocket(p)) return 0; const side = this.hz.n % 2 ? -1 : 1;
     for (let d = 200; d <= 1000; d += 200) { const c = this.at(V(p.x, p.y - side * d)); if (c && c.wall && !c.carved) return 0; }   // out of the wind
@@ -571,7 +573,7 @@ City.glow();
   }
   begin() { if (this.shift === 'off' && this.find('a').length) { this.shift = 'warning'; this.time = 0; this.sound.play('rumble', .9); } }
   tick(dt, bodies) {
-    this.clock += dt; this.time += dt; const open = this.shut, close = open === 'a' ? 'b' : 'a'; let want = 0;
+    this.clock += dt; this.time += dt; if (this.thud) this.thud.t -= dt; const open = this.shut, close = open === 'a' ? 'b' : 'a'; let want = 0;
     if (this.shift === 'resting' && this.time > 40) { this.shift = 'warning'; this.time = 0; this.sound.play('rumble', .9); }
     else if (this.shift === 'warning') {
       want = .45;
@@ -589,7 +591,7 @@ City.glow();
     this.tremor = ease(this.tremor, want, dt, 3); this.tickHazard(dt, bodies[0]);
     let live = false; for (const d of this.debris) if (d.life > 0) { live = true; d.life -= dt; d.v.z -= 700 * dt; d.p = add(d.p, d.v, dt); }
     if (live || this.live) this.drawBits(); this.live = live;
-    const still = this.find('k').length && !this.switches(false);   // after the last switch the builders stop, all but one
+    const still = this.still();   // after the last switch the builders stop, all but one
     const L = this.rows * TILE; this.builders.forEach((b, i) => { if (still && i) return; this.boxes[b].c.x = Math.abs((this.clock * (90 + 25 * i) + i * 5200) % (L * 2) - L); this.draw(b); });
   }
 }

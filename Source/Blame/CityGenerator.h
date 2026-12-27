@@ -137,6 +137,10 @@ public:
 	/** True if a cloud of ash hides Body from Eye. */
 	/** Something here is so loud that nobody hears a footstep. A radius of 0 means it has stopped. */
 	void SetLoud(const FVector& At, float Radius) { LoudAt = At; LoudRadius = Radius; }
+	/** A footfall of the porter. For a moment nothing within Radius along the City can be heard, and the ground shakes by Shake, 0 to 1. */
+	void SetThud(float AtX, float Radius, float Seconds, float Shake);
+	/** True once the last switch has been thrown and the builders have stopped. */
+	bool IsStill() const;
 	bool IsInAsh(const FVector& At) const { return IsAshBetween(At, At); }
 	bool IsAshBetween(const FVector& Eye, const FVector& Body) const;
 	void BurstDebris(const FVector& At, int32 Count, float Speed);
@@ -259,6 +263,9 @@ private:
 	int32 NextPuff = 0;
 	FVector LoudAt = FVector::ZeroVector;
 	float LoudRadius = 0.f;
+	float ThudX = 0.f;
+	float ThudRadius = 0.f;
+	float ThudTime = 0.f;      // left
 	UPROPERTY() TArray<FCityAsh> Ashes;
 	int32 NextDrop = 0;
 	FRandomStream Rng;

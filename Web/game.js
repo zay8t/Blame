@@ -432,10 +432,45 @@ class Mason {
     const a = this.sparks.geometry.attributes.position; for (let i = 0; i < 14; i++) { const w = V(rand(-1, 1), rand(-1, 1), rand(-1.3, .7)), r = rand(20, 190), u = toThree(add(tip, w, r * .6)), v = toThree(add(tip, w, r)); a.setXYZ(i * 2, u.x, u.y, u.z); a.setXYZ(i * 2 + 1, v.x, v.y, v.z); } a.needsUpdate = true;
   }
 }
-let mason = null;
+/** Walks along the whole City on four legs with a block of streets on its back. Each footfall hides other sounds for a moment. The numbers match Porter.h. */
+class Porter {
+  constructor() {
+    const M = shaded(new THREE.MeshLambertMaterial({ color: 0x5a6066 })); M.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\n#ifdef USE_FOG\nvFogDepth *= .3;\n#endif'); };      // thinner fog, or nobody would see it
+    const J = this.root = new Joint(null), out = HALF + 600, W = City.windows ||= new THREE.MeshBasicMaterial({ color: 0xaebccb }); J.wear('porter_body', M); J.wear('porter_glow', W);
+    this.legs = [0, 1, 2, 3].map(i => { const hip = new Joint(J, i < 2 ? 3400 : -3400, i % 2 ? out : -out, 0).wear('porter_thigh', M), knee = new Joint(hip, 0, 0, -9000).wear('porter_shin', M); return { hip, knee }; });
+    J.node.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = false; });
+    for (const x of [-4300, 4300]) for (const y of [-8000, -4000, 4000, 8000]) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: City.glow(), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: .55 })); s.scale.setScalar(2600); s.position.set(y, -60, -x); J.node.add(s); }
+    this.light = Object.assign(V(), { home: true, dimmed: 0 });      // its lamps sweep the street below as it passes
+    J.node.visible = false; scene.add(J.node); this.skin = M; this.p = V(0, 0, 13500); this.on = this.met = false; this.wait = 30; this.gait = 0; this.way = 1;
+  }
+  gone() { this.root.node.removeFromParent(); this.skin.dispose(); }
+  tick(dt) {
+    if (!playing() || city.still()) return;
+    if (!this.on) {
+      if ((this.wait -= dt) > 0) return; this.on = true; this.way = Math.random() < .5 ? 1 : -1; this.p.x = P.p.x - this.way * 26000; this.root.node.visible = true; this.root.node.rotation.y = this.way > 0 ? 0 : Math.PI;
+    }
+    const was = Math.floor(this.gait); this.gait += dt / 2.2; this.p.x += this.way * 900 * dt; this.p.z = 13500 + 110 * Math.sin(2 * Math.PI * this.gait); this.root.node.position.copy(toThree(this.p)); this.pose();
+    if (Math.floor(this.gait) !== was) this.fall();
+    Object.assign(this.light, { x: this.p.x, y: P.p.y + 500 * Math.sin(this.gait * .7), z: 1500, dimmed: 3 * clamp(1.6 - Math.abs(this.p.x - P.p.x) / 5000, 0, 1) });
+    if ((this.p.x - P.p.x) * this.way > 30000) { this.on = false; this.wait = rand(60, 100); this.root.node.visible = false; this.light.dimmed = 0; }
+  }
+  /** Puts the feet where they stand in the world, and bends the legs to reach them. */
+  pose() {
+    const stride = 900 * 2.2; this.legs.forEach(({ hip, knee }, i) => {
+      const c = ((this.gait + (i === 0 || i === 3 ? 0 : 1)) * .5) % 1, stands = c < .5, k = stands ? c * 2 : c * 2 - 1, along = stands ? mix(.5, -.5, k) * stride : mix(-.5, .5, k * k * (3 - 2 * k)) * stride, down = this.p.z + 2500 - (stands ? 0 : 1500 * Math.sin(Math.PI * k));
+      const lean = Math.atan2(along, down) / D2R, bend = Math.acos(Math.min(Math.hypot(along, down), 17910) / 18000) / D2R, s = i < 2 ? 1 : -1; hip.turn(lean + bend * s, 0, 0); knee.turn(-2 * bend * s, 0, 0);
+    });
+  }
+  fall() {
+    const far = Math.abs(this.p.x - P.p.x); sound.at('impact', V(this.p.x, P.p.y, P.p.z + 2500), 1, 24000); city.thud = { x: this.p.x, r: 7000, t: 1.1 }; city.tremor = Math.max(city.tremor, clamp(1.2 - far / 16000, 0, 1));
+    if (far < 7000) { city.burst(add(P.p, V(rand(-700, 700), rand(-700, 700), 800)), 2, 20); if (!this.met) { this.met = true; say('Walk when it walks. Its steps hide yours.', 4.5); } }
+  }
+}
+let mason = null, porter = null;
 let moths = [], metMoth = false;
 /** About one lamp in five has one, from act 3 on. */
 function hatch() {
+  porter?.gone(); porter = deep || actNo >= 3 ? new Porter() : null;
   moths.forEach(m => m.gone()); moths = []; metMoth = false; mason?.gone(); mason = deep || actNo ? new Mason(add(city.point('S', V()), V(3000, 0, 0))) : null; if (!deep && actNo < 2) return;
   for (const [r, c] of city.find('L')) if ((r * 7 + c * 3) % 5 === 0) moths.push(new Moth(add(city.pos(r, c), V(0, 0, 430))));
 }
@@ -840,7 +875,7 @@ function drawPlayer(dt) {
 }
 function drawLamps() {
   const dim = city.dim; if (act().hazard === 'Dark' && (dim < 1 || drawLamps.was < 1)) light(mix(.3, 1, dim)); drawLamps.was = dim;
-  const near = [...city.lamps.filter(l => l.home || dim > .05), ...(city.fires || []).slice(0, 4), ...(mason?.light.dimmed ? [mason.light] : [])].sort((a, b) => dist2(a, P.p) - dist2(b, P.p));
+  const near = [...city.lamps.filter(l => l.home || dim > .05), ...(city.fires || []).slice(0, 4), ...(mason?.light.dimmed ? [mason.light] : []), ...(porter?.light.dimmed ? [porter.light] : [])].sort((a, b) => dist2(a, P.p) - dist2(b, P.p));
   pool.forEach((l, i) => { const p = near[i], d = p ? dist2(p, P.p) : 1e9; l.intensity = p ? LAMP * (p.home ? p.dimmed || 1 : dim) * clamp((7500 - d) / 2500, 0, 1) : 0; if (p) l.position.copy(toThree(p)); });
 }
 function drawMap() {
@@ -871,7 +906,7 @@ function drawText() {
 function tick(dt) {
   if (page && phase !== 'title') return;      // paused
   if (playing()) tickAsh(dt);
-  if (phase === 'playing' || phase === 'scene') { moths.forEach(m => m.tick(dt)); mason?.tick(dt); }
+  if (phase === 'playing' || phase === 'scene') { moths.forEach(m => m.tick(dt)); mason?.tick(dt); porter?.tick(dt); }
   phaseT += dt; blink -= dt; prompt = ''; if (lineT > 0 && (lineT -= dt) <= 0) line = '';
   if ((impactT -= dt) <= 0) { impactT = rand(18, 50); sound.play('impact', rand(.12, .35), rand(-.8, .8)); }
   let want = 0;
@@ -901,5 +936,5 @@ function frame(now) {
 title(); applySettings(); drawMenu(); requestAnimationFrame(t => { last = t; frame(t); });
 
 // For testing from the browser console.
-window.blame = { P, /** Draws one frame and says what it cost: draw calls and triangles. */ cost() { gl.info.autoReset = false; gl.info.reset(); if (FX.level) drawEffects(.016); else gl.render(scene, cam); gl.info.autoReset = true; return [FX.level, gl.info.render.calls, gl.info.render.triangles]; }, keys, save, startAct, tick, draw(dt) { tickCamera(dt); city.cull(camUE, scene.fog.density); cullBodies(); drawPlayer(dt); }, lose, toss, tossAsh, get moths() { return moths; }, get mason() { return mason; }, startPhoto, endPhoto, get photo() { return photo; }, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
+window.blame = { P, /** Draws one frame and says what it cost: draw calls and triangles. */ cost() { gl.info.autoReset = false; gl.info.reset(); if (FX.level) drawEffects(.016); else gl.render(scene, cam); gl.info.autoReset = true; return [FX.level, gl.info.render.calls, gl.info.render.triangles]; }, keys, save, startAct, tick, draw(dt) { tickCamera(dt); city.cull(camUE, scene.fog.density); cullBodies(); drawPlayer(dt); }, lose, toss, tossAsh, get moths() { return moths; }, get mason() { return mason; }, get porter() { return porter; }, startPhoto, endPhoto, get photo() { return photo; }, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
 }

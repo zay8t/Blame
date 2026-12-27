@@ -108,6 +108,8 @@ It is an original story. The figures in it, which are also the figures in the ga
 ## The mason
 From act 2 a building machine comes down on a cable into a street ahead of the player, welds for a while and goes up again. It harms nobody. Within 14 metres of its torch, enemies hear footsteps from only a third of the distance.
 
+**The porter:** from act 4 on, a machine taller than the walls sometimes walks over the whole City with a block of streets on its back. It does not notice you. Each footfall shakes the ground and hides your footsteps for a second, so walk when it walks.
+
 ## Moths
 From act 3, about one lamp in five has a moth, a small machine that is harmless by itself. Walk past upright and it follows, chirping, and everything near hears it. Sneak for five seconds, outrun it, enter a pocket, throw ash or fire the GBE to lose it.
 

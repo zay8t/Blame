@@ -738,9 +738,22 @@ float ACityGenerator::SecondsToFire(const FIntPoint& Cell) const
 	return FMath::Max(0.f, VentFires - Now);
 }
 
+void ACityGenerator::SetThud(float AtX, float Radius, float Seconds, float Shake)
+{
+	ThudX = AtX;
+	ThudRadius = Radius;
+	ThudTime = Seconds;
+	Tremor = FMath::Max(Tremor, Shake);
+}
+
+bool ACityGenerator::IsStill() const
+{
+	return FindMarks(TEXT('k')).Num() > 0 && CountSwitches(false) == 0;
+}
+
 bool ACityGenerator::IsRoaring(const FVector& At) const
 {
-	if (FVector::Dist2D(At, LoudAt) < LoudRadius)
+	if (FVector::Dist2D(At, LoudAt) < LoudRadius || (ThudTime > 0.f && FMath::Abs(At.X - ThudX) < ThudRadius))
 	{
 		return true;
 	}
@@ -1877,6 +1890,7 @@ void ACityGenerator::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	Clock += DeltaSeconds;
+	ThudTime -= DeltaSeconds;
 	TickShift(DeltaSeconds);
 	TickDebris(DeltaSeconds);
 	TickPuffs(DeltaSeconds);
@@ -1884,7 +1898,7 @@ void ACityGenerator::Tick(float DeltaSeconds)
 	TickHazard(DeltaSeconds);
 	TickVents(DeltaSeconds);
 	// When the last switch is thrown the builders stop. All but one.
-	const bool bStill = FindMarks(TEXT('k')).Num() > 0 && CountSwitches(false) == 0;
+	const bool bStill = IsStill();
 	for (int32 i = 0; i < Builders.Num(); ++i)
 	{
 		if (bStill && i > 0)

@@ -4,6 +4,7 @@
 #include "CityHUD.h"
 #include "CitySave.h"
 #include "Partner.h"
+#include "Porter.h"
 #include "SafeguardUnit.h"
 #include "Survivor.h"
 #include "Wanderer.h"
@@ -138,6 +139,11 @@ void ACityGameMode::BuildAct(int32 Index)
 		Mason->Destroy();
 		Mason = nullptr;
 	}
+	if (Porter)
+	{
+		Porter->Destroy();
+		Porter = nullptr;
+	}
 	bMetMoth = false;
 	if (Partner)
 	{
@@ -163,6 +169,11 @@ void ACityGameMode::BuildAct(int32 Index)
 	{
 		Mason = GetWorld()->SpawnActor<AMason>();
 		Mason->Setup(StartSpot + FVector(3000.f, 0.f, 0.f));
+	}
+	if (ActIndex >= 3)
+	{
+		Porter = GetWorld()->SpawnActor<APorter>();
+		Porter->Setup();
 	}
 	// Moths live at about one lamp in five, from act 3 on.
 	if (ActIndex > 1)

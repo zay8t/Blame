@@ -122,6 +122,20 @@ def kit():
           + [block((150 * math.cos(a), 150 * math.sin(a), 0), (18, 44, 150), (0, 0, math.degrees(a)), 3) for a in [k * math.pi / 3 for k in range(6)]] + [tube((165 * math.cos(a), 165 * math.sin(a), 74), (18 * math.cos(a), 18 * math.sin(a), 180), 4, 4) for a in [k * math.pi / 3 for k in range(6)]]
           + [block((0, s * 176, 14), (110, 46, 70), bevel=4) for s in (-1, 1)] + [tube((60, s * 176, 30), (120, s * 200, 120), 6, 6) for s in (-1, 1)])
     build('mason_arm', [ball((96, 0, 0), (26, 26, 26)), limb((96, 0, 0), (196, 0, -210), 17, 13), limb((100, 16, -10), (188, 16, -196), 5, 5), ball((196, 0, -210), (20, 20, 20)), limb((196, 0, -210), (44, 0, -440), 12, 7), limb((186, -14, -224), (66, -12, -404), 3.5, 3.5), tube((44, 0, -440), (22, 0, -474), 9, 3.5), tube((92, -30, 0), (92, 30, 0), 12, 12)])
+    # The porter: it walks over the whole City with a block of streets on its back. An original design, in real size: 25600 across. The origin is at the height of its hips.
+    r, load, glow = skin.rng(23), [], []
+    for k in range(26):      # the streets it carries
+        w, d, h = r(700, 1700), r(700, 1900), r(900, 5200) * (1 - .35 * (k % 3 == 0)); x, y = r(-3000, 3000), r(-6200, 6200); load.append(block((x, y, 1900 + h / 2), (w, d, h), bevel=0)); load.append(block((x, y, 1900 + h * .7), (w + 130, d + 130, 60), bevel=0))
+        for s in (-1, 1):
+            if r(0, 1) < .8: glow.append(block((x + s * (w / 2 + 6), y + r(-.4, .4) * d, 1900 + r(.15, .9) * h), (12, r(60, 150), r(70, 110)), bevel=0))
+    build('porter_body', load + [block((0, 0, 1700), (7600, 14200, 420), bevel=0), block((0, 0, 1250), (6400, 12600, 520), bevel=0), tube((-4300, 0, 300), (4300, 0, 300), 900, 900)]
+          + [q for s in (-1, 1) for q in (block((s * 3400, 0, 700), (1300, 24600, 700), bevel=0), block((s * 3400, 0, 1150), (700, 25400, 240), bevel=0), tube((s * 2500, -12200, 250), (s * 2500, 12200, 250), 130, 130))]
+          + [block((0, y, 520), (8200, 300, 900), bevel=0) for y in range(-11000, 11001, 2200)] + [tube((s * 3400, t * 12900, 0), (s * 3400, t * 12100, 0), 900, 900) for s in (-1, 1) for t in (-1, 1)]
+          + [block((s * 3400, t * 11600, 950), (1900, 1500, 1500), bevel=0) for s in (-1, 1) for t in (-1, 1)] + [tube((s * 3000, y, 1500), (s * 3000, y + 2400, 200), 90, 90) for s in (-1, 1) for y in range(-10800, 8401, 2400)]
+          + [tube((s * 4300, y, 0), (s * 4300, y, 900), 300, 200) for s in (-1, 1) for y in (-8000, -4000, 4000, 8000)])
+    build('porter_glow', glow + [tube((s * 4300, y, -30), (s * 4300, y, 0), 260, 260) for s in (-1, 1) for y in (-8000, -4000, 4000, 8000)] + [tube((s * 4300, 0, 300), (s * 4340, 0, 300), 620, 620) for s in (-1, 1)])
+    build('porter_thigh', [tube((0, 0, 700), (0, 0, -8600), 520, 340), block((0, 0, -2400), (1250, 760, 2600), bevel=0), block((0, 0, -5600), (980, 640, 1800), bevel=0), tube((-560, 0, -600), (-420, 0, -8200), 110, 90), tube((560, 0, -600), (420, 0, -8200), 110, 90)] + [tube((0, 0, z), (0, 0, z - 160), 640, 640) for z in (-900, -4100, -7000)])
+    build('porter_shin', [tube((0, -620, 0), (0, 620, 0), 620, 620), tube((0, 0, 0), (0, 0, -8700), 400, 280), block((330, 0, -3600), (240, 420, 5600), bevel=0), tube((-420, 0, -900), (-300, 0, -7600), 90, 80), tube((0, 0, -8300), (0, 0, -9000), 420, 900)] + [tube((0, 0, z), (0, 0, z - 140), 480, 480) for z in (-2000, -5000, -7600)])
     # The moth: a small machine that lives around lamps. An original design: a lens for a face, a ribbed tail and slatted wings.
     build('moth_core', [ball((2, 0, 0), (8, 5, 5)), tube((8, 0, 0), (12, 0, 0), 4.4, 3.4), tube((12, 0, 0), (12.8, 0, 0), 2.6, 2.6)] + [tube((-6 - 4 * k, 0, -.5 * k), (-9 - 4 * k, 0, -.5 * k), 4 - .7 * k, 3.6 - .7 * k) for k in range(4)] + mirror([limb((9, 2, 3), (17, 7, 9), .4, .25), limb((3, 3, -4), (6, 7, -10), .5, .3), limb((-2, 3, -4), (-5, 7, -10), .5, .3)]))
     for side, s in (('l', -1), ('r', 1)):
@@ -201,7 +215,7 @@ def main():
         # Rebuilds only the pieces from kit() and keeps everything else in Blame.blend as it is, hand edits included.
         bpy.ops.wm.open_mainfile(filepath=os.path.join(OUT, 'Blame.blend')); was = set(bpy.data.objects.keys())
         for o in list(bpy.data.objects):
-            if o.name.startswith(('mega_', 'find_', 'sentry_', 'listener_', 'moth_', 'mason_', 'switch_', 'vent_', 'face_plate', 'face_door', 'face_pipes', 'face_duct', 'face_ribs', 'face_conduit', 'high_', 'edge_', 'cover_', 'truss_')) or o.name in ('prop_machine', 'prop_fan', 'prop_tank', 'prop_bench', 'prop_ingots', 'prop_ears', 'prop_console'):
+            if o.name.startswith(('mega_', 'find_', 'sentry_', 'listener_', 'moth_', 'mason_', 'porter_', 'switch_', 'vent_', 'face_plate', 'face_door', 'face_pipes', 'face_duct', 'face_ribs', 'face_conduit', 'high_', 'edge_', 'cover_', 'truss_')) or o.name in ('prop_machine', 'prop_fan', 'prop_tank', 'prop_bench', 'prop_ingots', 'prop_ears', 'prop_console'):
                 was.discard(o.name); bpy.data.meshes.remove(o.data)
         kit(); shading([o.name for o in bpy.data.objects if o.name not in was]); export_only(was)
     else:

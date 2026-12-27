@@ -41,6 +41,7 @@ public:
 	void AddCharge();
 	bool IsSneaking() const { return bSneaking; }
 	bool IsOnGround() const;
+	FVector GetCameraSpot() const;
 	/** Where the feet are, for whoever follows the player. */
 	FVector GetFeet() const;
 	void SetLook(int32 Sensitivity, bool bInvert);

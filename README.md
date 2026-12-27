@@ -110,6 +110,12 @@ From act 2 a building machine comes down on a cable into a street ahead of the p
 
 **The porter:** from act 4 on, a machine taller than the walls sometimes walks over the whole City with a block of streets on its back. It does not notice you. Each footfall shakes the ground and hides your footsteps for a second, so walk when it walks.
 
+## The power drops
+From act 3 on, in acts and floors without wind, water or darkness, the power fails about every two minutes. The lamps fade for 16 seconds and enemies see only 60% as far. It is the moment to cross open ground.
+
+## Descent of the day
+On the title screen, under the endless descent. Everybody who plays on the same day (UTC) in the same version of the game gets the same floors and finds, always with three lives. The Unreal and browser versions make different floors.
+
 ## Marks
 A whole run of an act, from its start to its end, can earn three marks: **Unseen** (nothing but the hunter chased you), **No shot wasted** (you only fired to open a sealed wall) and **Never lost** (never caught, never fell). The Acts page counts them. Every twelve marks give one more life in the endless descent.
 

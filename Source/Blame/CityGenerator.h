@@ -145,6 +145,9 @@ public:
 	void SetThud(float AtX, float Radius, float Seconds, float Shake);
 	/** True once the last switch has been thrown and the builders have stopped. */
 	bool IsStill() const;
+	/** In acts without another hazard the power drops now and then: the lamps fade and nothing sees as far. */
+	void SetPowerDrops(bool bOn) { bPowerDrops = bOn && Hazard == EHazard::None; }
+	bool IsPowerLow() const { return bPowerDrops && DropTime > DropCalm + DropWarning; }
 	bool IsInAsh(const FVector& At) const { return IsAshBetween(At, At); }
 	bool IsAshBetween(const FVector& Eye, const FVector& Body) const;
 	void BurstDebris(const FVector& At, int32 Count, float Speed);
@@ -253,6 +256,15 @@ private:
 	int32 HazardCount = 0;
 	bool bHazardComing = false;
 	float LampScale = 1.f;
+	// The power drops. The numbers match DROP in Web/city.js.
+	static constexpr float DropCalm = 95.f;
+	static constexpr float DropWarning = 1.6f;
+	static constexpr float DropSeconds = 16.f;
+	bool bPowerDrops = false;
+	float DropTime = 30.f;
+	float DropLevel = 0.f;
+	void TickPower(float DeltaSeconds);
+	void ScaleLamps(float Want);
 	UPROPERTY() TArray<TObjectPtr<UDirectionalLightComponent>> Suns;   // the sun, then the fill
 	float SunPower[2] = { 0.f, 0.f };
 	float VentTime = 0.f;

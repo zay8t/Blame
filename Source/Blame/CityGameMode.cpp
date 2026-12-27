@@ -195,6 +195,7 @@ void ACityGameMode::BuildAct(int32 Index)
 
 	City = GetWorld()->SpawnActor<ACityGenerator>();
 	City->Build(Act);
+	City->SetPowerDrops(ActIndex >= 2);
 	StartSpot = FindPoint(TEXT('S'), FVector::ZeroVector);
 	Rests.Reset();
 	for (const FIntPoint& Cell : City->FindMarks(TEXT('H')))
@@ -258,8 +259,43 @@ void ACityGameMode::BuildAct(int32 Index)
 }
 
 /** Joins stretches of the City into a floor. Deeper floors are longer, and their enemies notice and run faster. */
+int32 ACityGameMode::Today()
+{
+	return static_cast<int32>(FDateTime::UtcNow().ToUnixTimestamp() / 86400);
+}
+
+void ACityGameMode::SeedForDay(int32 Salt) const
+{
+	if (DescentDay > 0)
+	{
+		FMath::RandInit(DescentDay * 1009 + Floor * 31 + Salt);
+	}
+}
+
+void ACityGameMode::EndSeed() const
+{
+	if (DescentDay > 0)
+	{
+		FMath::RandInit(static_cast<int32>(FDateTime::UtcNow().GetTicks() & 0x7fffffff));
+	}
+}
+
+void ACityGameMode::BeginDescent(bool bOfTheDay)
+{
+	DescentDay = bOfTheDay ? Today() : 0;
+	Floor = 1;
+	Lives = FirstLives + (bOfTheDay ? 0 : ExtraLives());      // the day is the same for everyone
+	bDescentOver = false;
+	for (int32& Many : HeldFinds)
+	{
+		Many = 0;
+	}
+	StartAct(CityActs::Count, -1);
+}
+
 void ACityGameMode::MakeFloor()
 {
+	SeedForDay(0);
 	DeepLines.Reset();
 	const auto Join = [this](const CityActs::FStretch& Stretch)
 	{
@@ -317,6 +353,7 @@ void ACityGameMode::MakeFloor()
 	DeepAct.Look = CityActs::All[FMath::RandRange(0, CityActs::Count - 1)].Look;
 	static const EHazard Order4[] = { EHazard::None, EHazard::Wind, EHazard::Dark, EHazard::Tide };
 	DeepAct.Hazard = Order4[(Floor - 1) % 4];
+	EndSeed();
 
 	DeepLevel = Levels[Save ? FMath::Clamp(Save->Difficulty, 0, 2) : 1];
 	DeepLevel.Notice *= FMath::Min(1.f + 0.06f * (Floor - 1), 1.6f);
@@ -336,10 +373,12 @@ void ACityGameMode::OfferFinds()
 			Offered.Add(i);
 		}
 	}
+	SeedForDay(1);
 	while (Offered.Num() > 3)
 	{
 		Offered.RemoveAt(FMath::RandRange(0, Offered.Num() - 1));
 	}
+	EndSeed();
 	OpenPage(EMenuPage::Finds);
 }
 
@@ -545,7 +584,12 @@ void ACityGameMode::CloseAct()
 	if (IsDeep())
 	{
 		Save->DeepestFloor = FMath::Max(Save->DeepestFloor, Floor);
-		Lives = FMath::Min(Lives + 1, MostLives + ExtraLives() + 2 * CountFind(EFind::Heart));
+		if (DescentDay > 0)
+		{
+			Save->DayFloor = Save->Day == DescentDay ? FMath::Max(Save->DayFloor, Floor) : Floor;
+			Save->Day = DescentDay;
+		}
+		Lives = FMath::Min(Lives + 1, MostLives + (DescentDay > 0 ? 0 : ExtraLives()) + 2 * CountFind(EFind::Heart));
 		Result = FString::Printf(TEXT("Floor %d in %s.  Lives %d."), Floor, *Clock(ActSeconds), Lives);
 		++Floor;
 		Phase = ECityPhase::ActDone;
@@ -1405,6 +1449,11 @@ void ACityGameMode::TickPlaying(float DeltaSeconds)
 		}
 	}
 
+	if (!bMetDrop && City->IsPowerLow())
+	{
+		bMetDrop = true;
+		Say(TEXT("The power drops. They see less until it returns."), 4.5f);
+	}
 	if (Prompt.IsEmpty() && City->IsHazardComing() && City->GetHazardCount() < 3)
 	{
 		static const TCHAR* const Hints[] = { TEXT(""), TEXT("Wind. Get behind a wall, or sneak to hold on"), TEXT("The water is rising. Slow and loud, but sneak and it hides you"), TEXT("The lamps are failing. They will see less and hear more") };
@@ -1575,6 +1624,7 @@ TArray<FMenuEntry> ACityGameMode::GetMenu() const
 		if (Save && Save->HighestAct > 0)
 		{
 			Put(EMenuItem::Descend, Save->DeepestFloor > 0 ? FString::Printf(TEXT("Endless descent  (deepest floor %d)"), Save->DeepestFloor) : FString(TEXT("Endless descent")));
+			Put(EMenuItem::Daily, Save->Day == Today() ? FString::Printf(TEXT("Descent of the day  (floor %d)"), Save->DayFloor) : FString(TEXT("Descent of the day")));
 		}
 		Put(EMenuItem::Difficulty, FString::Printf(TEXT("Difficulty  <  %s  >"), Levels[FMath::Clamp(Save->Difficulty, 0, 2)].Name));
 		Put(EMenuItem::Settings, TEXT("Settings"));
@@ -1843,14 +1893,10 @@ void ACityGameMode::MenuAccept()
 		break;
 	case EMenuItem::Acts:     OpenPage(EMenuPage::Acts); break;
 	case EMenuItem::Descend:
-		Floor = 1;
-		Lives = FirstLives + ExtraLives();
-		bDescentOver = false;
-		for (int32& Many : HeldFinds)
-		{
-			Many = 0;
-		}
-		StartAct(CityActs::Count, -1);
+		BeginDescent(false);
+		break;
+	case EMenuItem::Daily:
+		BeginDescent(true);
 		break;
 	case EMenuItem::Records:
 		if (Page == EMenuPage::Main)

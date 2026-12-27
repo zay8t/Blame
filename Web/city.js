@@ -16,6 +16,8 @@ const ease = (a, b, dt, speed) => a + (b - a) * clamp(dt * speed, 0, 1);
 const rand = (a, b) => a + Math.random() * (b - a);
 const toThree = p => new THREE.Vector3(p.y, p.z, -p.x);
 const D2R = Math.PI / 180;
+/** The power drops. The numbers match CityGenerator.h. */
+const DROP = { calm: 95, warn: 1.6, on: 16 };
 function seeded(s) { return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 
 // ------------------------------------------------------------ materials
@@ -177,7 +179,7 @@ class City {
     this.group = new THREE.Group(); scene.add(this.group);
     this.rng = seeded(4711 + this.rows * 13); this.boxes = []; this.pipes = []; this.lamps = [];
     this.tremor = 0; this.shut = 'b'; this.shift = 'off'; this.time = 0; this.dust = 0; this.clock = 0; this.marks = {};
-    this.hz = { t: 0, level: 0, n: 0, soon: false }; this.ventT = this.steam = this.grit = 0; this.dim = 1;
+    this.hz = { t: 0, level: 0, n: 0, soon: false }; this.ventT = this.steam = this.grit = 0; this.dim = 1; this.drops = false; this.drop = 0; this.dropT = 30;
     this.build(); this.hazards();
   }
   dispose() {
@@ -391,9 +393,9 @@ class City {
   }
   /** 0 while the vent on this tile is firing. A large number if there is no vent. */
   toFire(r, c) { const d = this.get(r, c); return d?.m === 'v' && !d.gone ? Math.max(0, VENT.fires - (this.ventT + (r * 7 + c * 3) % 5 * 1.4) % VENT.period) : 1000; }
-  /** True close to a firing vent, where nobody can hear a footstep. */
   /** True once the last switch has been thrown and the builders have stopped. */
   still() { return !!this.find('k').length && !this.switches(false); }
+  /** True close to a firing vent or anything else so loud that nobody can hear a footstep. */
   roaring(p) { if (this.thud?.t > 0 && Math.abs(p.x - this.thud.x) < this.thud.r) return true; if (this.loud && dist2(p, this.loud.p) < this.loud.r) return true; if (!this.jets) return false; const [r, c] = this.cellAt(p); for (let x = -2; x <= 2; x++) for (let y = -2; y <= 2; y++) if (this.toFire(r + x, c + y) <= 0) return true; return false; }
   gust(p, low) {
     if (this.act.hazard !== 'Wind' || !this.hz.level || this.isPocket(p)) return 0; const side = this.hz.n % 2 ? -1 : 1;
@@ -401,8 +403,17 @@ class City {
     return side * GUST * this.hz.level * (low ? .2 : 1);
   }
   flood(p) { return this.act.hazard === 'Tide' && (p.z || 0) < 260 && this.floodable(this.at(p)) ? this.hz.level : 0; }
-  sight(low) { return this.act.hazard === 'Dark' ? mix(1, .42, this.hz.level) : this.act.hazard === 'Tide' && low ? mix(1, .5, this.hz.level) : 1; }
+  sight(low) { return this.act.hazard === 'Dark' ? mix(1, .42, this.hz.level) : this.act.hazard === 'Tide' && low ? mix(1, .5, this.hz.level) : mix(1, .6, this.drop); }
   hearing() { return this.act.hazard === 'Dark' ? mix(1, 1.5, this.hz.level) : 1; }
+  scaleLamps(want) {
+    if (Math.abs(want - this.dim) <= .02) return; this.dim = want; this.halos.forEach(s => { if (!s.userData.home) s.material.opacity = .55 * want; }); this.bulbs.forEach(b => { b.visible = want > .4; });
+  }
+  /** In acts without another hazard the power drops now and then: the lamps fade and nothing sees as far. */
+  tickPower(dt) {
+    const was = this.dropT, begins = DROP.calm + DROP.warn; this.dropT += dt; if (was < DROP.calm && this.dropT >= DROP.calm) this.sound.play('down', .5);
+    if (this.dropT >= begins + DROP.on) this.dropT = rand(0, 35);
+    this.drop = clamp(Math.min(this.dropT - begins, begins + DROP.on - this.dropT) / 1.2, 0, 1); this.scaleLamps(this.dropT >= DROP.calm && this.dropT < begins ? (Math.random() < .3 ? .3 : 1) : mix(1, .25, this.drop));
+  }
   tickHazard(dt, near) {
     const kind = HAZARDS[this.act.hazard], h = this.hz;
     if (kind) {
@@ -412,9 +423,8 @@ class City {
       if (this.act.hazard === 'Wind' && (h.soon || h.level) && (this.grit -= dt) <= 0) {   // grit shows which way it blows
         const side = h.n % 2 ? -1 : 1; this.grit = h.soon ? .14 : .03; this.burst(add(near, V(rand(-900, 900), -900 * side, rand(0, 420))), 1, 60); this.debris[this.next].v = V(0, side * (h.soon ? 900 : 2300), 160);
       }
-      const want = this.act.hazard !== 'Dark' ? 1 : h.soon ? (Math.random() < .25 ? .25 : 1) : 1 - h.level;
-      if (Math.abs(want - this.dim) > .02) { this.dim = want; this.halos.forEach(s => { if (!s.userData.home) s.material.opacity = .55 * want; }); this.bulbs.forEach(b => { b.visible = want > .4; }); }
-    }
+      if (this.act.hazard === 'Dark') this.scaleLamps(h.soon ? (Math.random() < .25 ? .25 : 1) : 1 - h.level);
+    } else if (this.drops) this.tickPower(dt);
     if (!this.jets) return; this.ventT += dt; this.steam -= dt; this.fires.length = 0;
     const [r0, c0] = this.cellAt(near), k = City.tmp ||= new THREE.Matrix4(); let n = 0;
     for (let ring = 0; ring < 16 && n < VENT.jets; ring++) for (let x = -ring; x <= ring; x++) for (let y = -ring; y <= ring; y += Math.abs(x) === ring ? 1 : Math.max(1, 2 * ring)) {

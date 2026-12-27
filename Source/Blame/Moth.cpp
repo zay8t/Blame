@@ -3,6 +3,8 @@
 #include "CityGameMode.h"
 #include "CityGenerator.h"
 #include "CityLook.h"
+#include "Components/SceneComponent.h"
+#include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Wanderer.h"
 

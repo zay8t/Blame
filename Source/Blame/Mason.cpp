@@ -5,6 +5,8 @@
 #include "CityLook.h"
 #include "Components/LineBatchComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SceneComponent.h"
+#include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Wanderer.h"
 

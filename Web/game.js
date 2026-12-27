@@ -22,11 +22,11 @@ const LEVELS = [{ name: 'Easy', notice: .6, chase: .88, charges: 4, trickle: 30 
 const FINDS = { boots: ['Wrapped boots', 'Your steps carry less far', 2], satchel: ['Deep satchel', 'One more ash flask after every rest', 2], cell: ['Spare cell', 'The emitter holds one more charge', 1], coil: ['Quick coil', 'The emitter charges a third faster', 1],
   sink: ['Heat sink', 'Each shot strains you less', 1], braces: ['Knee braces', 'You run an eighth faster', 1], cloth: ['Grey cloth', 'They take longer to notice you', 2], heart: ['Spare heart', 'Two more lives', 99] };
 let held = {}, offered = []; const has = f => deep ? held[f] || 0 : 0, stepNoise = () => .75 ** has('boots'), chargeTime = () => has('coil') ? 1.05 : 1.4;
-function offerFinds() { offered = Object.keys(FINDS).filter(f => (held[f] || 0) < FINDS[f][2]); while (offered.length > 3) offered.splice(Math.random() * offered.length | 0, 1); open('finds'); document.exitPointerLock?.(); clearKeys(); }
+function offerFinds() { const roll = dice(1); offered = Object.keys(FINDS).filter(f => (held[f] || 0) < FINDS[f][2]); while (offered.length > 3) offered.splice(roll() * offered.length | 0, 1); open('finds'); document.exitPointerLock?.(); clearKeys(); }
 function takeFind(f) { held[f] = (held[f] || 0) + 1; if (f === 'heart') lives += 2; sound.play('rest', .7); descend(); }
 const listFinds = () => Object.keys(FINDS).filter(f => has(f)).map(f => FINDS[f][0] + (has(f) > 1 ? ' x' + has(f) : '')).join(',  ');
 const deeper = () => ({ ...LEVELS[save.level], charges: LEVELS[save.level].charges + has('cell'), notice: LEVELS[save.level].notice * Math.min(1 + .06 * (floor - 1), 1.6) * .85 ** has('cloth'), chase: LEVELS[save.level].chase * Math.min(1 + .01 * (floor - 1), 1.1) });
-let deep = null, floor = 1, lives = 0, over = false;      // the endless descent
+let day = 0, metDrop = false, deep = null, floor = 1, lives = 0, over = false;      // the endless descent
 const L = () => deep ? deeper() : LEVELS[save.level];
 
 // ------------------------------------------------------------ scene
@@ -527,18 +527,20 @@ function light(dark = 1) {
   const look = act().look, fx = FX.level > 0; LAMP = 4300 * look.lamps; dome.intensity = dark * DOME * mix(1, look.haze, .55) * (fx ? 1.7 : 1); sky.intensity = dark * SKY * mix(1, look.haze, .7) * (fx ? 3 : 1);
 }
 /** Joins stretches of the City into a floor. Deeper floors are longer, and their enemies notice and run faster. */
+/** Random numbers. In the descent of the day they are the same for everyone on that day. */
+const today = () => Math.floor(Date.now() / 864e5), dice = salt => day ? seeded(Math.imul(day * 1009 + floor * 31 + salt, 2654435761) >>> 0) : Math.random;
 function makeFloor() {
-  const any = a => a[Math.random() * a.length | 0], mixUp = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const roll = dice(0), any = a => a[roll() * a.length | 0], mixUp = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = roll() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const parts = mixUp(DEEP.Part), n = Math.min(3 + (floor >> 1), 7), map = [...DEEP.Start[0]];
   for (let i = 0; i < n; i++) { map.push(...parts[i]); if (i === 1 && floor % 4 === 0) map.push(...DEEP.Hunt[0]); if (i % 2 === 1 || n < 4) map.push(...any(DEEP.Shelter)); }
   return { name: 'Floor ' + floor, intro: floor > 1 ? 'Further down. It is not smaller here.' : 'Nobody has drawn this floor.', outro: 'There is another floor below.', partner: 'None', partnerLine: '', fromStart: false, dies: false, scan: false,
     people: mixUp(ACTS.flatMap(a => a.people).filter(q => q[1] === 'GENE: ABSENT')), records: [], shots: [], hazard: ['None', 'Wind', 'Dark', 'Tide'][(floor - 1) % 4], look: any(ACTS).look, map: [...map, ...DEEP.End[0]] };
 }
-function descend(first) { if (first) { floor = 1; lives = 3 + extraLives(); over = false; held = {}; } deep = makeFloor(); startAct(ACTS.length); }
+function descend(first, daily) { if (first) { day = daily ? today() : 0; floor = 1; lives = 3 + (day ? 0 : extraLives()); over = false; held = {}; } deep = makeFloor(); startAct(ACTS.length); }
 function buildAct(i) {
   if (i < ACTS.length) deep = null;
   units.forEach(u => u.gone()); units = []; people.forEach(q => q.fig.root.node.removeFromParent()); people = []; partner?.gone(); partner = null; city?.dispose();
-  actNo = clamp(i, 0, ACTS.length - 1); city = new City(act(), scene, sound); hatch();
+  actNo = clamp(i, 0, ACTS.length - 1); city = new City(act(), scene, sound); city.drops = (deep || actNo > 1) && act().hazard === 'None'; hatch();
   const look = act().look; scene.fog.color.copy(FOG_BASE).multiplyScalar(look.haze); scene.background.copy(scene.fog.color); scene.fog.density = FOG_DENSE * look.thick;
   light(); FX.u.fxWet.value = look.wet; puffs.length = 0; hot = 0; while (ashes.length) clearAsh(0); if (pipe) { pipe.envAt = null; pipe.last.clear(); }
   startSpot = city.point('S', V()); rests = city.find('H').map(c => city.pos(...c)); edgeSpot = city.point('E', startSpot);
@@ -565,7 +567,7 @@ const MARKS = ['Unseen', 'No shot wasted', 'Never lost'], listMarks = bits => MA
 /** Every twelve marks give one more life in the endless descent. */
 const countMarks = i => MARKS.filter((_, k) => save.marks[i] >> k & 1).length, extraLives = () => Math.floor(ACTS.reduce((n, _, i) => n + countMarks(i), 0) / 12);
 function closeAct() {
-  if (deep) { save.deepest = Math.max(save.deepest | 0, floor); lives = Math.min(lives + 1, 5 + extraLives() + 2 * has('heart')); result = `Floor ${floor} in ${short(tale.secs)}.  Lives ${lives}.`; floor++; phase = 'done'; phaseT = 0; sound.play('rest', .7); sound.speak(deep.outro); line = ''; return write(); }
+  if (deep) { save.deepest = Math.max(save.deepest | 0, floor); if (day) { save.dayFloor = save.day === day ? Math.max(save.dayFloor | 0, floor) : floor; save.day = day; } lives = Math.min(lives + 1, 5 + (day ? 0 : extraLives()) + 2 * has('heart')); result = `Floor ${floor} in ${short(tale.secs)}.  Lives ${lives}.`; floor++; phase = 'done'; phaseT = 0; sound.play('rest', .7); sound.speak(deep.outro); line = ''; return write(); }
   result = `Caught or lost ${tale.deaths.length} times.  Shots ${tale.shots}.  Records ${countRecords(actNo)} of ${act().records.length}.`;
   if (tale.whole) { const best = save.best[actNo] || 1e9, faster = tale.secs < best; save.best[actNo] = Math.min(best, tale.secs); const bits = (tale.chases ? 0 : 1) | (tale.waste ? 0 : 2) | (tale.deaths.length ? 0 : 4); save.marks[actNo] |= bits; if (bits) result += `  Marks: ${listMarks(bits)}.`; result = short(tale.secs) + (faster ? ', your best.  ' : '.  ') + result; }
   phase = actNo + 1 < ACTS.length ? 'done' : 'ended'; phaseT = 0; sound.play('rest', .7); say(act().outro, 9); line = '';
@@ -633,6 +635,7 @@ function tickAct(dt) {
   else if (dist2(at, nearRest()) < 350) prompt = 'rest';
   else if (act().scan && edge < 900) prompt = TOUCH ? 'Scan' : keyName('scan') + '  scan';
   else if (!act().scan && edge < 300) { if (city.switches(false)) prompt = 'Shut. Switches left behind: ' + city.switches(false); else if (partner && !partner.dead && (!partner.joined || dist2(partner.p, at) > 1000)) prompt = 'Not alone.'; else finishAct(); }
+  if (!metDrop && city.drop > .5) { metDrop = true; say('The power drops. They see less until it returns.', 4.5); }
   if (!prompt && city.hz.soon && city.hz.n < 3) prompt = { Wind: 'Wind. Get behind a wall, or sneak to hold on', Tide: 'The water is rising. Slow and loud, but sneak and it hides you', Dark: 'The lamps are failing. They will see less and hear more' }[act().hazard];
   takeFinds(); teach(dt);
   if (reinforceT > 0 && (reinforceT -= dt) <= 0 && units.filter(u => dist2(u.p, at) < NEAR).length < 12) {
@@ -704,7 +707,7 @@ function mark(p) { const [r, c] = city.cellAt(p); for (let x = -2; x <= 2; x++) 
 const pct = v => v + ' / 10', DETAIL = ['Low', 'Medium', 'High', 'Ultra'];
 const step = (k, a, b) => d => { save[k] = clamp(save[k] + d, a, b); applySettings(); write(); };
 const PAGES = {
-  main: () => [save.has && ['Continue', () => startAct(save.act, save.rest), 'Act ' + (save.act + 1)], ['New game', () => playFilm(() => startAct(0))], ['Watch the film', () => playFilm(toTitle)], ['Acts', () => open('acts')], ['Records', () => open('records')], save.high > 0 && ['Endless descent', () => descend(true), save.deepest ? 'Deepest floor ' + save.deepest : ''], ['Difficulty', null, LEVELS[save.level].name, step('level', 0, 2)], ['Settings', () => open('settings')], ['Controls', () => open('controls')], log.length && ['Playtest report', () => open('report')], ['Credits', () => open('credits')]],
+  main: () => [save.has && ['Continue', () => startAct(save.act, save.rest), 'Act ' + (save.act + 1)], ['New game', () => playFilm(() => startAct(0))], ['Watch the film', () => playFilm(toTitle)], ['Acts', () => open('acts')], ['Records', () => open('records')], save.high > 0 && ['Endless descent', () => descend(true), save.deepest ? 'Deepest floor ' + save.deepest : ''], save.high > 0 && ['Descent of the day', () => descend(true, true), save.day === today() ? 'Floor ' + save.dayFloor : 'Same for everyone'], ['Difficulty', null, LEVELS[save.level].name, step('level', 0, 2)], ['Settings', () => open('settings')], ['Controls', () => open('controls')], log.length && ['Playtest report', () => open('report')], ['Credits', () => open('credits')]],
   credits: () => [['Back', back]],
   records: () => [['Back', back]],
   pause: () => [['Resume', pause], phase === 'playing' && !TOUCH && ['Photo mode', startPhoto], !deep && ['Return to checkpoint', () => { pause(); if (scene3) endScene(); toCheckpoint(); fade = 1; }], ['Settings', () => open('settings')], ['Controls', () => open('controls')], ['Title screen', toTitle]],
@@ -861,7 +864,7 @@ const quat = new THREE.Quaternion(), hand = new THREE.Vector3(), FWD = new THREE
 /** Does not draw people that the fog hides completely. Enemies hide themselves, in Unit.tick. */
 function cullBodies() {
   const far = 2.4 / scene.fog.density + 300, show = (node, p) => { node.visible = dist2(p, camUE) < far; };
-  for (const q of people) show(q.fig.root.node, q.p); if (partner) show(partner.fig.root.node, partner.p);
+  for (const q of people) show(q.fig.root.node, q.p); if (partner) { show(partner.fig.root.node, partner.p); if (phase === 'playing' && !photo && dist2(partner.p, camUE) < 130) partner.fig.root.node.visible = false; }      // never stands in front of the camera
 }
 function drawPlayer(dt) {
   const aim = P.charge > 0 || P.beamT > 0 ? 1 : 0, speed = phase === 'title' || scene3 ? 0 : Math.hypot(P.v.x, P.v.y);
@@ -879,7 +882,7 @@ function drawPlayer(dt) {
   flash.intensity = light;
 }
 function drawLamps() {
-  const dim = city.dim; if (act().hazard === 'Dark' && (dim < 1 || drawLamps.was < 1)) light(mix(.3, 1, dim)); drawLamps.was = dim;
+  const dim = city.dim; if ((act().hazard === 'Dark' || city.drops) && (dim < 1 || drawLamps.was < 1)) light(mix(.3, 1, dim)); drawLamps.was = dim;
   const near = [...city.lamps.filter(l => l.home || dim > .05), ...(city.fires || []).slice(0, 4), ...(mason?.light.dimmed ? [mason.light] : []), ...(porter?.light.dimmed ? [porter.light] : [])].sort((a, b) => dist2(a, P.p) - dist2(b, P.p));
   pool.forEach((l, i) => { const p = near[i], d = p ? dist2(p, P.p) : 1e9; l.intensity = p ? LAMP * (p.home ? p.dimmed || 1 : dim) * clamp((7500 - d) / 2500, 0, 1) : 0; if (p) l.position.copy(toThree(p)); });
 }

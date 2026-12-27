@@ -1,10 +1,11 @@
 #include "Partner.h"
 #include "CityGameMode.h"
 #include "CityGenerator.h"
-#include "Wanderer.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SceneComponent.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
+#include "Wanderer.h"
 
 namespace
 {
@@ -142,6 +143,9 @@ void APartner::Tick(float DeltaSeconds)
 		Figure.Sit(DeltaSeconds);
 		return;
 	}
+	// Never stands in front of the camera.
+	const AWanderer* Seen = Cast<AWanderer>(UGameplayStatics::GetPlayerPawn(this, 0));
+	SetActorHiddenInGame(Mode->IsPlaying() && Seen && FVector::Dist2D(Seen->GetCameraSpot(), GetActorLocation()) < 130.f);
 	if (!Mode->IsPlaying())
 	{
 		LastSpeed = 0.f;

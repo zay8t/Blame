@@ -1,13 +1,13 @@
 #include "Wanderer.h"
+#include "Camera/CameraComponent.h"
 #include "CityAudio.h"
 #include "CityGameMode.h"
 #include "CityGenerator.h"
-#include "SafeguardUnit.h"
-#include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
 #include "Components/LineBatchComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -16,6 +16,7 @@
 #include "GameFramework/Controller.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "SafeguardUnit.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -180,6 +181,11 @@ void AWanderer::SetLook(int32 Sensitivity, bool bInvert)
 {
 	LookSpeed = 0.2f + 0.16f * Sensitivity;   // 5 gives 1.0
 	LookPitch = bInvert ? -1.f : 1.f;
+}
+
+FVector AWanderer::GetCameraSpot() const
+{
+	return Eye->GetComponentLocation();
 }
 
 bool AWanderer::IsOnGround() const

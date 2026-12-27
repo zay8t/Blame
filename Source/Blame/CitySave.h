@@ -23,6 +23,9 @@ public:
 	UPROPERTY() TArray<int32> Marks;
 	/** The furthest floor finished in the endless descent. */
 	UPROPERTY() int32 DeepestFloor = 0;
+	/** The descent of the day: the last day played, in days since 1970, and the furthest floor finished on it. */
+	UPROPERTY() int32 Day = 0;
+	UPROPERTY() int32 DayFloor = 0;
 
 	// Settings run from 0 to 10, except Quality (0 low to 3 epic).
 	UPROPERTY() int32 Volume = 8;

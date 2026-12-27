@@ -14,6 +14,8 @@ What was built, what is next, and what nobody has tested. New content is origina
 - The browser version draws about 1 million triangles a frame, down from 2.5 to 2.8 million, by leaving out towers and people that the fog hides. The picture is the same.
 - The porter: a giant that walks over the City from act 4 on. Its footfalls hide footsteps about half the time while it passes. In Unreal the fog may hide its body, so look at it there.
 - Marks for clean runs of an act: Unseen, No shot wasted, Never lost. Twelve marks give one life in the endless descent. Balance not played by a person.
+- Unreal check: added headers that Mason, Moth, Porter and others used without including, compared every member and local name with those of Unreal's own classes (no clashes), and moved the import marker to `made-10.txt` so a project that already ran `Prepare.bat` imports the newer models.
+- The power drops now and then from act 3 on, and the descent of the day. The partner no longer blocks the camera.
 
 ## Next
 1. New ways to use the City: more to find, more to do on the way.

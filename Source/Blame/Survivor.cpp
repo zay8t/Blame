@@ -1,4 +1,5 @@
 #include "Survivor.h"
+#include "Components/SceneComponent.h"
 
 ASurvivor::ASurvivor()
 {

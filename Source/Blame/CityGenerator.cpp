@@ -1,12 +1,12 @@
 #include "CityGenerator.h"
 #include "CityAudio.h"
 #include "CityLook.h"
-#include "SafeguardUnit.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/PostProcessComponent.h"
+#include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/StaticMesh.h"
@@ -15,6 +15,7 @@
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "SafeguardUnit.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -670,22 +671,50 @@ void ACityGenerator::TickHazard(float DeltaSeconds)
 	{
 		// The lamps where people live stay on.
 		const float Want = bHazardComing ? (FMath::FRand() < 0.25f ? 0.25f : 1.f) : 1.f - HazardLevel;
-		if (FMath::Abs(Want - LampScale) > 0.02f)
+		ScaleLamps(Want);
+	}
+}
+
+void ACityGenerator::ScaleLamps(float Want)
+{
+	if (FMath::Abs(Want - LampScale) <= 0.02f)
+	{
+		return;
+	}
+	LampScale = Want;
+	for (int32 i = 0; i < Suns.Num(); ++i)
+	{
+		Suns[i]->SetIntensity(SunPower[i] * FMath::Lerp(0.3f, 1.f, LampScale));
+	}
+	for (UPointLightComponent* Lamp : Lamps)
+	{
+		if (!IsPocket(Lamp->GetRelativeLocation()))
 		{
-			LampScale = Want;
-			for (int32 i = 0; i < Suns.Num(); ++i)
-			{
-				Suns[i]->SetIntensity(SunPower[i] * FMath::Lerp(0.3f, 1.f, LampScale));
-			}
-			for (UPointLightComponent* Lamp : Lamps)
-			{
-				if (!IsPocket(Lamp->GetRelativeLocation()))
-				{
-					Lamp->SetIntensity(LampPower * LampScale);
-				}
-			}
+			Lamp->SetIntensity(LampPower * LampScale);
 		}
 	}
+}
+
+void ACityGenerator::TickPower(float DeltaSeconds)
+{
+	if (!bPowerDrops)
+	{
+		return;
+	}
+	const float Before = DropTime;
+	const float Begins = DropCalm + DropWarning;
+	DropTime += DeltaSeconds;
+	if (Before < DropCalm && DropTime >= DropCalm)
+	{
+		CityAudio::Play2D(GetWorld(), ECitySound::UnitDown, 0.5f);
+	}
+	if (DropTime >= Begins + DropSeconds)
+	{
+		DropTime = FMath::FRandRange(0.f, 35.f);
+	}
+	DropLevel = FMath::Clamp(FMath::Min(DropTime - Begins, Begins + DropSeconds - DropTime) / 1.2f, 0.f, 1.f);
+	const bool bFlickers = DropTime >= DropCalm && DropTime < Begins;
+	ScaleLamps(bFlickers ? (FMath::FRand() < 0.3f ? 0.3f : 1.f) : FMath::Lerp(1.f, 0.25f, DropLevel));
 }
 
 FVector ACityGenerator::GetGust(const FVector& At, bool bLow) const
@@ -718,6 +747,10 @@ float ACityGenerator::GetSightScale(bool bLow) const
 	if (Hazard == EHazard::Dark)
 	{
 		return FMath::Lerp(1.f, 0.42f, HazardLevel);
+	}
+	if (Hazard == EHazard::None)
+	{
+		return FMath::Lerp(1.f, 0.6f, DropLevel);
 	}
 	return Hazard == EHazard::Tide && bLow ? FMath::Lerp(1.f, 0.5f, HazardLevel) : 1.f;
 }
@@ -1918,6 +1951,7 @@ void ACityGenerator::Tick(float DeltaSeconds)
 	TickPuffs(DeltaSeconds);
 	TickAsh(DeltaSeconds);
 	TickHazard(DeltaSeconds);
+	TickPower(DeltaSeconds);
 	TickVents(DeltaSeconds);
 	// When the last switch is thrown the builders stop. All but one.
 	const bool bStill = IsStill();

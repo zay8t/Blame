@@ -2,13 +2,15 @@
 #include "CityAudio.h"
 #include "CityGameMode.h"
 #include "CityGenerator.h"
-#include "Partner.h"
-#include "Wanderer.h"
 #include "Components/LineBatchComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SceneComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Partner.h"
+#include "Wanderer.h"
 
 namespace
 {

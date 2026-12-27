@@ -31,7 +31,7 @@ enum class EMenuItem : uint8
 	Continue, NewGame, Acts, Settings, Controls, Quit,
 	Resume, Retry, ToTitle,
 	Volume, Sensitivity, InvertY, Brightness, Quality, Fullscreen,
-	Voices, Music, Credits, Records, Descend, Difficulty, Rebind, ResetKeys,
+	Voices, Music, Credits, Records, Descend, Daily, Difficulty, Rebind, ResetKeys,
 	PlayAct, Film, Photo, Find, Back
 };
 
@@ -202,6 +202,11 @@ private:
 
 	// The endless descent. DeepAct points into the arrays below it.
 	void MakeFloor();
+	void BeginDescent(bool bOfTheDay);
+	/** In the descent of the day, makes the next random choices the same for everyone on that day. Salt keeps the uses apart. */
+	void SeedForDay(int32 Salt) const;
+	void EndSeed() const;
+	static int32 Today();
 	void EndDescent();
 	void OfferFinds();
 	void TakeFind(int32 Find);
@@ -213,6 +218,8 @@ private:
 	TArray<const TCHAR*> DeepLines;
 	TArray<CityActs::FPerson> DeepPeople;
 	int32 Floor = 1;
+	int32 DescentDay = 0;      // 0 in the ordinary endless descent
+	bool bMetDrop = false;
 	int32 Lives = 0;
 	bool bDescentOver = false;
 

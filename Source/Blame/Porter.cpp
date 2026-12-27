@@ -5,7 +5,9 @@
 #include "CityGenerator.h"
 #include "CityLook.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Wanderer.h"
 

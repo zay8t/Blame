@@ -47,7 +47,7 @@ const glowBar = (w, h) => { const m = new THREE.Mesh(SHAPES.cube, new THREE.Mesh
 let scaleNow = 1, pipe = null;
 /** High and Ultra detail use effects.js. If the graphics card cannot, the game falls back to Medium. */
 function setEffects() {
-  const want = Math.max(0, save.detail - 1), was = FX.level;
+  City.plain = !save.detail; const want = Math.max(0, save.detail - 1), was = FX.level;
   try { if (want && !pipe) { if (!gl.capabilities.isWebGL2 || !gl.extensions.has('EXT_color_buffer_float')) throw 0; pipe = new FX.Pipeline(gl, scene, cam, suns); } FX.level = want; } catch { FX.level = 0; save.detail = Math.min(save.detail, 1); }
   gl.shadowMap.enabled = !!FX.level; gl.shadowMap.type = THREE.PCFSoftShadowMap; suns.set(!!FX.level);
   if (!!was !== !!FX.level) { Unit.safeguard = Unit.silicon = Unit.sentry = Unit.listener = Moth.skin = null; if (city) { city.restyle(); light(); if (phase === 'title') { buildAct(actNo); title(); } } }

@@ -24,6 +24,13 @@ def add_shape(bm, s, fine=True):
             if not fine and r < 2.6:
                 continue
             bmesh.ops.create_uvsphere(bm, u_segments=20 if fine else 9, v_segments=12 if fine else 6, radius=r, matrix=Matrix.Translation(p))
+    elif s[0] == 'open':       # a plain block without some of its sides, given as (axis, -1 or 1)
+        t = bmesh.new(); bmesh.ops.create_cube(t, size=1, matrix=Matrix.LocRotScale(s[1], None, s[2])); t.normal_update()
+        bmesh.ops.delete(t, geom=[f for f in t.faces if any(f.normal[a] * d > .9 for a, d in s[3])], context='FACES')
+        m = bpy.data.meshes.new('t'); t.to_mesh(m); t.free(); bm.from_mesh(m); bpy.data.meshes.remove(m)
+    elif s[0] == 'plain':
+        a, b, ra, rb = s[1:]
+        bmesh.ops.create_cone(bm, cap_ends=max(ra, rb) > 12, segments=4 if max(ra, rb) < 8 else 6 if max(ra, rb) < 24 else 8, radius1=ra, radius2=rb, depth=(b - a).length, matrix=Matrix.LocRotScale((a + b) / 2, (b - a).to_track_quat('Z', 'Y'), None))
     elif s[0] == 'tube':
         a, b, ra, rb = s[1:]
         bmesh.ops.create_cone(bm, cap_ends=True, segments=5 if max(ra, rb) < 4 else 6 if max(ra, rb) < 6 else 12 if max(ra, rb) < 24 else 16, radius1=ra, radius2=rb, depth=(b - a).length, matrix=Matrix.LocRotScale((a + b) / 2, (b - a).to_track_quat('Z', 'Y'), None))
@@ -78,8 +85,46 @@ def crease(o, amount, stretch):
         ridge = 1 - abs(noise.noise(p * .16 + Vector((3.1, 7.7, 1.3)))) * 2.2
         v.co += n * amount * (ridge - .5 + .4 * noise.noise(p * .5))
 
+def plainer(shapes):
+    """The same shapes for far away: no bevels, no bolts, and six sides to a tube."""
+    out = []
+    for s in shapes:
+        if s[0] == 'block':
+            if max(s[2]) > 9: out.append((*s[:4], 0))
+        elif s[0] in ('limb', 'tube'): out.append(('plain', *s[1:]))
+        else: out.append(s)
+    return out
+
+def distant(shapes):
+    """A tower for far away: the sides that nobody can see are gone, and so are its thinnest ribs."""
+    boxes, out = [s for s in shapes if s[0] == 'block'], []
+    def hidden(s, a, d):
+        # A small piece counts as covered if the middle of its side is, a large one only if the corners are too.
+        u, v = [i for i in range(3) if i != a]; big = min(s[2][u], s[2][v]) > 400; at = Vector(s[1]); at[a] += d * s[2][a] / 2; spots = [at]
+        if big:
+            for i in (-1, 1):
+                for j in (-1, 1): q = at.copy(); q[u] += i * s[2][u] / 2; q[v] += j * s[2][v] / 2; spots.append(q)
+        return any(b is not s and all(all(abs(q[i] - b[1][i]) <= b[2][i] / 2 + (.5 if i == a else 0 if big else -1) for i in range(3)) for q in spots) for b in boxes)
+    for s in boxes:
+        small = sorted(s[2]); band, rib = s[2].z <= 22, s[2].z > 200 and small[1] < 90
+        if band and s[2].z > 20 or rib and small[0] < 28: continue
+        out.append(('open', s[1], s[2], [(a, d) for a in range(3) for d in (-1, 1) if a == 2 and (band or rib) or hidden(s, a, d)]))
+    return out + [('plain', *s[1:]) for s in shapes if s[0] == 'tube']
+
+def panes(shapes):
+    """Lit windows as single flat sheets. The browser draws both of their sides."""
+    out = []
+    for s in shapes:
+        a = 0 if s[2].x == 8 else 1; d = 1 if s[1][a] > 0 else -1; out.append(('open', s[1], s[2], [(i, k) for i in range(3) for k in (-1, 1) if (i, k) != (a, d)]))
+    return out
+
+FAR = ('face_', 'high_', 'edge_', 'truss_')      # wall pieces, which the browser draws by the hundred
+
 def build(name, shapes):
-    """Hard-edged pieces: bevelled blocks and tubes, kept as they are."""
+    """Hard-edged pieces: bevelled blocks and tubes, kept as they are. Wall pieces also get a plain copy, name_far, for the browser."""
+    if name.startswith(FAR) and not name.endswith(('_glow', '_far')): build(name + '_far', plainer(shapes))
+    if name in ('mega_tower', 'mega_stack'): build(name + '_far', distant(shapes))
+    if name in ('mega_tower_glow', 'mega_stack_glow'): build(name + '_far', panes(shapes))
     bm = bmesh.new()
     for s in shapes:
         add_shape(bm, s, fine=False)

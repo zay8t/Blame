@@ -198,7 +198,7 @@ def export_only(skip=(), fbx=True):
     with open(os.path.join(OUT, 'models.json'), 'w') as f:
         json.dump({'bodies': BODIES, 'parts': packed}, f, separators=(',', ':'))
     for o in parts:
-        if o.name in skip or not fbx:
+        if o.name in skip or not fbx or o.name.endswith('_far'):      # only the browser uses these
             continue
         c = o.copy(); c.data = o.data.copy(); bpy.context.scene.collection.objects.link(c)
         # Unreal mirrors y and multiplies metres by 100 when it imports.

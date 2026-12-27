@@ -95,6 +95,9 @@ void ACityGenerator::Build(const CityActs::FAct& Act)
 		UMaterialInstanceDynamic* Shade = CityLook::Paint(this, Surface, FLinearColor(Grey * 0.96f, Grey, Grey * 1.05f));
 		Shade->SetScalarParameterValue(TEXT("Wet"), Act.Look.Wet);
 		Shades.Add(Shade);
+		// The Capitol's walls have windows drawn on them. Its pipes and ledges must not.
+		const bool bPlain = Surface == CityLook::ESurface::Panel;
+		Trims.Add(bPlain ? CityLook::Paint(this, CityLook::ESurface::Concrete, FLinearColor(Grey * 0.96f, Grey, Grey * 1.05f)) : Shade);
 	}
 
 	Cells.SetNum(Rows * CityActs::Width);
@@ -1226,7 +1229,7 @@ FCityPiece ACityGenerator::AddCladding(const FString& Name, int32 Shade, const F
 	const FString Key = FString::Printf(TEXT("%s|%d|%d|%d"), *Name, Shade, Row, Col);
 	const bool bNew = !BatchNames.Find(Key);
 	const bool bShadow = Name == TEXT("high_ledge") || Name == TEXT("high_boxes") || Name == TEXT("high_mains") || Name == TEXT("truss_piece");
-	const FCityPiece Piece = AddToBatch(Key, Mesh, bLit ? GetWindowSkin() : Shades[Shade].Get(), false, bShadow, Where);
+	const FCityPiece Piece = AddToBatch(Key, Mesh, bLit ? GetWindowSkin() : Trims[Shade].Get(), false, bShadow, Where);
 	if (bNew)
 	{
 		UInstancedStaticMeshComponent* Drawn = Batches[Piece.Batch].Mesh;

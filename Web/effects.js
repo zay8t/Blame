@@ -53,7 +53,11 @@ vec2 fxParallax(sampler2D t, vec2 p, vec3 v, float depth) {
 }`;
 FX.worldColour = `
 vec3 u = wp / 800., a = abs(wn); vec3 T = a.x > .5 ? vec3(0., 0., 1.) : vec3(1., 0., 0.), B = a.y > .5 ? vec3(0., 0., 1.) : vec3(0., 1., 0.);
-vec2 p = a.y > .5 ? u.xz : (a.x > .5 ? u.zy : u.xy); vec3 toEye = cameraPosition - wp; float far = length(toEye); toEye /= far; bool flat_ = a.y > .5;
+vec2 p = a.y > .5 ? u.xz : (a.x > .5 ? u.zy : u.xy);
+#ifdef FX_PLINTH
+if (a.y < .5 && wp.y > 0. && wp.y < 200.) p.y = (175. + wp.y * .35) / 800.;      // no windows along the ground
+#endif
+vec3 toEye = cameraPosition - wp; float far = length(toEye); toEye /= far; bool flat_ = a.y > .5;
 float near = 1. - smoothstep(1500., 2600., far); fxPool = 0.; fxSlope = vec2(0.);
 if (near > 0.) { vec3 v = vec3(dot(toEye, T), dot(toEye, B), abs(dot(toEye, wn))); p = flat_ ? fxParallax(tex, p, v, .006 * near) : fxParallax(side, p, v, .014 * near); }
 vec3 g = flat_ ? texture2D(tex, p).rgb : texture2D(side, p).rgb;

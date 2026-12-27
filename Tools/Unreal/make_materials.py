@@ -142,7 +142,7 @@ ART = os.path.dirname(SOURCE)
 SURFACE = """
 float3 U = P / 800.0; float3 A = abs(N); bool Flat = A.z > 0.5;
 float3 TX = (!Flat && A.x > 0.5) ? float3(0, 1, 0) : float3(1, 0, 0); float3 BX = Flat ? float3(0, 1, 0) : float3(0, 0, 1);
-float2 UV = Flat ? U.xy : (A.x > 0.5 ? U.yz : U.xz); float2 DX = ddx(UV), DY = ddy(UV);
+float2 UV = Flat ? U.xy : (A.x > 0.5 ? U.yz : U.xz); float2 DX = ddx(UV), DY = ddy(UV); PLINTH
 float3 E = float3(dot(V, TX), dot(V, BX), abs(dot(V, N)));
 float Depth = (Flat ? 0.006 : 0.014) * smoothstep(0.04, 0.45, E.z) * (1.0 - smoothstep(1500.0, 2600.0, Dist));
 float2 Step = -E.xy / max(E.z, 0.22) * Depth / 16.0; float Layer = 1.0, H = 0.0, Before = 0.0;
@@ -310,7 +310,9 @@ def stone(name, texture, floor, scan, floor_scan):
     world, normal, view, time = m.world(), m.add(unreal.MaterialExpressionVertexNormalWS), m.add(unreal.MaterialExpressionCameraVectorWS), m.add(unreal.MaterialExpressionTime)
     side, ground = m.picture(texture), m.picture(floor)
     scans = dict(SideScan=m.picture(scan or grain), FloorScan=m.picture(floor_scan or grain))
-    surface = m.code(SURFACE, 4, P=world, N=normal, V=view, Dist=m.add(unreal.MaterialExpressionPixelDepth), Side=side, Floor=ground, Wet=m.scalar("Wet", 0.4), **scans)
+    # The Capitol's windows start two metres up, so its ground and low cover are plain. The picture is upside down here compared with the browser.
+    plinth = "if (!Flat && P.z > 0.0 && P.z < 200.0) UV.y = (155.0 + P.z * 0.35) / 800.0;" if name == "M_Panel" else ""
+    surface = m.code(SURFACE.replace("PLINTH", plinth), 4, P=world, N=normal, V=view, Dist=m.add(unreal.MaterialExpressionPixelDepth), Side=side, Floor=ground, Wet=m.scalar("Wet", 0.4), **scans)
     far = unreal.LinearColor(0.0, 0.0, -100.0, 0.0)
     bumps = m.code(BUMPS, 3, S=surface, P=world, N=normal, Side=side, Floor=ground, Time=time, D0=m.four("Drop0", far), D1=m.four("Drop1", far), D2=m.four("Drop2", far), D3=m.four("Drop3", far), **scans)
     water = m.pick(surface, "a")
@@ -453,5 +455,5 @@ import_folder("Voices", ".wav", "V_")
 import_folder("Sounds", ".wav", "S_")
 import_folder("Music", ".wav", "T_")
 # Prepare.bat looks for this file, so it runs again when the number changes.
-with open(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "City", "made-11.txt"), "w") as mark:
+with open(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "City", "made-12.txt"), "w") as mark:
     mark.write("Made by Tools/Unreal/make_materials.py")

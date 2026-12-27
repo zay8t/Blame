@@ -30,7 +30,7 @@ for (const k in TEXTURES) {
 function worldMaterial(walls, skin = false) {      // skin: pieces that are turned to face the street and carry their own shade
   const m = new THREE.MeshLambertMaterial({ color: 0xffffff }), facing = skin ? 'wn=normalize(mat3(instanceMatrix)*normal);' : 'wn=normal;'; if (skin) shaded(m);
   if (FX.level) {
-    m.defines = { FX_FLOOR: 1 };
+    m.defines = { FX_FLOOR: 1 }; if (walls === 'panel') m.defines.FX_PLINTH = 1;
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, FX.u, { tex: { value: Tex.concrete }, side: { value: Tex[walls] }, texFine: { value: Tex.concreteScan || Tex.grain }, sideFine: { value: Tex[walls + 'Scan'] || Tex.grain } });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + FX.worldVertex).replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 q=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nq=instanceMatrix*q;\n#endif\nwp=(modelMatrix*q).xyz;' + facing);
@@ -38,19 +38,36 @@ function worldMaterial(walls, skin = false) {      // skin: pieces that are turn
     };
     m.customProgramCacheKey = () => 'fx' + walls + skin; return m;
   }
-  m.customProgramCacheKey = () => 'plain' + walls + skin;
+  m.customProgramCacheKey = () => 'plain' + walls + skin; const plinth = walls === 'panel' ? 'if(a.y<.5&&wp.y>0.&&wp.y<200.)u.y=(175.+wp.y*.35)/800.;' : '';
   m.onBeforeCompile = s => {
     s.uniforms.tex = { value: Tex.concrete }; s.uniforms.side = { value: Tex[walls] };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 wp;varying vec3 wn;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 q=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nq=instanceMatrix*q;\n#endif\nwp=(modelMatrix*q).xyz;' + facing);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tex;uniform sampler2D side;varying vec3 wp;varying vec3 wn;')
-      .replace('#include <map_fragment>', `vec3 u=wp/800.;vec3 a=abs(wn);
+      .replace('#include <map_fragment>', `vec3 u=wp/800.;vec3 a=abs(wn);${plinth}
 vec3 g=a.y>.5?texture2D(tex,u.xz).rgb:(a.x>.5?texture2D(side,u.zy).rgb:texture2D(side,u.xy).rgb);
 diffuseColor.rgb*=g*2.3;
 if(a.y<.5)diffuseColor.rgb*=mix(.55,1.,smoothstep(0.,320.,abs(wp.y)));`);
   };
   return m;
 }
+/** Fire from the floor vents: tongues that climb, split and thin out, on a sheet that turns to face the camera. */
+const flameMat = () => new THREE.ShaderMaterial({
+  uniforms: { time: { value: 0 } }, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  vertexShader: `varying vec2 f; varying float seed;
+void main() { vec3 at = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz, to = cameraPosition - at; vec3 side = normalize(vec3(to.z, 0., -to.x));
+  f = uv; seed = fract(dot(at.xz, vec2(.0137, .0071))) * 40.; gl_Position = projectionMatrix * viewMatrix * vec4(at + side * position.x * instanceMatrix[0][0] + vec3(0., position.y * instanceMatrix[1][1], 0.), 1.); }`,
+  fragmentShader: `uniform float time; varying vec2 f; varying float seed;
+float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float n(vec2 p) { vec2 i = floor(p), q = fract(p); q = q * q * (3. - 2. * q); return mix(mix(h(i), h(i + vec2(1., 0.)), q.x), mix(h(i + vec2(0., 1.)), h(i + 1.), q.x), q.y); }
+void main() {
+  float t = mod(time, 300.), y = f.y; vec2 p = vec2(f.x * 4. + seed, y * 5. - t * 3.4); float a = n(p) * .6 + n(p * 2.3 + 7.) * .4;
+  float x = (f.x - .5) * 2. + (a - .5) * 1.1 * y, wide = mix(.5, .16, y) + .12 * sin(y * 9. - t * 11. + seed);
+  float body = smoothstep(wide + .3, wide * .3, abs(x)) * smoothstep(1., .35, y + a * .55) * smoothstep(0., .05, y);
+  float core = body * body * smoothstep(.75, .1, y); gl_FragColor = vec4((vec3(.27, .3, .33) * body * smoothstep(.2, .75, a) + vec3(.2, .21, .21) * core * smoothstep(.3, .7, a)) * .8, 1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}` });
 const bumps = (t, n) => FX.level ? { bumpMap: t, bumpScale: n } : {};
 const clothMat = grey => new THREE.MeshLambertMaterial({ map: Tex.cloth, ...bumps(Tex.cloth, 2.2), color: new THREE.Color(grey, grey * 1.02, grey * 1.06) });
 const metalMat = grey => new THREE.MeshPhongMaterial({ map: Tex.metal, ...bumps(Tex.metal, 1.6), color: new THREE.Color(grey, grey * 1.02, grey * 1.06), specular: 0x4a5056, shininess: 34 });
@@ -389,7 +406,7 @@ class City {
     }
     const vents = this.find('v'); if (!vents.length) return;
     put1(new THREE.InstancedMesh(part('vent_grate'), metalMat(.24), vents.length), vents.map(c => new THREE.Matrix4().setPosition(toThree(this.pos(...c)))));
-    this.jets = new THREE.InstancedMesh(City.jetShape(), new THREE.MeshBasicMaterial({ map: City.jetMap(), color: 0xdfe9f2, transparent: true, opacity: .75, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }), VENT.jets * 2); this.jets.frustumCulled = false; this.jets.count = 0; this.group.add(this.jets); this.fires = [];
+    this.jets = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), City.flame ||= flameMat(), VENT.jets); this.jets.frustumCulled = false; this.jets.count = 0; this.group.add(this.jets); this.fires = [];
   }
   /** 0 while the vent on this tile is firing. A large number if there is no vent. */
   toFire(r, c) { const d = this.get(r, c); return d?.m === 'v' && !d.gone ? Math.max(0, VENT.fires - (this.ventT + (r * 7 + c * 3) % 5 * 1.4) % VENT.period) : 1000; }
@@ -428,27 +445,16 @@ class City {
     if (!this.jets) return; this.ventT += dt; this.steam -= dt; this.fires.length = 0;
     const [r0, c0] = this.cellAt(near), k = City.tmp ||= new THREE.Matrix4(); let n = 0;
     for (let ring = 0; ring < 16 && n < VENT.jets; ring++) for (let x = -ring; x <= ring; x++) for (let y = -ring; y <= ring; y += Math.abs(x) === ring ? 1 : Math.max(1, 2 * ring)) {
-      const wait = this.toFire(r0 + x, c0 + y); if (wait > VENT.warn || n >= VENT.jets) continue; const fire = wait <= 0, tall = fire ? rand(620, 760) : 70 + 90 * (VENT.warn - wait), wide = fire ? 230 : 60, p = this.pos(r0 + x, c0 + y);
-      for (const s of [1.5, .8]) { k.makeScale(wide * s, tall * (1.2 - s * .2), wide * s).setPosition(p.y, tall * (1.2 - s * .2) / 2, -p.x); this.jets.setMatrixAt(n * 2 + (s < 1 ? 1 : 0), k); } n++;
+      const wait = this.toFire(r0 + x, c0 + y); if (wait > VENT.warn || n >= VENT.jets) continue; const fire = wait <= 0, since = (this.ventT + ((r0 + x) * 7 + (c0 + y) * 3) % 5 * 1.4) % VENT.period - VENT.fires, tall = fire ? 700 * Math.min(1, .35 + since * 3) : 70 + 90 * (VENT.warn - wait), wide = fire ? 300 : 70, p = this.pos(r0 + x, c0 + y);
+      k.makeScale(wide, tall, 1).setPosition(p.y, tall / 2, -p.x); this.jets.setMatrixAt(n++, k);
       if (fire) { this.fires.push(add(p, V(0, 0, 220))); if (ring < 5 && this.steam <= 0) { this.steam = 1; this.sound.at('steam', p, .7, 2600); } }
     }
-    this.jets.count = n * 2; this.jets.instanceMatrix.needsUpdate = true;
+    this.jets.count = n; this.jets.instanceMatrix.needsUpdate = true; City.flame.uniforms.time.value = this.ventT;
   }
   /** Picks up a charge cell or reads a record within reach. Returns its number, or -1. */
   take(p, m) {
     const f = this.finds?.find(f => f.m === m && !f.taken && dist2(f.p, p) < 200 && Math.abs(p.z) < 300); if (!f) return -1;
     f.taken = true; f.s.visible = false; if (m === 'g') f.body.visible = false; return f.i;
-  }
-  /** Three crossed sheets with a soft, streaked picture on them read as a column of steam. */
-  static jetShape() {
-    if (City.jetGeo) return City.jetGeo; const g = new THREE.BufferGeometry(), p = [], u = [], t = [];
-    for (let i = 0; i < 3; i++) { const x = Math.cos(i * Math.PI / 3) / 2, z = Math.sin(i * Math.PI / 3) / 2, n = i * 4; p.push(-x, -.5, -z, x, -.5, z, x, .5, z, -x, .5, -z); u.push(0, 0, 1, 0, 1, 1, 0, 1); t.push(n, n + 1, n + 2, n, n + 2, n + 3); }
-    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(t); return City.jetGeo = g;
-  }
-  static jetMap() {
-    if (City.jetTex) return City.jetTex; const c = document.createElement('canvas'); c.width = 64; c.height = 256; const x = c.getContext('2d'), d = x.createImageData(64, 256), r = seeded(5), s = Array.from({ length: 64 }, () => .75 + .5 * r());
-    for (let j = 0; j < 256; j++) for (let i = 0; i < 64; i++) { const h = 1 - j / 255, w = .3 + .7 * h, e = Math.abs(i / 31.5 - 1) / w, k = Math.max(0, 1 - e * e) ** 2 * (1 - h) ** 1.3 * s[(i + (j >> 5)) % 64] * (.9 + .2 * r()); const o = (j * 64 + i) * 4; d.data[o] = d.data[o + 1] = d.data[o + 2] = 255 * clamp(k, 0, 1); d.data[o + 3] = 255; }
-    x.putImageData(d, 0, 0); return City.jetTex = new THREE.CanvasTexture(c);
   }
   /** A soft, lumpy ball, for clouds. */
   static soot() { return City.sootMap ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); for (let i = 0; i < 40; i++) { const a = i * 2.4, d = 30 * Math.sqrt(i / 40), r = 30 - 12 * i / 40, u = 64 + Math.cos(a) * d, v = 64 + Math.sin(a) * d, g = x.createRadialGradient(u, v, 0, u, v, r), l = 150 + (i * 37 % 100); g.addColorStop(0, `rgba(${l},${l},${l},.3)`); g.addColorStop(1, `rgba(${l},${l},${l},0)`); x.fillStyle = g; x.fillRect(0, 0, 128, 128); } return new THREE.CanvasTexture(c); })(); }
@@ -461,7 +467,7 @@ City.glow();
     s.scale.setScalar(900); s.position.copy(toThree(add(p, V(0, 0, 528)))); s.userData.home = home; this.group.add(s); (this.halos ||= []).push(s);
   }
   /** For the Blender pieces that hang on the walls. */
-  skinMaterial() { return (City.mats ||= {})['skin' + this.act.look.walls + (FX.level ? 1 : 0)] ||= worldMaterial(this.act.look.walls, true); }
+  skinMaterial() { const w = this.act.look.walls === 'panel' ? 'concrete' : this.act.look.walls; return (City.mats ||= {})['skin' + w + (FX.level ? 1 : 0)] ||= worldMaterial(w, true); }      // no windows on pipes
   wallMaterial() { return (City.mats ||= {})[this.act.look.walls + (FX.level ? 1 : 0)] ||= worldMaterial(this.act.look.walls); }
   /** Swaps materials when the detail setting changes. */
   restyle() { for (const m of [this.boxMesh, this.farMesh, this.pipeMesh, ...this.kitMesh]) if (m.userData.stone !== false) m.material = this.wallMaterial(); for (const m of Object.values(this.skins || {})) if (m.userData.skin) m.material = this.skinMaterial(); }

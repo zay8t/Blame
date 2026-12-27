@@ -129,6 +129,8 @@ private:
 	float BeamLife = 0.f;
 	float LookSpeed = 1.f;
 	float LookPitch = 1.f;
+	float CameraLift = 0.f;
+	bool IsOverCover() const;
 	FVector BeamStart = FVector::ZeroVector;
 	FVector BeamEnd = FVector::ZeroVector;
 	bool bSneaking = false;

@@ -124,8 +124,8 @@ def panel():
             if rng.random() < .3:
                 e.rectangle([x + 22, y + 44, x + 106, y + rng.integers(90, 186)], fill=255)
             d.line([x + 64, y + 40, x + 64, y + 190], fill=90, width=4)
-    v *= 1 - 0.72 * np.asarray(im.filter(ImageFilter.GaussianBlur(.8)), float) / 255
-    v += 0.16 * np.asarray(lit.filter(ImageFilter.GaussianBlur(1)), float) / 255
+    v *= 1 - 0.55 * np.asarray(im.filter(ImageFilter.GaussianBlur(.8)), float) / 255
+    v += 0.1 * np.asarray(lit.filter(ImageFilter.GaussianBlur(1)), float) / 255
     return v
 
 def plate():

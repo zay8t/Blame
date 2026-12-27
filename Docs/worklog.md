@@ -19,6 +19,7 @@ What was built, what is next, and what nobody has tested. New content is origina
 - Walls redrawn after the user found them overdone. The swirls of acts 5 and 11 are now straight shallow ribs in plain concrete, and the scratches and blotches are nearly gone everywhere. Keep them calm: `cast()` in `Tools/make_textures.py` is the base. Close up, `T_Grain` is laid over walls instead of a small copy of the same wall. The roots photoscan is no longer used. The import marker is now `made-11.txt`.
 - Echoes: reading a record shows the way to a place to rest. Checked in both versions on 24 records in four acts.
 - Gamepad and vibration in the browser and Android versions. In Unreal, looking with a gamepad now follows the clock, not the frame rate. Tested only with a pretend gamepad.
+- Looked at all twelve acts at phone settings. In acts 2, 8 and 12 the windows no longer appear on pipes, cover blocks and the bottom two metres of walls, and are softer. The browser's vent fires are drawn as flames, not white columns. The camera rises over low cover that would hide the player, in both versions. The import marker is now `made-12.txt`.
 
 ## Next
 1. New ways to use the City: more to find, more to do on the way.

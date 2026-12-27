@@ -234,6 +234,7 @@ private:
 	UPROPERTY() TObjectPtr<UPostProcessComponent> Look;
 	UPROPERTY() TObjectPtr<AExponentialHeightFog> FogActor;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Shades;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Trims;      // for the pieces that hang on walls
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Builders;
 
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> WindowSkin;

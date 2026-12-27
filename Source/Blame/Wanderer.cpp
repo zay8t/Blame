@@ -522,6 +522,8 @@ void AWanderer::Tick(float DeltaSeconds)
 	DrawGlow(DeltaSeconds);
 
 	Boom->TargetArmLength = FMath::FInterpTo(Boom->TargetArmLength, bCharging ? 230.f : 430.f, DeltaSeconds, 5.f);
+	CameraLift = FMath::FInterpTo(CameraLift, IsOverCover() ? 130.f : 0.f, DeltaSeconds, 6.f);
+	Boom->SocketOffset = FVector(0.f, 55.f, 25.f + CameraLift);
 	const float Shake = 7.f * Mode->GetTremor() + 22.f * FMath::Max(0.f, BeamLife);
 	Eye->SetRelativeLocation(FMath::VRand() * FMath::FRand() * Shake);
 
@@ -529,6 +531,26 @@ void AWanderer::Tick(float DeltaSeconds)
 	{
 		Mode->PlayerCaught(ELoss::Fell);
 	}
+}
+
+/** Low cover between the camera and a standing player would hide them, so the camera rises to look over it. */
+bool AWanderer::IsOverCover() const
+{
+	const ACityGenerator* City = Mode ? Mode->GetCity() : nullptr;
+	if (!City || bSneaking)
+	{
+		return false;
+	}
+	const FVector Back = GetControlRotation().Vector() * -1.f;
+	for (float Along = 80.f; Along <= Boom->TargetArmLength; Along += 70.f)
+	{
+		const FCityCell* Cell = City->Find(City->WorldToCell(GetActorLocation() + Back * Along));
+		if (Cell && Cell->bCover)
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 void AWanderer::TickSteps(float DeltaSeconds)

@@ -892,6 +892,8 @@ function endToTitle() { title(); phase = 'title'; open('main'); }
 function title() { if (actNo || deep) buildAct(0); else if (!city) buildAct(0); city.restore(); units.forEach(u => u.gone()); units = []; revive(add(city.pos(9, MID + 3), V(0, 0))); P.yaw = 62; line = ''; fade = 1; }
 
 // ------------------------------------------------------------ drawing
+/** Low cover between the camera and a standing player would hide them, so the camera rises to look over it. */
+function overCover(d) { if (P.sneak) return false; for (let s = 80; s <= P.arm; s += 70) if (city.at(add(P.p, d, -s))?.cover) return true; return false; }
 function tickCamera(dt) {
   const t = performance.now() / 1000; let from, aim;
   if (photo) return photoCamera(dt);
@@ -902,7 +904,7 @@ function tickCamera(dt) {
   }
   const y = P.look.yaw * D2R, q = P.look.pitch * D2R, d = V(Math.cos(y) * Math.cos(q), Math.sin(y) * Math.cos(q), Math.sin(q)), side = V(-Math.sin(y), Math.cos(y));
   const pivot = add(P.p, V(0, 0, P.sneak ? 105 : 158)); camPos = camPos ? V(ease(camPos.x, pivot.x, dt, 14), ease(camPos.y, pivot.y, dt, 14), ease(camPos.z, pivot.z, dt, 9)) : pivot;
-  P.arm = ease(P.arm, P.charge ? 230 : 430, dt, 5); let len = P.arm; const off = V(side.x * 50, side.y * 50, 18);
+  P.arm = ease(P.arm, P.charge ? 230 : 430, dt, 5); P.lift = ease(P.lift || 0, overCover(d) ? 130 : 0, dt, 6); let len = P.arm; const off = V(side.x * 50, side.y * 50, 18 + P.lift);
   let k = 1; for (let i = 1; i <= 5; i++) if (city.solid(add(camPos, off, i / 5 * 1.4))) { k = (i - 1) / 5; break; }
   const base = add(camPos, off, k); for (let s = 15; s <= P.arm + 20; s += 15) if (city.solid(add(base, d, -s))) { len = Math.max(20, s - 30); break; }
   from = add(base, d, -len); const shake = 7 * city.tremor + 22 * Math.max(0, P.beamT);
@@ -993,5 +995,5 @@ function frame(now) {
 title(); applySettings(); drawMenu(); requestAnimationFrame(t => { last = t; frame(t); });
 
 // For testing from the browser console.
-window.blame = { P, /** Draws one frame and says what it cost: draw calls and triangles. */ cost() { gl.info.autoReset = false; gl.info.reset(); if (FX.level) drawEffects(.016); else gl.render(scene, cam); gl.info.autoReset = true; return [FX.level, gl.info.render.calls, gl.info.render.triangles]; }, keys, save, startAct, tick, draw(dt) { tickCamera(dt); city.cull(camUE, scene.fog.density); cullBodies(); drawPlayer(dt); }, lose, toss, tossAsh, get moths() { return moths; }, get mason() { return mason; }, get porter() { return porter; }, get echo() { return echo; }, pad, startPhoto, endPhoto, get photo() { return photo; }, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
+window.blame = { P, /** Draws one frame and says what it cost: draw calls and triangles. */ cost() { gl.info.autoReset = false; gl.info.reset(); if (FX.level) drawEffects(.016); else gl.render(scene, cam); gl.info.autoReset = true; return [FX.level, gl.info.render.calls, gl.info.render.triangles]; }, keys, save, startAct, tick, get camera() { return { at: camUE, pivot: camPos, lift: P.lift, len: P.arm }; }, draw(dt) { tickCamera(dt); city.cull(camUE, scene.fog.density); cullBodies(); drawPlayer(dt); }, lose, toss, tossAsh, get moths() { return moths; }, get mason() { return mason; }, get porter() { return porter; }, get echo() { return echo; }, pad, startPhoto, endPhoto, get photo() { return photo; }, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
 }

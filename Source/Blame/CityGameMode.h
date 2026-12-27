@@ -92,6 +92,10 @@ public:
 	int32 CountFind(EFind Find) const { return IsDeep() ? HeldFinds[static_cast<int32>(Find)] : 0; }
 	/** The names of everything carried, for the pause menu. */
 	FString ListFinds() const;
+	/** The dare of this floor and how it stands, or nothing. */
+	FString DescribeDare() const;
+	/** True while a kept dare still gives a second find. */
+	bool HasSecondFind() const { return bSecondFind; }
 	void SkipScene();
 	bool IsLostToFall() const { return bLostToFall; }
 	bool IsScene(CityActs::EScene Kind) const { return Phase == ECityPhase::Scene && SceneKind == Kind; }
@@ -214,7 +218,13 @@ private:
 	void EndSeed() const;
 	static int32 Today();
 	void EndDescent();
-	void OfferFinds();
+	void OfferFinds(int32 Salt = 1);
+	bool IsDareKept() const;
+	void TickDare();
+	int32 Dare = -1;           // from the second floor on. Keep it and choose two finds
+	bool bDareTold = false;
+	bool bDareLostTold = false;
+	bool bSecondFind = false;
 	void TakeFind(int32 Find);
 	int32 HeldFinds[static_cast<int32>(EFind::Count)] = {};
 	TArray<int32> Offered;
@@ -253,6 +263,8 @@ private:
 	int32 ActDeaths = 0;
 	int32 ActWaste = 0;      // shots that opened no sealed wall
 	int32 ActChases = 0;
+	int32 ActRests = 0;
+	int32 ActBells = 0;
 	int32 ActThrows = 0;
 	int32 ActAsh = 0;
 	bool bWholeAct = false;      // played from the start, so its time counts

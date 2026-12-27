@@ -215,7 +215,7 @@ void ACityHUD::DrawMenu(const ACityGameMode* Mode)
 	{
 		DrawRect(FLinearColor::Black, 0.f, 0.f, W, H);
 		DrawCentred(TEXT("SOMETHING LEFT ON THE STAIRS"), H * 0.2f, 1.6f, 0.9f);
-		DrawCentred(TEXT("You can carry one thing further down."), H * 0.2f + 60.f, 0.9f, 0.6f);
+		DrawCentred(Mode->HasSecondFind() ? TEXT("The dare held. You can carry two things further down.") : TEXT("You can carry one thing further down."), H * 0.2f + 60.f, 0.9f, 0.6f);
 		Y = H * 0.4f;
 	}
 	else if (Page == EMenuPage::Records)
@@ -241,6 +241,7 @@ void ACityHUD::DrawMenu(const ACityGameMode* Mode)
 		if (Page == EMenuPage::Pause)
 		{
 			DrawCentred(Mode->ListFinds(), H * 0.2f + 62.f, 0.8f, 0.55f);
+			DrawCentred(Mode->DescribeDare(), H * 0.2f + 88.f, 0.8f, 0.55f);
 		}
 		Y = H * 0.34f;
 	}

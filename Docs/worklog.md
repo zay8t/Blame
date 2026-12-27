@@ -22,6 +22,7 @@ What was built, what is next, and what nobody has tested. New content is origina
 - Looked at all twelve acts at phone settings. In acts 2, 8 and 12 the windows no longer appear on pipes, cover blocks and the bottom two metres of walls, and are softer. The browser's vent fires are drawn as flames, not white columns. The camera rises over low cover that would hide the player, in both versions. The import marker is now `made-12.txt`.
 - Bells: the player winds one on a lamp post and it calls everything near six seconds later. 10 to 20 in each act from act 2, and in the descent. Tested in the browser on 15 bells in three acts: every machine left its patrol at the first stroke and walked there, sometimes by a long way round. The import marker is now `made-13.txt`.
 - Cheaper drawing in the browser and Android versions: distant towers and wall pieces use plainer copies (`_far`, made by `Tools/Blender/shapes.py`, browser only). At 15 spots in five acts a frame has 24 to 40% fewer triangles on Low and 16 to 29% fewer on Medium. Compared side by side in acts 5 and 12, the picture is nearly the same. Speed on a real phone is not measured.
+- Dares in the endless descent: a task on each floor that gives a second find. All five tested kept and broken in both versions. How hard they are needs people to play.
 
 ## Next
 1. New ways to use the City: more to find, more to do on the way.

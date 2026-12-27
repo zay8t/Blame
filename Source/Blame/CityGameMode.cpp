@@ -63,6 +63,10 @@ namespace
 		{ TEXT("Spare heart"), TEXT("Two more lives"), 99 },
 	};
 	static_assert(UE_ARRAY_COUNT(FindInfo) == static_cast<int32>(EFind::Count), "Every find needs its text");
+	// What a floor of the descent can dare the player to do. The order and numbers match DARES in Web/game.js.
+	const TCHAR* const DareInfo[] = { TEXT("let nothing chase you"), TEXT("fire only to open the way"), TEXT("do not be caught, and do not fall"), TEXT("do not stop to rest"), TEXT("ring two bells") };
+	constexpr int32 RingDare = 4;
+	constexpr int32 BellsToRing = 2;
 	const TCHAR* const SaveSlot = TEXT("BlameSave");
 
 	const FCityLevel Levels[] =
@@ -374,7 +378,12 @@ void ACityGameMode::MakeFloor()
 	DeepAct.Look = CityActs::All[FMath::RandRange(0, CityActs::Count - 1)].Look;
 	static const EHazard Order4[] = { EHazard::None, EHazard::Wind, EHazard::Dark, EHazard::Tide };
 	DeepAct.Hazard = Order4[(Floor - 1) % 4];
+	SeedForDay(2);
+	Dare = Floor > 1 ? FMath::RandRange(0, static_cast<int32>(UE_ARRAY_COUNT(DareInfo)) - 1) : -1;
 	EndSeed();
+	bDareTold = false;
+	bDareLostTold = false;
+	bSecondFind = false;
 
 	DeepLevel = Levels[Save ? FMath::Clamp(Save->Difficulty, 0, 2) : 1];
 	DeepLevel.Notice *= FMath::Min(1.f + 0.06f * (Floor - 1), 1.6f);
@@ -384,7 +393,48 @@ void ACityGameMode::MakeFloor()
 }
 
 /** Three different finds to choose from, out of those the player can still carry. */
-void ACityGameMode::OfferFinds()
+bool ACityGameMode::IsDareKept() const
+{
+	switch (Dare)
+	{
+	case 0:        return ActChases == 0;
+	case 1:        return ActWaste == 0;
+	case 2:        return ActDeaths == 0;
+	case 3:        return ActRests == 0;
+	case RingDare: return ActBells >= BellsToRing;
+	default:       return false;
+	}
+}
+
+FString ACityGameMode::DescribeDare() const
+{
+	if (!IsDeep() || Dare < 0)
+	{
+		return FString();
+	}
+	const FString State = IsDareKept() ? FString(TEXT("Kept so far.")) : Dare == RingDare ? FString::Printf(TEXT("%d of %d."), ActBells, BellsToRing) : FString(TEXT("Lost."));
+	return FString::Printf(TEXT("Dare: %s. %s"), DareInfo[Dare], *State);
+}
+
+void ACityGameMode::TickDare()
+{
+	if (!IsDeep() || Dare < 0 || !bToldIntro || LineTime > 0.f)
+	{
+		return;
+	}
+	if (!bDareTold)
+	{
+		bDareTold = true;
+		Say(FString::Printf(TEXT("A dare: %s. Keep it and take two things down."), DareInfo[Dare]), 6.f);
+	}
+	else if (!bDareLostTold && Dare != RingDare && !IsDareKept())
+	{
+		bDareLostTold = true;
+		Say(TEXT("The dare is lost."), 3.f);
+	}
+}
+
+void ACityGameMode::OfferFinds(int32 Salt)
 {
 	Offered.Reset();
 	for (int32 i = 0; i < static_cast<int32>(EFind::Count); ++i)
@@ -394,7 +444,7 @@ void ACityGameMode::OfferFinds()
 			Offered.Add(i);
 		}
 	}
-	SeedForDay(1);
+	SeedForDay(Salt);
 	while (Offered.Num() > 3)
 	{
 		Offered.RemoveAt(FMath::RandRange(0, Offered.Num() - 1));
@@ -411,6 +461,12 @@ void ACityGameMode::TakeFind(int32 Find)
 		Lives += 2;
 	}
 	CityAudio::Play2D(GetWorld(), ECitySound::Rest, 0.7f);
+	if (bSecondFind)
+	{
+		bSecondFind = false;
+		OfferFinds(3);
+		return;
+	}
 	StartAct(ActIndex, -1);
 }
 
@@ -548,6 +604,8 @@ void ACityGameMode::StartAct(int32 Index, int32 AtRest)
 	ActDeaths = 0;
 	ActWaste = 0;
 	ActChases = 0;
+	ActRests = 0;
+	ActBells = 0;
 	ActThrows = 0;
 	ActAsh = 0;
 	bWholeAct = RestIndex < 0;
@@ -612,6 +670,11 @@ void ACityGameMode::CloseAct()
 		}
 		Lives = FMath::Min(Lives + 1, MostLives + (DescentDay > 0 ? 0 : ExtraLives()) + 2 * CountFind(EFind::Heart));
 		Result = FString::Printf(TEXT("Floor %d in %s.  Lives %d."), Floor, *Clock(ActSeconds), Lives);
+		bSecondFind = Dare >= 0 && IsDareKept();
+		if (Dare >= 0)
+		{
+			Result += bSecondFind ? TEXT("  Dare kept: take two.") : TEXT("  Dare lost.");
+		}
 		++Floor;
 		Phase = ECityPhase::ActDone;
 		PhaseTime = 0.f;
@@ -1265,6 +1328,7 @@ void ACityGameMode::TryRest()
 	if (Nearest >= 0 && FVector::Dist2D(Player->GetActorLocation(), Rests[Nearest]) < 350.f)
 	{
 		RestIndex = Nearest;
+		++ActRests;
 		bPartnerSaved = Partner && Partner->HasJoined();
 		Player->Refill();
 		// A partner who has not joined yet still waits here after loading, so this is safe to save.
@@ -1282,6 +1346,7 @@ void ACityGameMode::TryRest()
 	if (ACityBell* Bell = Player ? NearBell(Player->GetActorLocation()) : nullptr)
 	{
 		Bell->Wind();
+		++ActBells;
 		Player->PlayThrow(0.4f, 0.9f, 1.1f);
 		Say(TEXT("It rings soon. Be somewhere else."), 3.f);
 	}
@@ -1454,6 +1519,7 @@ void ACityGameMode::TickPlaying(float DeltaSeconds)
 		bToldIntro = true;
 		Say(GetAct().Intro, 5.f);
 	}
+	TickDare();
 	for (ASurvivor* Person : Survivors)
 	{
 		if (!Person->bGreeted && LineTime <= 0.f && FVector::Dist2D(Person->GetActorLocation(), At) < 520.f)

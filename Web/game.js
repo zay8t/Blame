@@ -22,8 +22,16 @@ const LEVELS = [{ name: 'Easy', notice: .6, chase: .88, charges: 4, trickle: 30 
 const FINDS = { boots: ['Wrapped boots', 'Your steps carry less far', 2], satchel: ['Deep satchel', 'One more ash flask after every rest', 2], cell: ['Spare cell', 'The emitter holds one more charge', 1], coil: ['Quick coil', 'The emitter charges a third faster', 1],
   sink: ['Heat sink', 'Each shot strains you less', 1], braces: ['Knee braces', 'You run an eighth faster', 1], cloth: ['Grey cloth', 'They take longer to notice you', 2], heart: ['Spare heart', 'Two more lives', 99] };
 let held = {}, offered = []; const has = f => deep ? held[f] || 0 : 0, stepNoise = () => .75 ** has('boots'), chargeTime = () => has('coil') ? 1.05 : 1.4;
-function offerFinds() { const roll = dice(1); offered = Object.keys(FINDS).filter(f => (held[f] || 0) < FINDS[f][2]); while (offered.length > 3) offered.splice(roll() * offered.length | 0, 1); open('finds'); document.exitPointerLock?.(); clearKeys(); }
-function takeFind(f) { held[f] = (held[f] || 0) + 1; if (f === 'heart') lives += 2; sound.play('rest', .7); descend(); }
+// From the second floor of the descent on, each floor sets a dare. Keep it and choose two finds. Text, and whether it still holds. The order and numbers match DareInfo in CityGameMode.cpp.
+const DARES = [['Let nothing chase you', () => !tale.chases], ['Fire only to open the way', () => !tale.waste], ['Do not be caught, and do not fall', () => !tale.deaths.length], ['Do not stop to rest', () => !tale.rests], ['Ring two bells', () => tale.bells > 1]];
+let dare = -1, dareTold = 0, second = false;      // dareTold: 0 not yet, 1 told, 2 lost and told
+const RING = 4, dareLine = () => dare < 0 ? '' : `Dare: ${DARES[dare][0].toLowerCase()}. ` + (DARES[dare][1]() ? 'Kept so far.' : dare === RING ? `${tale.bells} of 2.` : 'Lost.');
+function tickDare() {
+  if (dare < 0 || !toldIntro || lineT > 0) return;
+  if (!dareTold) { dareTold = 1; say(`A dare: ${DARES[dare][0].toLowerCase()}. Keep it and take two things down.`, 6); } else if (dareTold === 1 && dare !== RING && !DARES[dare][1]()) { dareTold = 2; say('The dare is lost.', 3); }
+}
+function offerFinds(salt = 1) { const roll = dice(salt); offered = Object.keys(FINDS).filter(f => (held[f] || 0) < FINDS[f][2]); while (offered.length > 3) offered.splice(roll() * offered.length | 0, 1); open('finds'); document.exitPointerLock?.(); clearKeys(); }
+function takeFind(f) { held[f] = (held[f] || 0) + 1; if (f === 'heart') lives += 2; sound.play('rest', .7); if (second) { second = false; offerFinds(3); } else descend(); }
 const listFinds = () => Object.keys(FINDS).filter(f => has(f)).map(f => FINDS[f][0] + (has(f) > 1 ? ' x' + has(f) : '')).join(',  ');
 const deeper = () => ({ ...LEVELS[save.level], charges: LEVELS[save.level].charges + has('cell'), notice: LEVELS[save.level].notice * Math.min(1 + .06 * (floor - 1), 1.6) * .85 ** has('cloth'), chase: LEVELS[save.level].chase * Math.min(1 + .01 * (floor - 1), 1.1) });
 let day = 0, metDrop = false, deep = null, floor = 1, lives = 0, over = false;      // the endless descent
@@ -579,9 +587,9 @@ function makeFloor() {
   return { name: 'Floor ' + floor, intro: floor > 1 ? 'Further down. It is not smaller here.' : 'Nobody has drawn this floor.', outro: 'There is another floor below.', partner: 'None', partnerLine: '', fromStart: false, dies: false, scan: false,
     people: mixUp(ACTS.flatMap(a => a.people).filter(q => q[1] === 'GENE: ABSENT')), records: [], shots: [], hazard: ['None', 'Wind', 'Dark', 'Tide'][(floor - 1) % 4], look: any(ACTS).look, map: [...map, ...DEEP.End[0]] };
 }
-function descend(first, daily) { if (first) { day = daily ? today() : 0; floor = 1; lives = 3 + (day ? 0 : extraLives()); over = false; held = {}; } deep = makeFloor(); startAct(ACTS.length); }
+function descend(first, daily) { if (first) { day = daily ? today() : 0; floor = 1; lives = 3 + (day ? 0 : extraLives()); over = false; held = {}; } second = false; dareTold = 0; dare = floor > 1 ? dice(2)() * DARES.length | 0 : -1; deep = makeFloor(); startAct(ACTS.length); }
 function buildAct(i) {
-  if (i < ACTS.length) deep = null;
+  if (i < ACTS.length) { deep = null; dare = -1; }
   units.forEach(u => u.gone()); units = []; people.forEach(q => q.fig.root.node.removeFromParent()); people = []; partner?.gone(); partner = null; city?.dispose();
   actNo = clamp(i, 0, ACTS.length - 1); city = new City(act(), scene, sound); city.drops = (deep || actNo > 1) && act().hazard === 'None'; hatch();
   const look = act().look; scene.fog.color.copy(FOG_BASE).multiplyScalar(look.haze); scene.background.copy(scene.fog.color); scene.fog.density = FOG_DENSE * look.thick;
@@ -595,7 +603,7 @@ function buildAct(i) {
   if (act().partner !== 'None') partner = new Partner(act().partner);
 }
 function startAct(i, rest = -1) {
-  rest = Math.min(rest, 9); lesson = rest >= 0 ? 6 : 0; learning = null; tale = { act: i + 1, level: L().name, secs: 0, deaths: [], shots: 0, waste: 0, chases: 0, throws: 0, ash: 0, rests: 0, done: false, whole: rest < 0 }; log.push(tale); if (log.length > 40) log.shift();
+  rest = Math.min(rest, 9); lesson = rest >= 0 ? 6 : 0; learning = null; tale = { act: i + 1, level: L().name, secs: 0, deaths: [], shots: 0, waste: 0, chases: 0, throws: 0, ash: 0, rests: 0, bells: 0, done: false, whole: rest < 0 }; log.push(tale); if (log.length > 40) log.shift();
   buildAct(i); phase = 'playing'; phaseT = 0; cardT = 5; rest = Math.min(rest, rests.length - 1); atRest = rest; toldIntro = rest >= 0; partnerSaved = act().fromStart || (rest >= 0 && !!partner);
   if (rest >= 0) city.finds?.forEach(f => { if (f.m === 'k' && f.p.x < rests[rest].x) city.throwOne(f); });   // thrown before this save
   open(''); line = ''; toCheckpoint(); fade = 1; if (deep) return; Object.assign(save, { has: true, act: actNo, rest, high: Math.max(save.high, actNo) }); write(); if (rest < 0) playScene('intro');
@@ -610,7 +618,7 @@ const MARKS = ['Unseen', 'No shot wasted', 'Never lost'], listMarks = bits => MA
 /** Every twelve marks give one more life in the endless descent. */
 const countMarks = i => MARKS.filter((_, k) => save.marks[i] >> k & 1).length, extraLives = () => Math.floor(ACTS.reduce((n, _, i) => n + countMarks(i), 0) / 12);
 function closeAct() {
-  if (deep) { save.deepest = Math.max(save.deepest | 0, floor); if (day) { save.dayFloor = save.day === day ? Math.max(save.dayFloor | 0, floor) : floor; save.day = day; } lives = Math.min(lives + 1, 5 + (day ? 0 : extraLives()) + 2 * has('heart')); result = `Floor ${floor} in ${short(tale.secs)}.  Lives ${lives}.`; floor++; phase = 'done'; phaseT = 0; sound.play('rest', .7); sound.speak(deep.outro); line = ''; return write(); }
+  if (deep) { save.deepest = Math.max(save.deepest | 0, floor); if (day) { save.dayFloor = save.day === day ? Math.max(save.dayFloor | 0, floor) : floor; save.day = day; } lives = Math.min(lives + 1, 5 + (day ? 0 : extraLives()) + 2 * has('heart')); result = `Floor ${floor} in ${short(tale.secs)}.  Lives ${lives}.`; second = dare >= 0 && DARES[dare][1](); if (dare >= 0) result += second ? '  Dare kept: take two.' : '  Dare lost.'; floor++; phase = 'done'; phaseT = 0; sound.play('rest', .7); sound.speak(deep.outro); line = ''; return write(); }
   result = `Caught or lost ${tale.deaths.length} times.  Shots ${tale.shots}.  Records ${countRecords(actNo)} of ${act().records.length}.`;
   if (tale.whole) { const best = save.best[actNo] || 1e9, faster = tale.secs < best; save.best[actNo] = Math.min(best, tale.secs); const bits = (tale.chases ? 0 : 1) | (tale.waste ? 0 : 2) | (tale.deaths.length ? 0 : 4); save.marks[actNo] |= bits; if (bits) result += `  Marks: ${listMarks(bits)}.`; result = short(tale.secs) + (faster ? ', your best.  ' : '.  ') + result; }
   phase = actNo + 1 < ACTS.length ? 'done' : 'ended'; phaseT = 0; sound.play('rest', .7); say(act().outro, 9); line = '';
@@ -647,7 +655,7 @@ function rest() {
     city.throwOne(f); P.yaw = yawTo(P.p, f.p); P.fig.play('Throw', { from: .4, to: .9, speed: 1.1, upper: true }); sound.at('switch', f.p, 1, 4000); const left = city.switches(false), done = city.switches(true);
     if (city.switchDoors()) { say('Something opens, further on.', 4); sound.play('rumble', .8); } else { line = `${done} of ${done + left}.`; lineT = 3; } noise(P.p, 2600); return;
   }
-  if (canAct() && dist2(P.p, nearRest()) >= 350) { const b = nearBell(P.p); if (b) { b.wind(); P.yaw = yawTo(P.p, b.p); P.fig.play('Throw', { from: .4, to: .9, speed: 1.1, upper: true }); say('It rings soon. Be somewhere else.', 3); } }
+  if (canAct() && dist2(P.p, nearRest()) >= 350) { const b = nearBell(P.p); if (b) { note('bells'); b.wind(); P.yaw = yawTo(P.p, b.p); P.fig.play('Throw', { from: .4, to: .9, speed: 1.1, upper: true }); say('It rings soon. Be somewhere else.', 3); } }
   if (!canAct() || dist2(P.p, nearRest()) >= 350) return;
   note('rests'); atRest = rests.indexOf(nearRest()); partnerSaved = !!partner?.with; refill(); if (!deep) Object.assign(save, { act: actNo, rest: act().fromStart || !partner || partnerSaved ? atRest : -1 }); write();
   blink = 2.5; say('You sleep. The City keeps building.', 4); sound.play('rest', .6);
@@ -665,6 +673,7 @@ function tickAct(dt) {
     hunterOut = true; units.push(new Unit('hunter', city.point('X', edgeSpot))); if (act().dies && partner?.with) partner.die(); if (deep) { say('It has your scent.', 4); sound.play('shriek', .6); } playScene('reveal'); return;
   }
   if (!toldIntro && cardT <= 0) { toldIntro = true; say(act().intro, 5); }
+  tickDare();
   for (const q of people) if (!q.met && lineT <= 0 && dist2(q.p, at) < 520) { q.met = true; say(q.greeting, 5); }
   if (partner && !partner.joined && dist2(partner.p, at) < 300) { partner.joined = true; say(act().partnerLine, 5); }
   // Safeguard and Silicon Life are enemies too. Lure one into the other.
@@ -796,7 +805,7 @@ function drawMenu() {
   m.classList.toggle('solid', page !== 'main'); items = PAGES[page]().filter(Boolean); m.replaceChildren();
   const el = (t, text) => { const e = document.createElement(t); if (text) e.textContent = text; return e; };
   if (page === 'main') m.append(el('h1', 'BLAME!'), el('p', 'an adaptation')); else m.append(el('h2', { pause: 'Paused', settings: 'Settings', acts: 'Acts', records: 'Records', controls: 'Controls', report: 'Playtest report', credits: 'Credits', finds: 'Something left on the stairs' }[page]));
-  if (page === 'finds') m.append(el('p', 'You can carry one thing further down.')); if (page === 'pause' && listFinds()) m.append(el('p', listFinds()));
+  if (page === 'finds') m.append(el('p', second ? 'The dare held. You can carry two things further down.' : 'You can carry one thing further down.')); if (page === 'pause' && listFinds()) m.append(el('p', listFinds())); if (page === 'pause' && dare >= 0) m.append(el('p', dareLine()));
   if (page === 'credits') { const r = el('div'); r.id = 'names'; r.append(...creditLines()); m.append(r); }
   if (page === 'records') { const r = el('div'); r.id = 'names'; ACTS.slice(0, save.high + 1).forEach((a, i) => { r.append(el('h3', a.name)); a.records.forEach((t, k) => r.append(el('p', save.records[i] >> k & 1 ? t : '. . .'))); }); m.append(r); }
   if (page === 'report') { const r = el('pre', report()); r.id = 'reporttext'; m.append(r); }
@@ -1017,5 +1026,5 @@ function frame(now) {
 title(); applySettings(); drawMenu(); requestAnimationFrame(t => { last = t; frame(t); });
 
 // For testing from the browser console.
-window.blame = { P, /** Draws one frame and says what it cost: draw calls and triangles. */ cost() { gl.info.autoReset = false; gl.info.reset(); if (FX.level) drawEffects(.016); else gl.render(scene, cam); gl.info.autoReset = true; return [FX.level, gl.info.render.calls, gl.info.render.triangles]; }, keys, save, startAct, tick, get camera() { return { at: camUE, pivot: camPos, lift: P.lift, len: P.arm }; }, draw(dt) { tickCamera(dt); city.cull(camUE, scene.fog.density); cullBodies(); drawPlayer(dt); }, lose, toss, tossAsh, get moths() { return moths; }, get bells() { return bells; }, get mason() { return mason; }, get porter() { return porter; }, get echo() { return echo; }, pad, startPhoto, endPhoto, get photo() { return photo; }, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
+window.blame = { P, /** Draws one frame and says what it cost: draw calls and triangles. */ cost() { gl.info.autoReset = false; gl.info.reset(); if (FX.level) drawEffects(.016); else gl.render(scene, cam); gl.info.autoReset = true; return [FX.level, gl.info.render.calls, gl.info.render.triangles]; }, keys, save, startAct, tick, get camera() { return { at: camUE, pivot: camPos, lift: P.lift, len: P.arm }; }, draw(dt) { tickCamera(dt); city.cull(camUE, scene.fog.density); cullBodies(); drawPlayer(dt); }, lose, toss, tossAsh, get moths() { return moths; }, get bells() { return bells; }, get dare() { return { dare, dareTold, second, line: dareLine() }; }, set dare(d) { dare = d; dareTold = 0; }, takeFind, get offered() { return offered; }, get mason() { return mason; }, get porter() { return porter; }, get echo() { return echo; }, pad, startPhoto, endPhoto, get photo() { return photo; }, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
 }

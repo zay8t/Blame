@@ -1,4 +1,5 @@
 #include "CityGameMode.h"
+#include "Bell.h"
 #include "CityAudio.h"
 #include "CityGenerator.h"
 #include "CityHUD.h"
@@ -173,6 +174,11 @@ void ACityGameMode::BuildAct(int32 Index)
 		Moth->Destroy();
 	}
 	Moths.Reset();
+	for (ACityBell* Bell : Bells)
+	{
+		Bell->Destroy();
+	}
+	Bells.Reset();
 	if (Mason)
 	{
 		Mason->Destroy();
@@ -215,6 +221,19 @@ void ACityGameMode::BuildAct(int32 Index)
 	{
 		Porter = GetWorld()->SpawnActor<APorter>();
 		Porter->Setup();
+	}
+	// Bells hang on some of the lamps without a moth, from act 2 on.
+	if (ActIndex > 0)
+	{
+		for (const FIntPoint& Cell : City->FindMarks(TEXT('L')))
+		{
+			if ((Cell.X * 7 + Cell.Y * 3) % 5 != 0 && (Cell.X * 5 + Cell.Y * 11) % 6 == 0)
+			{
+				ACityBell* Bell = GetWorld()->SpawnActor<ACityBell>();
+				Bell->Setup(City->CellToWorld(Cell) + FVector(150.f, 150.f, 0.f), City->CellToWorld(Cell));
+				Bells.Add(Bell);
+			}
+		}
 	}
 	// Moths live at about one lamp in five, from act 3 on.
 	if (ActIndex > 1)
@@ -973,6 +992,10 @@ void ACityGameMode::ReturnToCheckpoint()
 	{
 		Moth->Scatter();
 	}
+	for (ACityBell* Bell : Bells)
+	{
+		Bell->MakeReady();
+	}
 	ReinforceTime = 0.f;
 	bHunterRevealed = false;
 	PlacePartner();
@@ -1205,6 +1228,18 @@ void ACityGameMode::ScanFrom(const FVector& At)
 	}
 }
 
+ACityBell* ACityGameMode::NearBell(const FVector& At) const
+{
+	for (ACityBell* Bell : Bells)
+	{
+		if (Bell->CanWind(At))
+		{
+			return Bell;
+		}
+	}
+	return nullptr;
+}
+
 void ACityGameMode::TryRest()
 {
 	AWanderer* Player = GetWanderer();
@@ -1242,6 +1277,13 @@ void ACityGameMode::TryRest()
 		RestBlink = 2.5f;
 		Say(TEXT("You sleep. The City keeps building."), 4.f);
 		CityAudio::Play2D(GetWorld(), ECitySound::Rest, 0.6f);
+		return;
+	}
+	if (ACityBell* Bell = Player ? NearBell(Player->GetActorLocation()) : nullptr)
+	{
+		Bell->Wind();
+		Player->PlayThrow(0.4f, 0.9f, 1.1f);
+		Say(TEXT("It rings soon. Be somewhere else."), 3.f);
 	}
 }
 
@@ -1484,6 +1526,10 @@ void ACityGameMode::TickPlaying(float DeltaSeconds)
 		}
 	}
 
+	if (Prompt.IsEmpty() && NearBell(At))
+	{
+		Prompt = KeyName(CityKeys::Rest) + TEXT("  wind the bell");
+	}
 	if (Echo && Echo->IsOver())
 	{
 		ReleaseEcho();

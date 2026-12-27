@@ -71,7 +71,7 @@ namespace CityAudio
 
 	static TArray<int16> Synthesise(ECitySound Sound)
 	{
-		static const float Lengths[] = { 0.5f, 0.7f, 1.8f, 1.6f, 1.5f, 1.4f, 8.f, 8.f, 5.f, 1.6f, 14.f, 8.f, 2.2f, 7.f, 2.4f, 1.6f };
+		static const float Lengths[] = { 0.5f, 0.7f, 1.8f, 1.6f, 1.5f, 1.4f, 8.f, 8.f, 5.f, 1.6f, 14.f, 8.f, 2.2f, 7.f, 2.4f, 1.6f, 6.f };
 		FRandomStream Rng(17 + static_cast<int32>(Sound));
 		const int32 Num = FMath::RoundToInt(Lengths[static_cast<int32>(Sound)] * SampleRate);
 		TArray<float> S;
@@ -152,6 +152,16 @@ namespace CityAudio
 					S[i] += T > At ? (FMath::Sin(Tau * (1140.f + 900.f * At) * (T - At)) + 0.6f * FMath::Sin(Tau * 2870.f * (T - At)) + 0.4f * Noise) * FMath::Exp(-(T - At) * 22.f) * (1.f - 2.f * At) : 0.f;
 				}
 				break;
+			case ECitySound::Bell:
+				// A cracked bell: tones that do not fit together, and the high ones die first.
+				for (int32 Tone = 0; Tone < 5; ++Tone)
+				{
+					static const float Pitch[] = { 1.f, 2.02f, 2.41f, 3.13f, 5.21f };
+					static const float Loud[] = { 1.f, 0.7f, 0.6f, 0.4f, 0.3f };
+					S[i] += Loud[Tone] * FMath::Sin(Tau * 196.f * Pitch[Tone] * T) * FMath::Exp(-T * (0.55f + 0.5f * Pitch[Tone]));
+				}
+				S[i] += 0.5f * Noise * FMath::Exp(-T * 70.f);
+				break;
 			default:
 				break;
 			}
@@ -171,6 +181,7 @@ namespace CityAudio
 		case ECitySound::Tide:       LowPass(S, 0.06f); LowPass(S, 0.12f); break;
 		case ECitySound::Switch:     LowPass(S, 0.35f); AddEchoes(S, 0.41f, 0.45f); break;
 		case ECitySound::Bolt:       AddEchoes(S, 0.27f, 0.4f); break;
+		case ECitySound::Bell:       AddEchoes(S, 0.53f, 0.3f); break;
 		default: break;
 		}
 		return Finish(S, 0.85f, true);
@@ -190,7 +201,7 @@ namespace CityAudio
 	/** A recording from /Game/City that replaces the made-up sound, if one was imported. */
 	static USoundBase* Recording(ECitySound Sound)
 	{
-		static const TCHAR* const Names[] = { TEXT("step"), TEXT("click"), TEXT("shriek"), TEXT("down"), TEXT("scrape"), TEXT("charge"), TEXT("blast"), TEXT("rumble"), TEXT("impact"), TEXT("scan"), TEXT("rest"), TEXT("gust"), TEXT("steam"), TEXT("tide"), TEXT("switch"), TEXT("bolt") };
+		static const TCHAR* const Names[] = { TEXT("step"), TEXT("click"), TEXT("shriek"), TEXT("down"), TEXT("scrape"), TEXT("charge"), TEXT("blast"), TEXT("rumble"), TEXT("impact"), TEXT("scan"), TEXT("rest"), TEXT("gust"), TEXT("steam"), TEXT("tide"), TEXT("switch"), TEXT("bolt"), TEXT("bell") };
 		static bool bLooked[static_cast<int32>(ECitySound::Count)] = {};
 		static TWeakObjectPtr<USoundBase> Found[static_cast<int32>(ECitySound::Count)];
 		const int32 Index = static_cast<int32>(Sound);

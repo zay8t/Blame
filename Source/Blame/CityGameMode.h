@@ -15,6 +15,7 @@ class ACityGenerator;
 class APartner;
 class ASafeguardUnit;
 class ASurvivor;
+class ACityBell;
 class AMoth;
 class AEcho;
 class AMason;
@@ -121,6 +122,8 @@ public:
 	void PlayerCaught(ELoss Reason);
 	void ScanFrom(const FVector& At);
 	void TryRest();
+	/** A bell within reach that can be wound now, or null. */
+	ACityBell* NearBell(const FVector& At) const;
 	/** The guardian destroys one unit that is chasing the player nearby. */
 	bool GuardianStrike(const FVector& From);
 	/** The keeper throws a lamp, and one unit nearby goes to look at it instead. */
@@ -177,6 +180,7 @@ private:
 	UPROPERTY() TArray<TObjectPtr<ASafeguardUnit>> Units;
 	UPROPERTY() TArray<TObjectPtr<ASurvivor>> Survivors;
 	UPROPERTY() TArray<TObjectPtr<AMoth>> Moths;
+	UPROPERTY() TArray<TObjectPtr<ACityBell>> Bells;
 	bool bMetMoth = false;
 	UPROPERTY() TObjectPtr<AMason> Mason;
 	UPROPERTY() TObjectPtr<AEcho> Echo;

@@ -20,6 +20,7 @@ What was built, what is next, and what nobody has tested. New content is origina
 - Echoes: reading a record shows the way to a place to rest. Checked in both versions on 24 records in four acts.
 - Gamepad and vibration in the browser and Android versions. In Unreal, looking with a gamepad now follows the clock, not the frame rate. Tested only with a pretend gamepad.
 - Looked at all twelve acts at phone settings. In acts 2, 8 and 12 the windows no longer appear on pipes, cover blocks and the bottom two metres of walls, and are softer. The browser's vent fires are drawn as flames, not white columns. The camera rises over low cover that would hide the player, in both versions. The import marker is now `made-12.txt`.
+- Bells: the player winds one on a lamp post and it calls everything near six seconds later. 10 to 20 in each act from act 2, and in the descent. Tested in the browser on 15 bells in three acts: every machine left its patrol at the first stroke and walked there, sometimes by a long way round. The import marker is now `made-13.txt`.
 
 ## Next
 1. New ways to use the City: more to find, more to do on the way.

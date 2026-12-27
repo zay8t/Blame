@@ -122,6 +122,9 @@ On the title screen, under the endless descent. Everybody who plays on the same 
 ## Marks
 A whole run of an act, from its start to its end, can earn three marks: **Unseen** (nothing but the hunter chased you), **No shot wasted** (you only fired to open a sealed wall) and **Never lost** (never caught, never fell). The Acts page counts them. Every twelve marks give one more life in the endless descent.
 
+## Bells
+From act 2 on, some lamp posts carry a bell. Wind it with the rest key (E) and leave. After six seconds it strikes three times, and everything within 42 metres comes to look. It can be wound again 20 seconds after the last stroke. Hunters and sentries ignore it.
+
 ## Moths
 From act 3, about one lamp in five has a moth, a small machine that is harmless by itself. Walk past upright and it follows, chirping, and everything near hears it. Sneak for five seconds, outrun it, enter a pocket, throw ash or fire the GBE to lose it.
 

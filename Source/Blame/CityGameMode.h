@@ -94,6 +94,12 @@ public:
 	bool IsLostToFall() const { return bLostToFall; }
 	bool IsScene(CityActs::EScene Kind) const { return Phase == ECityPhase::Scene && SceneKind == Kind; }
 	void CountShot() { ++ActShots; }
+	/** Something other than the hunter, which always knows the way, began to chase the player. */
+	void CountChase() { ++ActChases; }
+	/** The marks of an act as words, or an empty text. */
+	FString ListMarks(int32 Bits) const;
+	int32 CountMarks(int32 Index) const;
+	int32 ExtraLives() const;
 	void CountThrow() { ++ActThrows; }
 	void CountAsh() { ++ActAsh; }
 	/** The first moth of an act to follow the player explains itself. */
@@ -229,6 +235,8 @@ private:
 	int32 ShotIndex = -1;
 	int32 ActShots = 0;
 	int32 ActDeaths = 0;
+	int32 ActWaste = 0;      // shots that opened no sealed wall
+	int32 ActChases = 0;
 	int32 ActThrows = 0;
 	int32 ActAsh = 0;
 	bool bWholeAct = false;      // played from the start, so its time counts

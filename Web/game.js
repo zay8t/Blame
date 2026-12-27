@@ -13,7 +13,7 @@ const KEY = 'blame-save-1';
 const save = Object.assign({ has: false, act: 0, rest: -1, high: 0, volume: 8, voice: true, tune: true, level: 1, keys: {}, look: 5, bright: 5, invert: false, detail: TOUCH ? 1 : 2 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
 save.act = clamp(save.act | 0, 0, ACTS.length - 1); save.high = clamp(save.high | 0, 0, ACTS.length - 1); if (!save.has && save.high === 5) save.high = 6;   // finished when the game had six acts
 // Older saves used true and false for the single rest point.
-save.rest = save.rest === true ? 0 : save.rest === false ? -1 : save.rest | 0; save.level = clamp(save.level | 0, 0, 2); if (!Array.isArray(save.records)) save.records = []; ACTS.forEach((_, i) => { save.records[i] |= 0; }); if (!Array.isArray(save.best)) save.best = []; if (!save.keys || typeof save.keys !== 'object') save.keys = {};
+save.rest = save.rest === true ? 0 : save.rest === false ? -1 : save.rest | 0; save.level = clamp(save.level | 0, 0, 2); if (!Array.isArray(save.records)) save.records = []; ACTS.forEach((_, i) => { save.records[i] |= 0; }); if (!Array.isArray(save.best)) save.best = []; if (!Array.isArray(save.marks)) save.marks = []; if (!save.keys || typeof save.keys !== 'object') save.keys = {};
 const write = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* private window: play on without saving */ } };
 
 // Difficulty: how fast enemies notice you, how fast they chase, charges, and seconds to regain a charge when empty.
@@ -187,7 +187,7 @@ function shoot() {
 const tmpV = new THREE.Vector3(); let camUE = V();
 function gunAt() { P.gun.getWorldPosition(tmpV); return V(-tmpV.z, tmpV.x, tmpV.y); }
 function fireBeam(a, d) {
-  const b = city.carve(a, d, 9000); sound.play('blast', 1); puffs.push({ p: add(a, d, 140), t: 0 }, { p: V(b.x, b.y, Math.max(60, b.z)), t: 0 }); if (FX.level) pipe.splash(toThree(a), 260, 1.6);
+  const b = city.carve(a, d, 9000); if (!city.cutSeal) tale.waste++; sound.play('blast', 1); puffs.push({ p: add(a, d, 140), t: 0 }, { p: V(b.x, b.y, Math.max(60, b.z)), t: 0 }); if (FX.level) pipe.splash(toThree(a), 260, 1.6);
   units = units.filter(u => {
     const c = add(u.p, V(0, 0, 140)), ab = V(b.x - a.x, b.y - a.y, b.z - a.z), t = clamp(((c.x - a.x) * ab.x + (c.y - a.y) * ab.y + (c.z - a.z) * ab.z) / (ab.x ** 2 + ab.y ** 2 + ab.z ** 2 || 1), 0, 1);
     return dist3(c, add(a, ab, t)) >= 170 || u.hit();
@@ -232,6 +232,7 @@ class Unit {
     if (s === this.state) return;
     if ((s === 'wary' && this.kind === 'silicon') || (s === 'chase' && this.kind === 'listener')) sound.at('scrape', this.p, 1, 3500);
     if (s === 'chase' && this.kind !== 'silicon' && this.kind !== 'listener' && this.kind !== 'sentry') sound.at('shriek', this.p, 1, 5000);
+    if (s === 'chase' && this.kind !== 'hunter') tale.chases++;      // the hunter always knows the way
     this.state = s; this.t = this.unseen = this.repath = 0; this.pause = s === 'wary' ? .7 : 0; this.path = [];
   }
   hear(at, r) {
@@ -533,7 +534,7 @@ function makeFloor() {
   return { name: 'Floor ' + floor, intro: floor > 1 ? 'Further down. It is not smaller here.' : 'Nobody has drawn this floor.', outro: 'There is another floor below.', partner: 'None', partnerLine: '', fromStart: false, dies: false, scan: false,
     people: mixUp(ACTS.flatMap(a => a.people).filter(q => q[1] === 'GENE: ABSENT')), records: [], shots: [], hazard: ['None', 'Wind', 'Dark', 'Tide'][(floor - 1) % 4], look: any(ACTS).look, map: [...map, ...DEEP.End[0]] };
 }
-function descend(first) { if (first) { floor = 1; lives = 3; over = false; held = {}; } deep = makeFloor(); startAct(ACTS.length); }
+function descend(first) { if (first) { floor = 1; lives = 3 + extraLives(); over = false; held = {}; } deep = makeFloor(); startAct(ACTS.length); }
 function buildAct(i) {
   if (i < ACTS.length) deep = null;
   units.forEach(u => u.gone()); units = []; people.forEach(q => q.fig.root.node.removeFromParent()); people = []; partner?.gone(); partner = null; city?.dispose();
@@ -549,7 +550,7 @@ function buildAct(i) {
   if (act().partner !== 'None') partner = new Partner(act().partner);
 }
 function startAct(i, rest = -1) {
-  rest = Math.min(rest, 9); lesson = rest >= 0 ? 6 : 0; learning = null; tale = { act: i + 1, level: L().name, secs: 0, deaths: [], shots: 0, throws: 0, ash: 0, rests: 0, done: false, whole: rest < 0 }; log.push(tale); if (log.length > 40) log.shift();
+  rest = Math.min(rest, 9); lesson = rest >= 0 ? 6 : 0; learning = null; tale = { act: i + 1, level: L().name, secs: 0, deaths: [], shots: 0, waste: 0, chases: 0, throws: 0, ash: 0, rests: 0, done: false, whole: rest < 0 }; log.push(tale); if (log.length > 40) log.shift();
   buildAct(i); phase = 'playing'; phaseT = 0; cardT = 5; rest = Math.min(rest, rests.length - 1); atRest = rest; toldIntro = rest >= 0; partnerSaved = act().fromStart || (rest >= 0 && !!partner);
   if (rest >= 0) city.finds?.forEach(f => { if (f.m === 'k' && f.p.x < rests[rest].x) city.throwOne(f); });   // thrown before this save
   open(''); line = ''; toCheckpoint(); fade = 1; if (deep) return; Object.assign(save, { has: true, act: actNo, rest, high: Math.max(save.high, actNo) }); write(); if (rest < 0) playScene('intro');
@@ -559,10 +560,14 @@ function finishAct() {
 }
 const short = s => Math.floor(Math.round(s) / 60) + ':' + String(Math.round(s) % 60).padStart(2, '0');
 let result = '';
+/** Marks for a whole run of an act. The order is kept in the save, and matches MarkNames in CityGameMode.cpp. */
+const MARKS = ['Unseen', 'No shot wasted', 'Never lost'], listMarks = bits => MARKS.filter((_, i) => bits >> i & 1).join(', ');
+/** Every twelve marks give one more life in the endless descent. */
+const countMarks = i => MARKS.filter((_, k) => save.marks[i] >> k & 1).length, extraLives = () => Math.floor(ACTS.reduce((n, _, i) => n + countMarks(i), 0) / 12);
 function closeAct() {
-  if (deep) { save.deepest = Math.max(save.deepest | 0, floor); lives = Math.min(lives + 1, 5 + 2 * has('heart')); result = `Floor ${floor} in ${short(tale.secs)}.  Lives ${lives}.`; floor++; phase = 'done'; phaseT = 0; sound.play('rest', .7); sound.speak(deep.outro); line = ''; return write(); }
+  if (deep) { save.deepest = Math.max(save.deepest | 0, floor); lives = Math.min(lives + 1, 5 + extraLives() + 2 * has('heart')); result = `Floor ${floor} in ${short(tale.secs)}.  Lives ${lives}.`; floor++; phase = 'done'; phaseT = 0; sound.play('rest', .7); sound.speak(deep.outro); line = ''; return write(); }
   result = `Caught or lost ${tale.deaths.length} times.  Shots ${tale.shots}.  Records ${countRecords(actNo)} of ${act().records.length}.`;
-  if (tale.whole) { const best = save.best[actNo] || 1e9, faster = tale.secs < best; save.best[actNo] = Math.min(best, tale.secs); result = short(tale.secs) + (faster ? ', your best.  ' : '.  ') + result; }
+  if (tale.whole) { const best = save.best[actNo] || 1e9, faster = tale.secs < best; save.best[actNo] = Math.min(best, tale.secs); const bits = (tale.chases ? 0 : 1) | (tale.waste ? 0 : 2) | (tale.deaths.length ? 0 : 4); save.marks[actNo] |= bits; if (bits) result += `  Marks: ${listMarks(bits)}.`; result = short(tale.secs) + (faster ? ', your best.  ' : '.  ') + result; }
   phase = actNo + 1 < ACTS.length ? 'done' : 'ended'; phaseT = 0; sound.play('rest', .7); say(act().outro, 9); line = '';
   if (phase === 'ended') save.has = false; else Object.assign(save, { act: actNo + 1, rest: -1, high: Math.max(save.high, actNo + 1) });
   write();
@@ -704,7 +709,7 @@ const PAGES = {
   records: () => [['Back', back]],
   pause: () => [['Resume', pause], phase === 'playing' && !TOUCH && ['Photo mode', startPhoto], !deep && ['Return to checkpoint', () => { pause(); if (scene3) endScene(); toCheckpoint(); fade = 1; }], ['Settings', () => open('settings')], ['Controls', () => open('controls')], ['Title screen', toTitle]],
   settings: () => [['Volume', null, pct(save.volume), step('volume', 0, 10)], ['Voices', null, save.voice ? 'On' : 'Off', () => { save.voice = !save.voice; applySettings(); write(); }], ['Music', null, save.tune ? 'On' : 'Off', () => { save.tune = !save.tune; applySettings(); write(); }], ['Difficulty', null, LEVELS[save.level].name, step('level', 0, 2)], ['Look speed', null, pct(save.look), step('look', 0, 10)], ['Invert look', null, save.invert ? 'On' : 'Off', () => { save.invert = !save.invert; write(); }], ['Brightness', null, pct(save.bright), step('bright', 0, 10)], ['Detail', null, DETAIL[save.detail], step('detail', 0, 3)], ['Back', back]],
-  acts: () => [...ACTS.slice(0, save.high + 1).map((a, i) => [a.name, () => startAct(i), `Act ${i + 1}, records ${countRecords(i)} / ${a.records.length}${save.best[i] ? ', best ' + short(save.best[i]) : ''}`]), ['Back', back]],
+  acts: () => [...ACTS.slice(0, save.high + 1).map((a, i) => [`${i + 1}  ${a.name}`, () => startAct(i), `Records ${countRecords(i)}/${a.records.length}${save.marks[i] ? `, marks ${countMarks(i)}/3` : ''}${save.best[i] ? ', ' + short(save.best[i]) : ''}`]), ['Back', back]],
   controls: () => TOUCH ? [['Back', back]] : [...ACTIONS.map(([id, name]) => [name, () => { waiting = id; drawMenu(); }, waiting === id ? 'Press a key' : keyName(id)]), ['Reset keys', () => { save.keys = {}; bindKeys(); write(); drawMenu(); }], ['Back', back]],
   photo: () => [],
   finds: () => offered.map(f => [FINDS[f][0], () => takeFind(f), FINDS[f][1]]),

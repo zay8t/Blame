@@ -71,6 +71,44 @@ namespace
 	};
 }
 
+// Marks for a whole run of an act. The order is kept in the save, and matches MARKS in Web/game.js.
+static const TCHAR* const MarkNames[] = { TEXT("Unseen"), TEXT("No shot wasted"), TEXT("Never lost") };
+static constexpr int32 MarkKinds = UE_ARRAY_COUNT(MarkNames);
+static constexpr int32 MarksPerLife = 12;      // every so many give one more life in the endless descent
+
+FString ACityGameMode::ListMarks(int32 Bits) const
+{
+	FString Text;
+	for (int32 i = 0; i < MarkKinds; ++i)
+	{
+		if (Bits >> i & 1)
+		{
+			Text += (Text.IsEmpty() ? TEXT("") : TEXT(", ")) + FString(MarkNames[i]);
+		}
+	}
+	return Text;
+}
+
+int32 ACityGameMode::CountMarks(int32 Index) const
+{
+	int32 Total = 0;
+	for (int32 i = 0; i < MarkKinds; ++i)
+	{
+		Total += Save->Marks[Index] >> i & 1;
+	}
+	return Total;
+}
+
+int32 ACityGameMode::ExtraLives() const
+{
+	int32 Total = 0;
+	for (int32 i = 0; i < CityActs::Count; ++i)
+	{
+		Total += CountMarks(i);
+	}
+	return Total / MarksPerLife;
+}
+
 static FString Clock(float Seconds)
 {
 	const int32 Whole = FMath::RoundToInt(Seconds);
@@ -410,6 +448,7 @@ void ACityGameMode::StartPlay()
 	}
 	Save->Records.SetNumZeroed(CityActs::Count);
 	Save->BestSeconds.SetNumZeroed(CityActs::Count);
+	Save->Marks.SetNumZeroed(CityActs::Count);
 	Save->Keys.SetNum(CityKeys::Count);
 	for (int32 i = 0; i < CityKeys::Count; ++i)
 	{
@@ -447,6 +486,8 @@ void ACityGameMode::StartAct(int32 Index, int32 AtRest)
 	LessonTime = -1.f;
 	ActShots = 0;
 	ActDeaths = 0;
+	ActWaste = 0;
+	ActChases = 0;
 	ActThrows = 0;
 	ActAsh = 0;
 	bWholeAct = RestIndex < 0;
@@ -504,7 +545,7 @@ void ACityGameMode::CloseAct()
 	if (IsDeep())
 	{
 		Save->DeepestFloor = FMath::Max(Save->DeepestFloor, Floor);
-		Lives = FMath::Min(Lives + 1, MostLives + 2 * CountFind(EFind::Heart));
+		Lives = FMath::Min(Lives + 1, MostLives + ExtraLives() + 2 * CountFind(EFind::Heart));
 		Result = FString::Printf(TEXT("Floor %d in %s.  Lives %d."), Floor, *Clock(ActSeconds), Lives);
 		++Floor;
 		Phase = ECityPhase::ActDone;
@@ -520,6 +561,12 @@ void ACityGameMode::CloseAct()
 		float& Best = Save->BestSeconds[ActIndex];
 		const bool bFaster = Best <= 0.f || ActSeconds < Best;
 		Best = bFaster ? ActSeconds : Best;
+		const int32 Bits = (ActChases == 0 ? 1 : 0) | (ActWaste == 0 ? 2 : 0) | (ActDeaths == 0 ? 4 : 0);
+		Save->Marks[ActIndex] |= Bits;
+		if (Bits != 0)
+		{
+			Result += TEXT("  Marks: ") + ListMarks(Bits) + TEXT(".");
+		}
 		Result = Clock(ActSeconds) + (bFaster ? TEXT(", your best.  ") : TEXT(".  ")) + Result;
 	}
 	Phase = ActIndex + 1 < CityActs::Count ? ECityPhase::ActDone : ECityPhase::Ended;
@@ -961,6 +1008,7 @@ void ACityGameMode::ReportNoise(const FVector& At, float Radius)
 FVector ACityGameMode::FireBeam(const FVector& Start, const FVector& Direction, float Length)
 {
 	const FVector End = City->CarveBeam(Start, Direction, Length);
+	ActWaste += City->DidCutSeal() ? 0 : 1;
 	CityAudio::Play2D(GetWorld(), ECitySound::BeamBlast, 1.f);
 	City->Splash(Start, 2.f);
 	City->Puff(Start + Direction * 140.f);
@@ -1569,7 +1617,7 @@ TArray<FMenuEntry> ACityGameMode::GetMenu() const
 	case EMenuPage::Acts:
 		for (int32 i = 0; i <= Save->HighestAct; ++i)
 		{
-			Put(EMenuItem::PlayAct, FString::Printf(TEXT("%d  %s   records %d / %d"), i + 1, CityActs::All[i].Name, CountRecords(i), CityActs::All[i].RecordCount) + (Save->BestSeconds[i] > 0.f ? TEXT("   best ") + Clock(Save->BestSeconds[i]) : FString()), i);
+			Put(EMenuItem::PlayAct, FString::Printf(TEXT("%d  %s   records %d / %d"), i + 1, CityActs::All[i].Name, CountRecords(i), CityActs::All[i].RecordCount) + (Save->Marks[i] ? FString::Printf(TEXT("   marks %d / %d"), CountMarks(i), MarkKinds) : FString()) + (Save->BestSeconds[i] > 0.f ? TEXT("   best ") + Clock(Save->BestSeconds[i]) : FString()), i);
 		}
 		Put(EMenuItem::Back, TEXT("Back"));
 		break;
@@ -1796,7 +1844,7 @@ void ACityGameMode::MenuAccept()
 	case EMenuItem::Acts:     OpenPage(EMenuPage::Acts); break;
 	case EMenuItem::Descend:
 		Floor = 1;
-		Lives = FirstLives;
+		Lives = FirstLives + ExtraLives();
 		bDescentOver = false;
 		for (int32& Many : HeldFinds)
 		{

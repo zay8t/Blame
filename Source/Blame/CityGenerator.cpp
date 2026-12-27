@@ -1623,10 +1623,31 @@ void ACityGenerator::PlaceWall(const FIntPoint& Cell, FCityCell& Data)
 	Data.Gate->SetCollisionEnabled(bGone ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
 }
 
+bool ACityGenerator::IsSeal(const FIntPoint& Cell) const
+{
+	const auto MarkAt = [this, &Cell](int32 Col)
+	{
+		const FCityCell* Data = Find(FIntPoint(Cell.X, Col));
+		return Data ? Data->Mark : TEXT(' ');
+	};
+	int32 Left = Cell.Y;
+	int32 Right = Cell.Y;
+	while (MarkAt(Left) == TEXT('#'))
+	{
+		--Left;
+	}
+	while (MarkAt(Right) == TEXT('#'))
+	{
+		++Right;
+	}
+	return Right - Left == 4 && MarkAt(Left) == TEXT('@') && MarkAt(Right) == TEXT('@');
+}
+
 FVector ACityGenerator::CarveBeam(const FVector& Start, const FVector& Direction, float Length)
 {
 	int32 Walls = 0;
 	int32 Floors = 0;
+	bCutSeal = false;
 	for (float D = 0.f; D < Length; D += 40.f)
 	{
 		const FVector P = Start + Direction * D;
@@ -1649,6 +1670,7 @@ FVector ACityGenerator::CarveBeam(const FVector& Start, const FVector& Direction
 			}
 			++Walls;
 			Data->bCarved = true;
+			bCutSeal |= IsSeal(Cell);
 			PlaceWall(Cell, *Data);
 			BurstDebris(CellToWorld(Cell) + FVector(0.f, 0.f, 200.f), 16, 520.f);
 		}

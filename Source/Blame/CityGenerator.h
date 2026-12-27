@@ -119,6 +119,10 @@ public:
 
 	/** Cuts walls and floors along the beam. Returns where the beam stops. */
 	FVector CarveBeam(const FVector& Start, const FVector& Direction, float Length);
+	/** True if the last beam opened a sealed wall. Such a shot was needed. */
+	bool DidCutSeal() const { return bCutSeal; }
+	/** A sealed wall that only the GBE opens: three wall tiles between solid ones, @###@ on the map. */
+	bool IsSeal(const FIntPoint& Cell) const;
 	void Explore(const FVector& At);
 	/** Picks up a charge cell (g) or reads a record (i) within reach. Returns its number, or -1. */
 	int32 TakeFind(const FVector& At, TCHAR Mark);
@@ -263,6 +267,7 @@ private:
 	int32 NextPuff = 0;
 	FVector LoudAt = FVector::ZeroVector;
 	float LoudRadius = 0.f;
+	bool bCutSeal = false;
 	float ThudX = 0.f;
 	float ThudRadius = 0.f;
 	float ThudTime = 0.f;      // left

@@ -13,6 +13,7 @@ What was built, what is next, and what nobody has tested. New content is origina
 - Finds in the endless descent: after each floor the player chooses one of three things to carry. Eight kinds, in both versions. Whether they are balanced needs people to play it.
 - The browser version draws about 1 million triangles a frame, down from 2.5 to 2.8 million, by leaving out towers and people that the fog hides. The picture is the same.
 - The porter: a giant that walks over the City from act 4 on. Its footfalls hide footsteps about half the time while it passes. In Unreal the fog may hide its body, so look at it there.
+- Marks for clean runs of an act: Unseen, No shot wasted, Never lost. Twelve marks give one life in the endless descent. Balance not played by a person.
 
 ## Next
 1. New ways to use the City: more to find, more to do on the way.

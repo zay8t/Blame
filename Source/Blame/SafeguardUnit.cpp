@@ -252,6 +252,13 @@ void ASafeguardUnit::SetState(EUnitState NewState)
 	{
 		CityAudio::PlayAt(GetWorld(), ECitySound::UnitShriek, GetActorLocation() + FVector(0.f, 0.f, EyeHeight), 1.f, 5000.f);
 	}
+	if (NewState == EUnitState::Chase && Kind != EUnitKind::Hunter)
+	{
+		if (ACityGameMode* Mode = GetWorld()->GetAuthGameMode<ACityGameMode>())
+		{
+			Mode->CountChase();
+		}
+	}
 	State = NewState;
 	StateTime = 0.f;
 	UnseenTime = 0.f;

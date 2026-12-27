@@ -529,14 +529,17 @@ City.glow();
   ground(p) { for (const [x, y] of [[0, 0], [18, 0], [-18, 0], [0, 18], [0, -18]]) { const d = this.at(V(p.x + x, p.y + y)); if (d && d.floor && !d.gone) return true; } return false; }
 
   // ---- damage
+  /** A sealed wall that only the GBE opens: three wall tiles between solid ones, @###@ on the map. */
+  isSeal(r, c) { const m = k => this.get(r, k)?.m; let a = c, b = c; while (m(a) === '#') a--; while (m(b) === '#') b++; return b - a === 4 && m(a) === '@' && m(b) === '@'; }
   carve(start, dir, length) {
+    this.cutSeal = false;
     let walls = 0, floors = 0;
     for (let d = 0; d < length; d += 40) {
       const p = add(start, dir, d); if (p.z < -1400) return p;
       const c = this.at(p); if (!c) continue;
       if (c.wall && !c.carved && p.z > 0 && p.z < c.h) {
         if (c.hard || p.z > 750 || walls >= 8) { this.burst(p, 14, 260); return p; }
-        walls++; c.carved = true; this.placeWall(c); this.burst(add(this.pos(c.r, c.c), V(0, 0, 200)), 16, 520);
+        walls++; c.carved = true; this.cutSeal ||= this.isSeal(c.r, c.c); this.placeWall(c); this.burst(add(this.pos(c.r, c.c), V(0, 0, 200)), 16, 520);
       }
       if (c.floor && !c.gone && p.z <= 0 && p.z > -100) {
         if (floors >= 2 || c.wall) return p;

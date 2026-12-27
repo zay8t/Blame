@@ -159,6 +159,7 @@ float Pool = 0.0;
 if (N.z > 0.5 && abs(P.z) < 2.0)
 {
 	float Low = Floor.SampleGrad(FloorSampler, U.xy * 0.17 + 0.21, DX * 0.17, DY * 0.17).r * 0.7 + Floor.SampleGrad(FloorSampler, U.xy * 0.06, DX * 0.06, DY * 0.06).r * 0.5;
+	Low = Low * 2.0 - 0.375;    // the concrete is drawn calmly, so its clouds are made stronger to shape the puddles
 	Pool = smoothstep(1.0 - Wet, 1.06 - Wet, 1.32 - Low - Grey * 0.28);
 }
 return float4(UV, Grey * lerp(1.0, 0.4 + 0.6 * min(Fine, 2.0), 1.0 - smoothstep(1500.0, 2600.0, Dist)), Pool);
@@ -308,7 +309,7 @@ def stone(name, texture, floor, scan, floor_scan):
     m = Sheet(name, tangent_space_normal=False)
     world, normal, view, time = m.world(), m.add(unreal.MaterialExpressionVertexNormalWS), m.add(unreal.MaterialExpressionCameraVectorWS), m.add(unreal.MaterialExpressionTime)
     side, ground = m.picture(texture), m.picture(floor)
-    scans = dict(SideScan=m.picture(scan or texture), FloorScan=m.picture(floor_scan or floor))
+    scans = dict(SideScan=m.picture(scan or grain), FloorScan=m.picture(floor_scan or grain))
     surface = m.code(SURFACE, 4, P=world, N=normal, V=view, Dist=m.add(unreal.MaterialExpressionPixelDepth), Side=side, Floor=ground, Wet=m.scalar("Wet", 0.4), **scans)
     far = unreal.LinearColor(0.0, 0.0, -100.0, 0.0)
     bumps = m.code(BUMPS, 3, S=surface, P=world, N=normal, Side=side, Floor=ground, Time=time, D0=m.four("Drop0", far), D1=m.four("Drop1", far), D2=m.four("Drop2", far), D3=m.four("Drop3", far), **scans)
@@ -426,6 +427,7 @@ except Exception as problem:
     unreal.log_warning("Scans: {}".format(problem))
 
 concrete = import_texture("T_Concrete")
+grain = import_texture("T_Grain")
 metal = import_texture("T_Metal")
 build("M_Metal", metal, 0.48, 0.25, False)
 build("M_Cloth", import_texture("T_Cloth"), 0.95, 0.0, False)
@@ -451,5 +453,5 @@ import_folder("Voices", ".wav", "V_")
 import_folder("Sounds", ".wav", "S_")
 import_folder("Music", ".wav", "T_")
 # Prepare.bat looks for this file, so it runs again when the number changes.
-with open(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "City", "made-10.txt"), "w") as mark:
+with open(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "City", "made-11.txt"), "w") as mark:
     mark.write("Made by Tools/Unreal/make_materials.py")

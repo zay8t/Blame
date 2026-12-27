@@ -60,6 +60,9 @@ h2{margin:0 0 14px;font-size:42px;line-height:1.05;font-weight:700}
 #card span{color:var(--dim);font-size:22px}
 #card strong{display:block;font-size:clamp(38px,9vmin,72px);line-height:1.05}
 #line{position:absolute;left:12%;right:12%;bottom:calc(20% + env(safe-area-inset-bottom));font-size:23px;text-wrap:balance}
+/* On a phone the words stay clear of the buttons on the right. */
+.touch:not(.scene) #line,.touch:not(.scene) #prompt:not(.lit){left:30%;right:30%}
+.touch #prompt.lit{max-width:40vw}
 #prompt{position:absolute;left:0;right:0;bottom:calc(12% + env(safe-area-inset-bottom));color:var(--dim)}
 #prompt.lit{left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:88vw;padding:5px 16px;background:#000a;color:var(--ink);text-align:center}
 #dot{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff}

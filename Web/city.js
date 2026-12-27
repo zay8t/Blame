@@ -32,7 +32,7 @@ function worldMaterial(walls, skin = false) {      // skin: pieces that are turn
   if (FX.level) {
     m.defines = { FX_FLOOR: 1 };
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, FX.u, { tex: { value: Tex.concrete }, side: { value: Tex[walls] }, texFine: { value: Tex.concreteScan || Tex.concrete }, sideFine: { value: Tex[walls + 'Scan'] || Tex[walls] } });
+      Object.assign(s.uniforms, FX.u, { tex: { value: Tex.concrete }, side: { value: Tex[walls] }, texFine: { value: Tex.concreteScan || Tex.grain }, sideFine: { value: Tex[walls + 'Scan'] || Tex.grain } });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + FX.worldVertex).replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 q=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nq=instanceMatrix*q;\n#endif\nwp=(modelMatrix*q).xyz;' + facing);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + FX.worldHead).replace('#include <map_fragment>', FX.worldColour).replace('#include <normal_fragment_begin>', FX.worldNormal).replace('#include <opaque_fragment>', FX.worldOut);
     };

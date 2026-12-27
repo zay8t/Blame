@@ -3,6 +3,7 @@
 #include "CityGenerator.h"
 #include "CityHUD.h"
 #include "CitySave.h"
+#include "Echo.h"
 #include "Partner.h"
 #include "Porter.h"
 #include "SafeguardUnit.h"
@@ -177,6 +178,7 @@ void ACityGameMode::BuildAct(int32 Index)
 		Mason->Destroy();
 		Mason = nullptr;
 	}
+	ReleaseEcho();
 	if (Porter)
 	{
 		Porter->Destroy();
@@ -1270,7 +1272,40 @@ void ACityGameMode::TakeFinds(AWanderer* Player)
 		Say(GetAct().Records[Record], 6.f);
 		Save->Records[ActIndex] |= 1 << Record;
 		WriteSave();
+		StartEcho(At);
 	}
+}
+
+void ACityGameMode::ReleaseEcho()
+{
+	if (Echo)
+	{
+		Echo->Destroy();
+		Echo = nullptr;
+	}
+}
+
+/** Whoever left the record walks on, to a place to rest or to the end of the act. */
+void ACityGameMode::StartEcho(const FVector& From)
+{
+	ReleaseEcho();
+	// The next place to rest comes first, then the end of the act. If a sealed door is in the way, it goes back to the nearest one.
+	TArray<FVector> Goals = Rests;
+	Goals.Add(EdgeSpot);
+	const auto Cost = [&From](const FVector& Spot) { return Spot.X > From.X + 800.f ? Spot.X - From.X : 1000000.0 + FMath::Abs(Spot.X - From.X); };
+	Goals.Sort([&Cost](const FVector& A, const FVector& B) { return Cost(A) < Cost(B); });
+	Echo = GetWorld()->SpawnActor<AEcho>();
+	bool bFound = false;
+	for (int32 i = 0; i < Goals.Num() && !bFound; ++i)
+	{
+		bFound = FVector::Dist2D(Goals[i], From) > 800.f && Echo->Setup(From, Goals[i]);
+	}
+	if (!bFound)
+	{
+		ReleaseEcho();
+		return;
+	}
+	CityAudio::PlayAt(GetWorld(), ECitySound::Scan, From, 0.4f, 2500.f);
 }
 
 /** Teaches the controls in act 1. Each lesson waits for its place, then stays until the player has done it. */
@@ -1449,6 +1484,15 @@ void ACityGameMode::TickPlaying(float DeltaSeconds)
 		}
 	}
 
+	if (Echo && Echo->IsOver())
+	{
+		ReleaseEcho();
+	}
+	if (Echo && !bMetEcho && LineTime <= 0.f)
+	{
+		bMetEcho = true;
+		Say(TEXT("An echo. It still walks to where it was safe."), 4.5f);
+	}
 	if (!bMetDrop && City->IsPowerLow())
 	{
 		bMetDrop = true;

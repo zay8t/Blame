@@ -16,6 +16,7 @@ class APartner;
 class ASafeguardUnit;
 class ASurvivor;
 class AMoth;
+class AEcho;
 class AMason;
 class APorter;
 class AWanderer;
@@ -178,6 +179,7 @@ private:
 	UPROPERTY() TArray<TObjectPtr<AMoth>> Moths;
 	bool bMetMoth = false;
 	UPROPERTY() TObjectPtr<AMason> Mason;
+	UPROPERTY() TObjectPtr<AEcho> Echo;
 	UPROPERTY() TObjectPtr<APorter> Porter;
 	UPROPERTY() TObjectPtr<USoundWaveProcedural> Drone;
 	UPROPERTY() TObjectPtr<UCitySave> Save;
@@ -220,6 +222,9 @@ private:
 	int32 Floor = 1;
 	int32 DescentDay = 0;      // 0 in the ordinary endless descent
 	bool bMetDrop = false;
+	bool bMetEcho = false;
+	void ReleaseEcho();
+	void StartEcho(const FVector& From);
 	int32 Lives = 0;
 	bool bDescentOver = false;
 

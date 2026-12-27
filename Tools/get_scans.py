@@ -13,7 +13,7 @@ import urllib.request
 FOLDER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "SourceArt", "Scans")
 AGENT = {"User-Agent": "BlameStudentGame/1.0 (https://github.com/zay8t/Blame; student game surfaces)"}
 # Where each scan is used, and its name on Poly Haven. Swap in any other texture name from the site.
-SCANS = {"Concrete": "concrete_wall_008", "Panel": "plastered_wall", "Plate": "rusty_metal_sheet", "Growth": "roots"}
+SCANS = {"Concrete": "concrete_wall_008", "Panel": "plastered_wall", "Plate": "rusty_metal_sheet", "Growth": "concrete_wall_008"}
 
 
 def read(url):

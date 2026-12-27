@@ -16,7 +16,7 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Shows the browser version full screen. Every file comes from inside the app, so it needs no internet and has no permissions. */
+/** Shows the browser version full screen. Every file comes from inside the app, so it needs no internet. Its one permission is to vibrate. */
 public class MainActivity extends Activity {
     // A name Google keeps free for this. Nothing is ever sent to it.
     private static final String HOME = "https://appassets.androidplatform.net/";

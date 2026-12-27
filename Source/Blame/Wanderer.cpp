@@ -118,6 +118,8 @@ void AWanderer::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindAxis(TEXT("MoveRight"), this, &AWanderer::MoveRight);
 	Input->BindAxis(TEXT("Turn"), this, &AWanderer::Turn);
 	Input->BindAxis(TEXT("LookUp"), this, &AWanderer::LookUp);
+	Input->BindAxis(TEXT("TurnRate"), this, &AWanderer::TurnRate);
+	Input->BindAxis(TEXT("LookUpRate"), this, &AWanderer::LookUpRate);
 	Input->BindAction(TEXT("Jump"), IE_Pressed, this, &AWanderer::StartHop);
 	Input->BindAction(TEXT("Sprint"), IE_Pressed, this, &AWanderer::StartSprint);
 	Input->BindAction(TEXT("Sprint"), IE_Released, this, &AWanderer::StopSprint);
@@ -167,6 +169,17 @@ void AWanderer::Turn(float Value)
 	{
 		AddControllerYawInput(Value * LookSpeed);
 	}
+}
+
+// A thumbstick is held, not moved, so its turn must follow the clock and not the frame rate.
+void AWanderer::TurnRate(float Value)
+{
+	Turn(Value * FMath::Abs(Value) * 60.f * GetWorld()->GetDeltaSeconds());
+}
+
+void AWanderer::LookUpRate(float Value)
+{
+	LookUp(Value * FMath::Abs(Value) * 40.f * GetWorld()->GetDeltaSeconds());
 }
 
 void AWanderer::LookUp(float Value)

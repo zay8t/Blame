@@ -36,7 +36,7 @@ In the editor, open `Blame.uproject` and press Play. The map looks empty until t
 | Hold Tab or M | Sketch map |
 | Esc or P | Pause and settings |
 
-Every key can be changed under **Controls**. A gamepad also works. Inside the editor, use P, because Esc stops the game.
+Every key can be changed under **Controls**. A gamepad also works, in the browser too. On a phone, footfalls and shots vibrate, and Settings can turn that off. Inside the editor, use P, because Esc stops the game.
 
 **Photo mode** is in the pause menu. The game stands still and the camera flies. Click to save a picture: the browser downloads it, and Unreal puts it in `Saved/Screenshots`.
 
@@ -89,7 +89,7 @@ It is an original story. The figures in it, which are also the figures in the ga
 ## Graphics
 | Feature | Browser (`Web/effects.js`) | Unreal |
 |---|---|---|
-| Photoscanned surfaces | Only if scans are in `SourceArt/Scans` when you export | `Prepare.bat` downloads four from Poly Haven |
+| Photoscanned surfaces | Only if scans are in `SourceArt/Scans` when you export | `Prepare.bat` downloads them from Poly Haven |
 | Clearcoat flakes | Armour and the GBE | `M_Flake` |
 | Dynamic reflections | Puddles mirror the scene (Ultra) | Screen-space, or Lumen at Epic |
 | Parallax occlusion | Walls and floors | `M_Concrete`, `M_Panel`, `M_Plate`, `M_Growth` |
@@ -109,6 +109,9 @@ It is an original story. The figures in it, which are also the figures in the ga
 From act 2 a building machine comes down on a cable into a street ahead of the player, welds for a while and goes up again. It harms nobody. Within 14 metres of its torch, enemies hear footsteps from only a third of the distance.
 
 **The porter:** from act 4 on, a machine taller than the walls sometimes walks over the whole City with a block of streets on its back. It does not notice you. Each footfall shakes the ground and hides your footsteps for a second, so walk when it walks.
+
+## Echoes
+Reading a record wakes an echo: the pale shape of whoever left it. It walks to a place to rest, or to the end of the act, and waits when you fall behind. Nothing else can see it. In Unreal it glows only after `Prepare.bat` has made the materials.
 
 ## The power drops
 From act 3 on, in acts and floors without wind, water or darkness, the power fails about every two minutes. The lamps fade for 16 seconds and enemies see only 60% as far. It is the moment to cross open ground.
@@ -170,6 +173,6 @@ None of these is needed to run the game. They run on your own PC, not in the pro
 To add a model to the game, save it as `SourceArt/Models/SM_prop_name.fbx`, add `name` to an act's props in `CityActs.h`, delete `Content/City` and run `Prepare.bat`.
 
 ## Android test build
-`python Tools/make_apk.py game.apk test.keystore` wraps the browser version as an Android app (Android 7 or newer). It needs no internet and asks for no permissions. The script's first lines list what it needs. Back pauses the game, and leaves it from the title screen.
+`python Tools/make_apk.py game.apk test.keystore` wraps the browser version as an Android app (Android 7 or newer). It needs no internet and its only permission is to vibrate. The script's first lines list what it needs. Back pauses the game, and leaves it from the title screen.
 
 This is the browser version, not the Unreal one. It was tested with the app's own files in a phone-sized browser, not yet on a real phone.

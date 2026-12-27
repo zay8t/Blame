@@ -3,14 +3,14 @@
 'use strict';
 {
 const $ = id => document.getElementById(id);
-const TOUCH = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
+const TOUCH = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window; document.body.classList.toggle('touch', TOUCH);
 const fwd = yaw => V(Math.cos(yaw * D2R), Math.sin(yaw * D2R));
 const yawTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x) / D2R;
 const turnTo = (from, to, t) => from + ((((to - from) % 360) + 540) % 360 - 180) * clamp(t, 0, 1);
 
 // ------------------------------------------------------------ saved progress and settings
 const KEY = 'blame-save-1';
-const save = Object.assign({ has: false, act: 0, rest: -1, high: 0, volume: 8, voice: true, tune: true, level: 1, keys: {}, look: 5, bright: 5, invert: false, detail: TOUCH ? 1 : 2 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
+const save = Object.assign({ has: false, act: 0, rest: -1, high: 0, volume: 8, voice: true, tune: true, level: 1, keys: {}, look: 5, bright: 5, buzz: true, invert: false, detail: TOUCH ? 1 : 2 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
 save.act = clamp(save.act | 0, 0, ACTS.length - 1); save.high = clamp(save.high | 0, 0, ACTS.length - 1); if (!save.has && save.high === 5) save.high = 6;   // finished when the game had six acts
 // Older saves used true and false for the single rest point.
 save.rest = save.rest === true ? 0 : save.rest === false ? -1 : save.rest | 0; save.level = clamp(save.level | 0, 0, 2); if (!Array.isArray(save.records)) save.records = []; ACTS.forEach((_, i) => { save.records[i] |= 0; }); if (!Array.isArray(save.best)) save.best = []; if (!Array.isArray(save.marks)) save.marks = []; if (!save.keys || typeof save.keys !== 'object') save.keys = {};
@@ -187,7 +187,7 @@ function shoot() {
 const tmpV = new THREE.Vector3(); let camUE = V();
 function gunAt() { P.gun.getWorldPosition(tmpV); return V(-tmpV.z, tmpV.x, tmpV.y); }
 function fireBeam(a, d) {
-  const b = city.carve(a, d, 9000); if (!city.cutSeal) tale.waste++; sound.play('blast', 1); puffs.push({ p: add(a, d, 140), t: 0 }, { p: V(b.x, b.y, Math.max(60, b.z)), t: 0 }); if (FX.level) pipe.splash(toThree(a), 260, 1.6);
+  buzz(260); const b = city.carve(a, d, 9000); if (!city.cutSeal) tale.waste++; sound.play('blast', 1); puffs.push({ p: add(a, d, 140), t: 0 }, { p: V(b.x, b.y, Math.max(60, b.z)), t: 0 }); if (FX.level) pipe.splash(toThree(a), 260, 1.6);
   units = units.filter(u => {
     const c = add(u.p, V(0, 0, 140)), ab = V(b.x - a.x, b.y - a.y, b.z - a.z), t = clamp(((c.x - a.x) * ab.x + (c.y - a.y) * ab.y + (c.z - a.z) * ab.z) / (ab.x ** 2 + ab.y ** 2 + ab.z ** 2 || 1), 0, 1);
     return dist3(c, add(a, ab, t)) >= 170 || u.hit();
@@ -463,15 +463,38 @@ class Porter {
     });
   }
   fall() {
-    const far = Math.abs(this.p.x - P.p.x); sound.at('impact', V(this.p.x, P.p.y, P.p.z + 2500), 1, 24000); city.thud = { x: this.p.x, r: 7000, t: 1.1 }; city.tremor = Math.max(city.tremor, clamp(1.2 - far / 16000, 0, 1));
+    const far = Math.abs(this.p.x - P.p.x); sound.at('impact', V(this.p.x, P.p.y, P.p.z + 2500), 1, 24000); city.thud = { x: this.p.x, r: 7000, t: 1.1 }; city.tremor = Math.max(city.tremor, clamp(1.2 - far / 16000, 0, 1)); if (far < 9000) buzz(70, .5);
     if (far < 7000) { city.burst(add(P.p, V(rand(-700, 700), rand(-700, 700), 800)), 2, 20); if (!this.met) { this.met = true; say('Walk when it walks. Its steps hide yours.', 4.5); } }
   }
+}
+/** The pale shape of whoever left a record. It walks to the next place to rest and waits for the player. The numbers match Echo.h. */
+class Echo {
+  constructor(from, to) {
+    this.way = city.path(from, to) || []; this.p = V(from.x, from.y, 0); this.age = this.glow = 0; this.fading = false; this.yaw = this.way.length ? yawTo(from, this.way[0]) : 0;
+    this.fig = new Figure('survivor2', .1); this.skin = new THREE.MeshBasicMaterial({ color: 0x9fb6c9, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    this.fig.root.node.traverse(o => { if (o.isMesh) { o.material = this.skin; o.castShadow = o.receiveShadow = false; } }); scene.add(this.fig.root.node);
+  }
+  gone() { this.fig.root.node.removeFromParent(); this.skin.dispose(); }
+  tick(dt) {
+    if (!playing()) return; this.age += dt; const d = dist2(this.p, P.p), waits = d > 1100; let face = yawTo(this.p, P.p);
+    if (!this.way.length || this.age > 200) this.fading = true;
+    else if (!waits) { const n = this.way[0], L = dist2(this.p, n), k = Math.min(1, 290 * dt / Math.max(L, .01)); face = yawTo(this.p, n); this.p = V(mix(this.p.x, n.x, k), mix(this.p.y, n.y, k)); if (dist2(this.p, n) < 10) this.way.shift(); }
+    this.yaw = turnTo(this.yaw, face, 6 * dt); this.fig.place(this.p, this.yaw); this.fig.animate(waits || this.fading ? 0 : 290, 0, 0, 0, false, dt);
+    this.glow = clamp(this.glow + (this.fading ? -dt : dt) / 1.2, 0, 1); this.skin.opacity = .1 * this.glow * (.85 + .15 * Math.sin(this.age * 9)) * clamp(1.4 - d / 5000, .3, 1);
+    if (this.fading && !this.glow) { this.gone(); echo = null; }
+  }
+}
+let echo = null, metEcho = false;
+function startEcho(from) {
+  // The next place to rest comes first, then the end of the act. If a sealed door is in the way, it goes back to the nearest one.
+  echo?.gone(); echo = null; const cost = r => r.x > from.x + 800 ? r.x - from.x : 1e6 + Math.abs(r.x - from.x), to = [...rests, edgeSpot].filter(r => dist2(r, from) > 800).sort((a, b) => cost(a) - cost(b)).find(r => city.path(from, r)?.length);
+  if (!to) return; echo = new Echo(from, to); sound.at('scan', from, .4, 2500);
 }
 let mason = null, porter = null;
 let moths = [], metMoth = false;
 /** About one lamp in five has one, from act 3 on. */
 function hatch() {
-  porter?.gone(); porter = deep || actNo >= 3 ? new Porter() : null;
+  echo?.gone(); echo = null; porter?.gone(); porter = deep || actNo >= 3 ? new Porter() : null;
   moths.forEach(m => m.gone()); moths = []; metMoth = false; mason?.gone(); mason = deep || actNo ? new Mason(add(city.point('S', V()), V(3000, 0, 0))) : null; if (!deep && actNo < 2) return;
   for (const [r, c] of city.find('L')) if ((r * 7 + c * 3) % 5 === 0) moths.push(new Moth(add(city.pos(r, c), V(0, 0, 430))));
 }
@@ -612,7 +635,7 @@ const NEAR = 12000, countRecords = i => ACTS[i].records.filter((_, k) => save.re
 /** Charge cells are taken only when there is room for them. Records are read by walking up to them. */
 function takeFinds() {
   if (P.charges < L().charges && city.take(P.p, 'g') >= 0) { P.charges++; P.trickle = 0; sound.play('rest', .5); gesture('Look', { from: .02, to: .5, speed: 1.6, quick: .25 }); if (lineT <= 0) { line = 'One more charge.'; lineT = 2.5; } }
-  const i = lineT <= 0 ? city.take(P.p, 'i') : -1; if (i >= 0 && i < act().records.length) { gesture('Look', { from: .05, to: .75, quick: .3 }); say(act().records[i], 6); save.records[actNo] |= 1 << i; write(); }
+  const i = lineT <= 0 ? city.take(P.p, 'i') : -1; if (i >= 0 && i < act().records.length) { gesture('Look', { from: .05, to: .75, quick: .3 }); say(act().records[i], 6); save.records[actNo] |= 1 << i; write(); startEcho({ ...P.p }); }
 }
 function tickAct(dt) {
   const at = P.p; city.at(at) && mark(at);
@@ -635,6 +658,7 @@ function tickAct(dt) {
   else if (dist2(at, nearRest()) < 350) prompt = 'rest';
   else if (act().scan && edge < 900) prompt = TOUCH ? 'Scan' : keyName('scan') + '  scan';
   else if (!act().scan && edge < 300) { if (city.switches(false)) prompt = 'Shut. Switches left behind: ' + city.switches(false); else if (partner && !partner.dead && (!partner.joined || dist2(partner.p, at) > 1000)) prompt = 'Not alone.'; else finishAct(); }
+  if (echo && !metEcho && lineT <= 0) { metEcho = true; say('An echo. It still walks to where it was safe.', 4.5); }
   if (!metDrop && city.drop > .5) { metDrop = true; say('The power drops. They see less until it returns.', 4.5); }
   if (!prompt && city.hz.soon && city.hz.n < 3) prompt = { Wind: 'Wind. Get behind a wall, or sneak to hold on', Tide: 'The water is rising. Slow and loud, but sneak and it hides you', Dark: 'The lamps are failing. They will see less and hear more' }[act().hazard];
   takeFinds(); teach(dt);
@@ -711,7 +735,7 @@ const PAGES = {
   credits: () => [['Back', back]],
   records: () => [['Back', back]],
   pause: () => [['Resume', pause], phase === 'playing' && !TOUCH && ['Photo mode', startPhoto], !deep && ['Return to checkpoint', () => { pause(); if (scene3) endScene(); toCheckpoint(); fade = 1; }], ['Settings', () => open('settings')], ['Controls', () => open('controls')], ['Title screen', toTitle]],
-  settings: () => [['Volume', null, pct(save.volume), step('volume', 0, 10)], ['Voices', null, save.voice ? 'On' : 'Off', () => { save.voice = !save.voice; applySettings(); write(); }], ['Music', null, save.tune ? 'On' : 'Off', () => { save.tune = !save.tune; applySettings(); write(); }], ['Difficulty', null, LEVELS[save.level].name, step('level', 0, 2)], ['Look speed', null, pct(save.look), step('look', 0, 10)], ['Invert look', null, save.invert ? 'On' : 'Off', () => { save.invert = !save.invert; write(); }], ['Brightness', null, pct(save.bright), step('bright', 0, 10)], ['Detail', null, DETAIL[save.detail], step('detail', 0, 3)], ['Back', back]],
+  settings: () => [['Volume', null, pct(save.volume), step('volume', 0, 10)], ['Voices', null, save.voice ? 'On' : 'Off', () => { save.voice = !save.voice; applySettings(); write(); }], ['Music', null, save.tune ? 'On' : 'Off', () => { save.tune = !save.tune; applySettings(); write(); }], ['Difficulty', null, LEVELS[save.level].name, step('level', 0, 2)], ['Look speed', null, pct(save.look), step('look', 0, 10)], TOUCH && ['Vibration', null, save.buzz ? 'On' : 'Off', () => { save.buzz = !save.buzz; write(); buzz(60); }], ['Invert look', null, save.invert ? 'On' : 'Off', () => { save.invert = !save.invert; write(); }], ['Brightness', null, pct(save.bright), step('bright', 0, 10)], ['Detail', null, DETAIL[save.detail], step('detail', 0, 3)], ['Back', back]],
   acts: () => [...ACTS.slice(0, save.high + 1).map((a, i) => [`${i + 1}  ${a.name}`, () => startAct(i), `Records ${countRecords(i)}/${a.records.length}${save.marks[i] ? `, marks ${countMarks(i)}/3` : ''}${save.best[i] ? ', ' + short(save.best[i]) : ''}`]), ['Back', back]],
   controls: () => TOUCH ? [['Back', back]] : [...ACTIONS.map(([id, name]) => [name, () => { waiting = id; drawMenu(); }, waiting === id ? 'Press a key' : keyName(id)]), ['Reset keys', () => { save.keys = {}; bindKeys(); write(); drawMenu(); }], ['Back', back]],
   photo: () => [],
@@ -838,6 +862,31 @@ press('fire', () => { keys.fire = true; }, () => { keys.fire = false; }); press(
 $('fire').addEventListener('pointerdown', e => { e.target.releasePointerCapture?.(e.pointerId); looks.set(e.pointerId, [e.clientX, e.clientY]); });
 addEventListener('pointerup', () => { if (TOUCH && !looks.size) keys.fire = false; });
 
+/** A short shake of the phone or the gamepad. */
+function buzz(ms, force = 1) {
+  if (!save.buzz) return; if (TOUCH) try { navigator.vibrate?.(ms); } catch { /* not allowed here */ }
+  pad.now?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: force, weakMagnitude: force * .6 })?.catch?.(() => {});
+}
+/** Reads the gamepad once a frame. The buttons match Config/DefaultInput.ini. */
+function pad(dt) {
+  const g = pad.now = [...(navigator.getGamepads?.() || [])].find(q => q?.connected && q.axes.length > 3); if (!g) return;
+  const down = [...g.buttons].map(b => b.pressed || b.value > .4), was = pad.was || [], hit = i => down[i] && !was[i], left = i => !down[i] && was[i], some = down.some((d, i) => d && !was[i]); pad.was = down;
+  const dead = v => Math.abs(v) < .18 ? 0 : (v - Math.sign(v) * .18) / .82, [mx, my, lx, ly] = g.axes.map(dead);
+  if (stick.id === null && !page) Object.assign(stick, { on: !!(mx || my), x: mx, y: my, far: !!down[4] });
+  if (left(7)) keys.fire = false; if (left(8)) keys.map = false; if (some) sound.wake();
+  if (phase === 'film') { if (some && phaseT > .5) endFilm(); return; }
+  if (page && page !== 'photo') {
+    if (waiting) return; const move = hit(12) ? -1 : hit(13) ? 1 : 0, turn = hit(14) ? -1 : hit(15) ? 1 : 0;
+    if (move && items.length) { pick = (pick + move + items.length) % items.length; drawMenu(); } else if (turn && items[pick]?.[3]) accept(turn); else if (hit(0)) accept(1); else if (hit(1) || hit(9)) pause(); return;
+  }
+  if (phase === 'scene') { if (hit(9)) pause(); else if (some) endSceneSoon(); return; }
+  if (phase === 'ended') { if (some && phaseT > 14) endToTitle(); return; }
+  if (lx || ly) lookBy(lx * Math.abs(lx) * dt * 1400, ly * Math.abs(ly) * dt * 950, .11);
+  if (photo) { if (hit(0)) photo.shoot = true; else if (hit(1) || hit(9)) endPhoto(); return; }
+  if (hit(7)) keys.fire = true; if (hit(8)) keys.map = true;
+  for (const [i, act] of [[0, jump], [1, sneak], [2, rest], [3, scan], [5, toss], [6, tossAsh], [9, pause]]) if (hit(i)) act();
+}
+
 function endToTitle() { title(); phase = 'title'; open('main'); }
 /** The title screen shows the first bridge, with the wanderer standing on it. */
 function title() { if (actNo || deep) buildAct(0); else if (!city) buildAct(0); city.restore(); units.forEach(u => u.gone()); units = []; revive(add(city.pos(9, MID + 3), V(0, 0))); P.yaw = 62; line = ''; fade = 1; }
@@ -914,7 +963,7 @@ function drawText() {
 function tick(dt) {
   if (page && phase !== 'title') return;      // paused
   if (playing()) tickAsh(dt);
-  if (phase === 'playing' || phase === 'scene') { moths.forEach(m => m.tick(dt)); mason?.tick(dt); porter?.tick(dt); }
+  if (phase === 'playing' || phase === 'scene') { moths.forEach(m => m.tick(dt)); mason?.tick(dt); porter?.tick(dt); echo?.tick(dt); }
   phaseT += dt; blink -= dt; prompt = ''; if (lineT > 0 && (lineT -= dt) <= 0) line = '';
   if ((impactT -= dt) <= 0) { impactT = rand(18, 50); sound.play('impact', rand(.12, .35), rand(-.8, .8)); }
   let want = 0;
@@ -936,7 +985,7 @@ function tick(dt) {
 let last = 0, slow = 0, frames = 0;
 function frame(now) {
   requestAnimationFrame(frame); const real = (now - last) / 1000, dt = clamp(real, .001, .05); last = now;
-  tick(dt); if (phase === 'film') return; tickCamera(dt); city.cull(camUE, scene.fog.density); cullBodies(); drawPlayer(dt); drawLamps(); drawMap(); drawText();
+  pad(dt); tick(dt); if (phase === 'film') return; tickCamera(dt); city.cull(camUE, scene.fog.density); cullBodies(); drawPlayer(dt); drawLamps(); drawMap(); drawText();
   sound.ear.p = midOf(); sound.ear.yaw = P.look.yaw; if (FX.level) drawEffects(dt); else gl.render(scene, cam); if (photo?.shoot) savePhoto();
   // Lower the resolution if this device cannot keep up.
   if (real < .3) { slow += real; if (++frames === 90) { const avg = slow / 90; if (avg > 1 / 32 && scaleNow > .55) { scaleNow -= .15; resize(); } else if (avg > 1 / 26 && save.detail > 0 && page === '') { save.detail--; scaleNow = 1; applySettings(); write(); say('Detail lowered to keep the game smooth. Change it in Settings.', 4); } else if (avg < 1 / 55 && scaleNow < 1) { scaleNow = Math.min(1, scaleNow + .05); resize(); } slow = frames = 0; } }
@@ -944,5 +993,5 @@ function frame(now) {
 title(); applySettings(); drawMenu(); requestAnimationFrame(t => { last = t; frame(t); });
 
 // For testing from the browser console.
-window.blame = { P, /** Draws one frame and says what it cost: draw calls and triangles. */ cost() { gl.info.autoReset = false; gl.info.reset(); if (FX.level) drawEffects(.016); else gl.render(scene, cam); gl.info.autoReset = true; return [FX.level, gl.info.render.calls, gl.info.render.triangles]; }, keys, save, startAct, tick, draw(dt) { tickCamera(dt); city.cull(camUE, scene.fog.density); cullBodies(); drawPlayer(dt); }, lose, toss, tossAsh, get moths() { return moths; }, get mason() { return mason; }, get porter() { return porter; }, startPhoto, endPhoto, get photo() { return photo; }, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
+window.blame = { P, /** Draws one frame and says what it cost: draw calls and triangles. */ cost() { gl.info.autoReset = false; gl.info.reset(); if (FX.level) drawEffects(.016); else gl.render(scene, cam); gl.info.autoReset = true; return [FX.level, gl.info.render.calls, gl.info.render.triangles]; }, keys, save, startAct, tick, draw(dt) { tickCamera(dt); city.cull(camUE, scene.fog.density); cullBodies(); drawPlayer(dt); }, lose, toss, tossAsh, get moths() { return moths; }, get mason() { return mason; }, get porter() { return porter; }, get echo() { return echo; }, pad, startPhoto, endPhoto, get photo() { return photo; }, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
 }

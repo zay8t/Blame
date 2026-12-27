@@ -37,6 +37,8 @@ struct FFigureStyle
 	bool bHood = true;
 	bool bPack = false;
 	bool bArmour = false;
+	/** If set, the whole body wears only this. */
+	UMaterialInstanceDynamic* Ghost = nullptr;
 };
 
 /** A jointed body animated in code: idle, walk, run, sneak, aim, sit and fall. */

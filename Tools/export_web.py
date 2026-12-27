@@ -27,9 +27,9 @@ with open(os.path.join(ROOT, 'Web', 'levels.js'), 'w', encoding='utf-8') as f:
     f.write('// Made by Tools/export_web.py from Source/Blame/CityActs.h and CityMaps.h. Edit those files, not this one.\nconst ACTS = ' + json.dumps(acts, indent=1) + ';\nconst DEEP = ' + json.dumps(stretches, indent=1) + ';\nconst CREDITS = ' + json.dumps([c for c in re.findall(r'TEXT\("([^"]*)"\)', src[src.index('Credits[] ='):]) if SCANS or 'Poly Haven' not in c]) + ';\n')
 with open(os.path.join(ROOT, 'Web', 'textures.js'), 'w') as f:
     f.write('// Made by Tools/export_web.py from SourceArt/Textures, with the photoscans in SourceArt/Scans if there are any.\nconst TEXTURES = {\n')
-    for t in ('Concrete', 'Metal', 'Cloth', 'Panel', 'Plate', 'Growth'):
+    for t in ('Concrete', 'Metal', 'Cloth', 'Panel', 'Plate', 'Growth', 'Grain'):
         b = io.BytesIO()
-        Image.open(os.path.join(ROOT, 'SourceArt', 'Textures', f'T_{t}.png')).convert('L').resize((512, 512) if t in ('Metal', 'Cloth') else (1024, 1024), Image.LANCZOS).save(b, 'JPEG', quality=72)
+        Image.open(os.path.join(ROOT, 'SourceArt', 'Textures', f'T_{t}.png')).convert('L').resize((512, 512) if t in ('Metal', 'Cloth', 'Grain') else (1024, 1024), Image.LANCZOS).save(b, 'JPEG', quality=72)
         f.write(f" {t.lower()}: 'data:image/jpeg;base64,{base64.b64encode(b.getvalue()).decode()}',\n")
     for t in ('Concrete', 'Panel', 'Plate', 'Growth'):
         scan = os.path.join(ROOT, 'SourceArt', 'Scans', f'D_{t}.jpg')

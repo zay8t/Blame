@@ -141,8 +141,8 @@ UStaticMeshComponent* CityLook::AddModel(AActor* Body, USceneComponent* Parent, 
 void FCityFigure::Build(AActor* Body, USceneComponent* Parent, const FFigureStyle& Style)
 {
 	using namespace CityLook;
-	UMaterialInstanceDynamic* Cloth = Paint(Body, Style.bArmour ? ESurface::Metal : ESurface::Cloth, Style.Cloth);
-	UMaterialInstanceDynamic* Skin = Paint(Body, ESurface::Cloth, Style.Skin);
+	UMaterialInstanceDynamic* Cloth = Style.Ghost ? Style.Ghost : Paint(Body, Style.bArmour ? ESurface::Metal : ESurface::Cloth, Style.Cloth);
+	UMaterialInstanceDynamic* Skin = Style.Ghost ? Style.Ghost : Paint(Body, ESurface::Cloth, Style.Skin);
 
 	// Shapes are the fallback. With the Blender parts imported, Block does nothing and the parts are worn at the end.
 	const bool bModels = Model(TEXT("face_man")) != nullptr;
@@ -214,8 +214,8 @@ void FCityFigure::Build(AActor* Body, USceneComponent* Parent, const FFigureStyl
 	{
 		return;
 	}
-	UMaterialInstanceDynamic* Metal = Paint(Body, Style.bArmour ? ESurface::Flake : ESurface::Metal, Style.bArmour ? Style.Cloth : FLinearColor(0.09f, 0.092f, 0.096f));
-	UMaterialInstanceDynamic* Dark = Paint(Body, ESurface::Cloth, FLinearColor(0.02f, 0.02f, 0.022f));
+	UMaterialInstanceDynamic* Metal = Style.Ghost ? Style.Ghost : Paint(Body, Style.bArmour ? ESurface::Flake : ESurface::Metal, Style.bArmour ? Style.Cloth : FLinearColor(0.09f, 0.092f, 0.096f));
+	UMaterialInstanceDynamic* Dark = Style.Ghost ? Style.Ghost : Paint(Body, ESurface::Cloth, FLinearColor(0.02f, 0.02f, 0.022f));
 	if (Style.bArmour)
 	{
 		Cloth = Paint(Body, ESurface::Cloth, Style.Cloth);

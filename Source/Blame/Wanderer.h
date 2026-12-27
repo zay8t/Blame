@@ -66,6 +66,8 @@ private:
 	void MoveRight(float Value);
 	void Turn(float Value);
 	void LookUp(float Value);
+	void TurnRate(float Value);
+	void LookUpRate(float Value);
 	void StartHop();
 	void StartSprint();
 	void StopSprint();

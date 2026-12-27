@@ -62,7 +62,7 @@ diffuseColor.rgb *= g * 2.3; if (!flat_) diffuseColor.rgb *= mix(.55, 1., smooth
 { float e = 1.5 / 1024.; float c = flat_ ? fxH(tex, p) : fxH(side, p), dx = (flat_ ? fxH(tex, p + vec2(e, 0.)) : fxH(side, p + vec2(e, 0.))) - c, dy = (flat_ ? fxH(tex, p + vec2(0., e)) : fxH(side, p + vec2(0., e))) - c; vec2 q4 = p * 4. + (flat_ ? 0. : .37); float c4 = flat_ ? fxH(texFine, q4) : fxH(sideFine, q4); dx += .5 * ((flat_ ? fxH(texFine, q4 + vec2(e, 0.)) : fxH(sideFine, q4 + vec2(e, 0.))) - c4); dy += .5 * ((flat_ ? fxH(texFine, q4 + vec2(0., e)) : fxH(sideFine, q4 + vec2(0., e))) - c4); fxN = normalize(wn - (T * dx + B * dy) * 2.6 * near); }
 #ifdef FX_FLOOR
 if (flat_ && wn.y * wp.y > -1. && abs(wp.y) < 1.) {
-  float low = texture2D(tex, u.xz * .17 + .21).r * .7 + texture2D(tex, u.xz * .06).r * .5; fxPool = smoothstep(1. - fxWet, 1.06 - fxWet, 1.32 - low - g.r * .28);
+  float low = texture2D(tex, u.xz * .17 + .21).r * .7 + texture2D(tex, u.xz * .06).r * .5; low = low * 2. - .375; fxPool = smoothstep(1. - fxWet, 1.06 - fxWet, 1.32 - low - g.r * .28);
   vec2 q = (wp.xz - fxRippleAt.xy) / fxRippleAt.z + .5; if (q.x > .01 && q.x < .99 && q.y > .01 && q.y < .99) { float d = 1. / 256.; fxSlope = vec2(texture2D(fxRipple, q + vec2(d, 0.)).r - texture2D(fxRipple, q - vec2(d, 0.)).r, texture2D(fxRipple, q + vec2(0., d)).r - texture2D(fxRipple, q - vec2(0., d)).r); }
   fxN = normalize(mix(fxN, vec3(-fxSlope.x * 2., 1., -fxSlope.y * 2.), fxPool)); diffuseColor.rgb *= mix(1., .3, fxPool);
 }

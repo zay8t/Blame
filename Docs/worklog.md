@@ -16,6 +16,9 @@ What was built, what is next, and what nobody has tested. New content is origina
 - Marks for clean runs of an act: Unseen, No shot wasted, Never lost. Twelve marks give one life in the endless descent. Balance not played by a person.
 - Unreal check: added headers that Mason, Moth, Porter and others used without including, compared every member and local name with those of Unreal's own classes (no clashes), and moved the import marker to `made-10.txt` so a project that already ran `Prepare.bat` imports the newer models.
 - The power drops now and then from act 3 on, and the descent of the day. The partner no longer blocks the camera.
+- Walls redrawn after the user found them overdone. The swirls of acts 5 and 11 are now straight shallow ribs in plain concrete, and the scratches and blotches are nearly gone everywhere. Keep them calm: `cast()` in `Tools/make_textures.py` is the base. Close up, `T_Grain` is laid over walls instead of a small copy of the same wall. The roots photoscan is no longer used. The import marker is now `made-11.txt`.
+- Echoes: reading a record shows the way to a place to rest. Checked in both versions on 24 records in four acts.
+- Gamepad and vibration in the browser and Android versions. In Unreal, looking with a gamepad now follows the clock, not the frame rate. Tested only with a pretend gamepad.
 
 ## Next
 1. New ways to use the City: more to find, more to do on the way.

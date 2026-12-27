@@ -372,6 +372,9 @@ class City {
       for (let i = 0; up && i < 3; i++) { const hang = some(3000, 9000); this.mega('shaft', V(x, side() * some(HALF, 40000), z - deep / 2 - hang / 2), V(1400, 1400, hang), G[1]); }
     }
     for (let r = 14; r < this.rows; r += 26) this.mega('rib', V(r * TILE, 0, 2600 + 900 * (r % 3)), V(1500, HALF * 2 + 5600, 17000), G[r % 2]);   // arches over the whole City
+    this.lines = []; for (let r = 27; r < this.rows; r += 26) {      // rails for the trams, between the arches and above most walls. The tallest have them run through
+      const x = r * TILE; this.box(V(x, 0, 6200), V(260, 90000, 160), G[0]); this.box(V(x, 0, 6350), V(90, 90000, 140), G[0]); for (const s of [-1, 1]) this.box(V(x + 260, s * (HALF + 900), -3500), V(260, 420, 20000), G[0]); this.lines.push(x);
+    }
     for (let i = 0; i < 40; i++) this.box(V(i % 2 ? -some(3500, 16000) : L + some(9000, 40000), some(-24000, 24000), some(-9000, 9000)), V(some(800, 2500), some(2200, 9200), some(20000, 80000)), G[0]);
     this.builders = Array.from({ length: 10 }, (_, i) => this.box(V(0, (i % 2 ? 1 : -1) * (HALF + 1600 + 900 * i), 900 + 1300 * i), V(1500 + 420 * i, 700 + 160 * i, 520 + 130 * i), G[3]));
   }

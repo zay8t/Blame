@@ -140,6 +140,13 @@ def kit():
     build('moth_core', [ball((2, 0, 0), (8, 5, 5)), tube((8, 0, 0), (12, 0, 0), 4.4, 3.4), tube((12, 0, 0), (12.8, 0, 0), 2.6, 2.6)] + [tube((-6 - 4 * k, 0, -.5 * k), (-9 - 4 * k, 0, -.5 * k), 4 - .7 * k, 3.6 - .7 * k) for k in range(4)] + mirror([limb((9, 2, 3), (17, 7, 9), .4, .25), limb((3, 3, -4), (6, 7, -10), .5, .3), limb((-2, 3, -4), (-5, 7, -10), .5, .3)]))
     for side, s in (('l', -1), ('r', 1)):
         build('moth_wing_' + side, [limb((4, s * 3, 1), (7, s * 34, 2), .9, .4), limb((0, s * 3, 1), (-15, s * 24, 1), .7, .3)] + [block((3 - 2.2 * k, s * (10 + 5.5 * k), 1.2), (17 - 1.6 * k, 4.6, .5), (0, 0, s * -8 * k), .1) for k in range(5)])
+    # A tram of three cars that hangs from a rail. It runs along y. Original, in real size.
+    cars, lit = [], []
+    for y in (-2560, 0, 2560):
+        cars += [block((0, y, 0), (420, 2360, 470), bevel=30), block((0, y, 250), (300, 2100, 60), bevel=0), block((0, y, -250), (260, 1900, 50), bevel=0), block((0, y, 30), (436, 2100, 210), bevel=0)]
+        cars += [block((0, y + s * 800, 340), (120, 150, 130), bevel=0) for s in (-1, 1)] + [block((0, y + 1280, 0), (300, 220, 330), bevel=0)] * (y < 2560)
+        lit += [block((s * 220, y - 910 + 260 * k, 35), (8, 190, 130), bevel=0) for s in (-1, 1) for k in range(8) if (k * 7 + y // 640 + s) % 11] + [block((0, y, -278), (70, 1700, 8), bevel=0)]
+    build('tram_body', cars); build('tram_glow', lit + [block((s * 120, t * 3744, -90), (80, 10, 60), bevel=0) for s in (-1, 1) for t in (-1, 1)])
     # A bell on a lamp post: a bracket, the bell itself from its pivot down, and the crank that winds it. x points away from the post.
     build('bell_mount', [block((0, 0, 262), (20, 20, 26), bevel=1), block((20, 0, 270), (44, 7, 7), bevel=1), limb((6, 0, 236), (30, 0, 266), 2, 2), block((34, 0, 264), (7, 14, 14), bevel=1), block((8, 0, 118), (18, 24, 40), bevel=1.5)] + [block((0, 0, z), (18, 18, 5), bevel=.5) for z in (134, 102)])
     shape = [(0, 6), (-4, 11), (-10, 14), (-24, 16), (-36, 20), (-43, 25), (-46, 25.5)]
@@ -220,7 +227,7 @@ def main():
         # Rebuilds only the pieces from kit() and keeps everything else in Blame.blend as it is, hand edits included.
         bpy.ops.wm.open_mainfile(filepath=os.path.join(OUT, 'Blame.blend')); was = set(bpy.data.objects.keys())
         for o in list(bpy.data.objects):
-            if o.name.startswith(('mega_', 'find_', 'sentry_', 'listener_', 'moth_', 'mason_', 'porter_', 'bell_', 'switch_', 'vent_', 'face_plate', 'face_door', 'face_pipes', 'face_duct', 'face_ribs', 'face_conduit', 'high_', 'edge_', 'cover_', 'truss_')) or o.name in ('prop_machine', 'prop_fan', 'prop_tank', 'prop_bench', 'prop_ingots', 'prop_ears', 'prop_console'):
+            if o.name.startswith(('mega_', 'find_', 'sentry_', 'listener_', 'moth_', 'mason_', 'porter_', 'tram_', 'bell_', 'switch_', 'vent_', 'face_plate', 'face_door', 'face_pipes', 'face_duct', 'face_ribs', 'face_conduit', 'high_', 'edge_', 'cover_', 'truss_')) or o.name in ('prop_machine', 'prop_fan', 'prop_tank', 'prop_bench', 'prop_ingots', 'prop_ears', 'prop_console'):
                 was.discard(o.name); bpy.data.meshes.remove(o.data)
         kit(); shading([o.name for o in bpy.data.objects if o.name not in was]); export_only(was)
     else:

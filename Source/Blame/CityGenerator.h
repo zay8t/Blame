@@ -142,6 +142,9 @@ public:
 	/** Something here is so loud that nobody hears a footstep. A radius of 0 means it has stopped. */
 	void SetLoud(const FVector& At, float Radius) { LoudAt = At; LoudRadius = Radius; }
 	/** A footfall of the porter. For a moment nothing within Radius along the City can be heard, and the ground shakes by Shake, 0 to 1. */
+	/** Where each tram rail crosses the City, along X. */
+	const TArray<float>& GetTramLines() const { return TramLines; }
+	static constexpr float TramHeight = 6200.f;
 	void SetThud(float AtX, float Radius, float Seconds, float Shake);
 	/** True once the last switch has been thrown and the builders have stopped. */
 	bool IsStill() const;
@@ -279,6 +282,7 @@ private:
 	TArray<FCityPuff> Puffs;
 	int32 NextPuff = 0;
 	FVector LoudAt = FVector::ZeroVector;
+	TArray<float> TramLines;
 	float LoudRadius = 0.f;
 	bool bCutSeal = false;
 	float ThudX = 0.f;

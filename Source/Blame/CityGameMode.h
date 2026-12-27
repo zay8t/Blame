@@ -20,6 +20,7 @@ class AMoth;
 class AEcho;
 class AMason;
 class APorter;
+class ATram;
 class AWanderer;
 class UCitySave;
 class USoundWaveProcedural;
@@ -189,6 +190,7 @@ private:
 	UPROPERTY() TObjectPtr<AMason> Mason;
 	UPROPERTY() TObjectPtr<AEcho> Echo;
 	UPROPERTY() TObjectPtr<APorter> Porter;
+	UPROPERTY() TArray<TObjectPtr<ATram>> Trams;
 	UPROPERTY() TObjectPtr<USoundWaveProcedural> Drone;
 	UPROPERTY() TObjectPtr<UCitySave> Save;
 	UPROPERTY() TObjectPtr<ACameraActor> SceneCamera;

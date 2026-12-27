@@ -950,6 +950,18 @@ void ACityGenerator::AddDistantCity()
 	{
 		AddMega(TEXT("mega_rib"), FVector(Row * TileSize, 0.f, 2600.f + 900.f * (Row % 3)), FVector(1500.f, HalfCity * 2.f + 5600.f, 17000.f), Row % 2);
 	}
+	// Rails for the trams, between the arches and above most walls. The tallest have them run through.
+	for (int32 Row = 27; Row < Rows; Row += 26)
+	{
+		const float X = Row * TileSize;
+		AddPiece(FVector(X, 0.f, TramHeight), FVector(260.f, 90000.f, 160.f), 0, false, false, false);
+		AddPiece(FVector(X, 0.f, TramHeight + 150.f), FVector(90.f, 90000.f, 140.f), 0, false, false, false);
+		for (const float Side : { -1.f, 1.f })
+		{
+			AddPiece(FVector(X + 260.f, Side * (HalfCity + 900.f), TramHeight - 9700.f), FVector(260.f, 420.f, 20000.f), 0, false, false, false);
+		}
+		TramLines.Add(X);
+	}
 	// Walls that close off the view ahead and behind.
 	for (int32 i = 0; i < 40; ++i)
 	{

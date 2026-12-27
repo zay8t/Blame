@@ -498,6 +498,24 @@ function startEcho(from) {
   echo?.gone(); echo = null; const cost = r => r.x > from.x + 800 ? r.x - from.x : 1e6 + Math.abs(r.x - from.x), to = [...rests, edgeSpot].filter(r => dist2(r, from) > 800).sort((a, b) => cost(a) - cost(b)).find(r => city.path(from, r)?.length);
   if (!to) return; echo = new Echo(from, to); sound.at('scan', from, .4, 2500);
 }
+/** A lit tram that crosses the sky on a rail above the streets. It changes nothing. The numbers match Tram.h. */
+class Tram {
+  constructor(wait) {
+    const thin = (m, k) => { m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>\n#ifdef USE_FOG\nvFogDepth *= ${k};\n#endif`); }; m.customProgramCacheKey = () => 'tram' + k; return m; };      // lights carry further through fog than walls do
+    const J = this.root = new Joint(null); J.wear('tram_body', Tram.skin ||= thin(new THREE.MeshLambertMaterial({ color: 0x3c4146 }), '.7')).wear('tram_glow', Tram.light ||= thin(new THREE.MeshBasicMaterial({ color: 0xd5e2ee }), '.35'));
+    J.node.traverse(o => { o.castShadow = o.receiveShadow = false; }); J.node.visible = this.on = false; scene.add(J.node); this.wait = wait; this.p = V(); this.way = 1;
+  }
+  gone() { this.root.node.removeFromParent(); }
+  tick(dt) {
+    const N = this.root.node;
+    if (!this.on) {
+      if ((this.wait -= dt) > 0) return; const near = city.lines.filter(x => x > P.p.x - 2000 && x < P.p.x + 20000); if (!near.length) { this.wait = 5; return; }
+      this.on = N.visible = true; this.way = Math.random() < .5 ? 1 : -1; this.p = V(near[Math.random() * near.length | 0], -this.way * 26000, 5720);
+    }
+    this.p.y += this.way * 2800 * dt; N.position.copy(toThree(this.p)); if (this.p.y * this.way > 26000) { this.on = N.visible = false; this.wait = rand(10, 30); }
+  }
+}
+let trams = [];
 /** A bell on a lamp post. Wound, it rings after a while and everything near comes to look. The numbers match Bell.h. */
 class Bell {
   constructor(spot) {
@@ -521,6 +539,7 @@ let mason = null, porter = null;
 let moths = [], metMoth = false;
 /** About one lamp in five has a moth, from act 3 on. Some of the others have a bell, from act 2 on. */
 function hatch() {
+  trams.forEach(t => t.gone()); trams = [6, 20].map(w => new Tram(w));
   bells.forEach(b => b.gone()); bells = []; if (deep || actNo) for (const [r, c] of city.find('L')) if ((r * 7 + c * 3) % 5 && (r * 5 + c * 11) % 6 === 0) bells.push(new Bell(city.pos(r, c)));
   echo?.gone(); echo = null; porter?.gone(); porter = deep || actNo >= 3 ? new Porter() : null;
   moths.forEach(m => m.gone()); moths = []; metMoth = false; mason?.gone(); mason = deep || actNo ? new Mason(add(city.point('S', V()), V(3000, 0, 0))) : null; if (!deep && actNo < 2) return;
@@ -996,7 +1015,7 @@ function drawText() {
 function tick(dt) {
   if (page && phase !== 'title') return;      // paused
   if (playing()) tickAsh(dt);
-  if (phase === 'playing' || phase === 'scene') { moths.forEach(m => m.tick(dt)); bells.forEach(b => b.tick(dt)); mason?.tick(dt); porter?.tick(dt); echo?.tick(dt); }
+  if (phase === 'playing' || phase === 'scene') { moths.forEach(m => m.tick(dt)); bells.forEach(b => b.tick(dt)); trams.forEach(t => t.tick(dt)); mason?.tick(dt); porter?.tick(dt); echo?.tick(dt); }
   phaseT += dt; blink -= dt; prompt = ''; if (lineT > 0 && (lineT -= dt) <= 0) line = '';
   if ((impactT -= dt) <= 0) { impactT = rand(18, 50); sound.play('impact', rand(.12, .35), rand(-.8, .8)); }
   let want = 0;
@@ -1026,5 +1045,5 @@ function frame(now) {
 title(); applySettings(); drawMenu(); requestAnimationFrame(t => { last = t; frame(t); });
 
 // For testing from the browser console.
-window.blame = { P, /** Draws one frame and says what it cost: draw calls and triangles. */ cost() { gl.info.autoReset = false; gl.info.reset(); if (FX.level) drawEffects(.016); else gl.render(scene, cam); gl.info.autoReset = true; return [FX.level, gl.info.render.calls, gl.info.render.triangles]; }, keys, save, startAct, tick, get camera() { return { at: camUE, pivot: camPos, lift: P.lift, len: P.arm }; }, draw(dt) { tickCamera(dt); city.cull(camUE, scene.fog.density); cullBodies(); drawPlayer(dt); }, lose, toss, tossAsh, get moths() { return moths; }, get bells() { return bells; }, get dare() { return { dare, dareTold, second, line: dareLine() }; }, set dare(d) { dare = d; dareTold = 0; }, takeFind, get offered() { return offered; }, get mason() { return mason; }, get porter() { return porter; }, get echo() { return echo; }, pad, startPhoto, endPhoto, get photo() { return photo; }, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
+window.blame = { P, /** Draws one frame and says what it cost: draw calls and triangles. */ cost() { gl.info.autoReset = false; gl.info.reset(); if (FX.level) drawEffects(.016); else gl.render(scene, cam); gl.info.autoReset = true; return [FX.level, gl.info.render.calls, gl.info.render.triangles]; }, keys, save, startAct, tick, get camera() { return { at: camUE, pivot: camPos, lift: P.lift, len: P.arm }; }, draw(dt) { tickCamera(dt); city.cull(camUE, scene.fog.density); cullBodies(); drawPlayer(dt); }, lose, toss, tossAsh, get moths() { return moths; }, get bells() { return bells; }, get trams() { return trams; }, get dare() { return { dare, dareTold, second, line: dareLine() }; }, set dare(d) { dare = d; dareTold = 0; }, takeFind, get offered() { return offered; }, get mason() { return mason; }, get porter() { return porter; }, get echo() { return echo; }, pad, startPhoto, endPhoto, get photo() { return photo; }, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
 }

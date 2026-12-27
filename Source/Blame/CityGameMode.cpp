@@ -7,6 +7,7 @@
 #include "Echo.h"
 #include "Partner.h"
 #include "Porter.h"
+#include "Tram.h"
 #include "SafeguardUnit.h"
 #include "Survivor.h"
 #include "Wanderer.h"
@@ -189,6 +190,11 @@ void ACityGameMode::BuildAct(int32 Index)
 		Mason = nullptr;
 	}
 	ReleaseEcho();
+	for (ATram* Tram : Trams)
+	{
+		Tram->Destroy();
+	}
+	Trams.Reset();
 	if (Porter)
 	{
 		Porter->Destroy();
@@ -220,6 +226,12 @@ void ACityGameMode::BuildAct(int32 Index)
 	{
 		Mason = GetWorld()->SpawnActor<AMason>();
 		Mason->Setup(StartSpot + FVector(3000.f, 0.f, 0.f));
+	}
+	for (const float FirstWait : { 6.f, 20.f })
+	{
+		ATram* Tram = GetWorld()->SpawnActor<ATram>();
+		Tram->Setup(FirstWait);
+		Trams.Add(Tram);
 	}
 	if (ActIndex >= 3)
 	{

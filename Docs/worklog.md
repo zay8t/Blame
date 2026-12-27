@@ -24,6 +24,8 @@ What was built, what is next, and what nobody has tested. New content is origina
 - Cheaper drawing in the browser and Android versions: distant towers and wall pieces use plainer copies (`_far`, made by `Tools/Blender/shapes.py`, browser only). At 15 spots in five acts a frame has 24 to 40% fewer triangles on Low and 16 to 29% fewer on Medium. Compared side by side in acts 5 and 12, the picture is nearly the same. Speed on a real phone is not measured.
 - Dares in the endless descent: a task on each floor that gives a second find. All five tested kept and broken in both versions. How hard they are needs people to play.
 - Trams: lit cars on rails high over the streets, in every act and the descent. Seen in pictures of acts 5 and 12 in the browser. In Unreal check that their lights show through the fog. The import marker is now `made-14.txt`.
+- Listening horns: 9 to 21 in each act from act 2 on, and in the descent. Same rules in both versions. In Unreal check that the marks sit on the enemies, because the stand-in test cannot check where they are drawn. The import marker is now `made-15.txt`.
+- Browser, High graphics: acts 6, 7 and 12 were too bright, and act 7 was close to white. Light shafts are now weaker where the fog is already bright. Unreal's brightness for those acts has never been seen.
 
 ## Next
 1. New ways to use the City: more to find, more to do on the way.

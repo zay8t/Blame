@@ -128,6 +128,9 @@ A whole run of an act, from its start to its end, can earn three marks: **Unseen
 ## Bells
 From act 2 on, some lamp posts carry a bell. Wind it with the rest key (E) and leave. After six seconds it strikes three times, and everything within 42 metres comes to look. It can be wound again 20 seconds after the last stroke. Hunters and sentries ignore it.
 
+## Listening horns
+Some lamp posts, from act 2 on, carry a horn with an ear cup. Press E beside one and for nine seconds every machine that moves within 50 m of it is marked, even behind walls. Sentries and sleeping Silicon Life make no sound, so they are not marked. A horn can be used again after 40 seconds.
+
 ## Trams
 Lit trams cross the City on rails above the streets, two at a time at most. They are scenery and change nothing.
 

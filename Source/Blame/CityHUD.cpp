@@ -158,6 +158,31 @@ void ACityHUD::DrawHUD()
 		DrawCentred(Mode->GetResult(), H * 0.45f + 64.f, 0.95f, 0.55f);
 		return;
 	}
+	if (Mode->IsPlaying())
+	{
+		// What a listening horn hears, marked even behind walls.
+		const FLinearColor Mark(0.85f, 0.92f, 1.f, 0.85f * Mode->GetListenAlpha());
+		for (const FVector& Heard : Mode->GetHeard())
+		{
+			const FVector At = Project(Heard + FVector(0.f, 0.f, 40.f));
+			if (At.Z > 0.f)
+			{
+				const float R = H * 0.013f;
+				const float X = static_cast<float>(At.X);
+				const float Y = static_cast<float>(At.Y);
+				// A dark line under the light one, so it shows against bright fog too.
+				for (const bool bDark : { true, false })
+				{
+					const FLinearColor Ink = bDark ? FLinearColor(0.01f, 0.012f, 0.015f, Mark.A) : Mark;
+					const float Width = bDark ? 6.f : 2.5f;
+					DrawLine(X - R, Y, X, Y - R, Ink, Width);
+					DrawLine(X, Y - R, X + R, Y, Ink, Width);
+					DrawLine(X + R, Y, X, Y + R, Ink, Width);
+					DrawLine(X, Y + R, X - R, Y, Ink, Width);
+				}
+			}
+		}
+	}
 	if (Mode->GetCardAlpha() > 0.f)
 	{
 		DrawCentred(Mode->IsDeep() ? FString(TEXT("ENDLESS DESCENT")) : FString::Printf(TEXT("ACT %d"), Mode->GetActNumber()), H * 0.36f, 1.f, 0.7f * Mode->GetCardAlpha());

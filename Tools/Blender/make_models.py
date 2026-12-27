@@ -140,6 +140,11 @@ def kit():
     build('moth_core', [ball((2, 0, 0), (8, 5, 5)), tube((8, 0, 0), (12, 0, 0), 4.4, 3.4), tube((12, 0, 0), (12.8, 0, 0), 2.6, 2.6)] + [tube((-6 - 4 * k, 0, -.5 * k), (-9 - 4 * k, 0, -.5 * k), 4 - .7 * k, 3.6 - .7 * k) for k in range(4)] + mirror([limb((9, 2, 3), (17, 7, 9), .4, .25), limb((3, 3, -4), (6, 7, -10), .5, .3), limb((-2, 3, -4), (-5, 7, -10), .5, .3)]))
     for side, s in (('l', -1), ('r', 1)):
         build('moth_wing_' + side, [limb((4, s * 3, 1), (7, s * 34, 2), .9, .4), limb((0, s * 3, 1), (-15, s * 24, 1), .7, .3)] + [block((3 - 2.2 * k, s * (10 + 5.5 * k), 1.2), (17 - 1.6 * k, 4.6, .5), (0, 0, s * -8 * k), .1) for k in range(5)])
+    # A listening horn on a lamp post: a wide mouth towards the street, a tube down the post and an ear cup. x points away from the post.
+    flare = [(8, 6), (18, 8), (28, 12), (38, 19), (46, 29), (50, 36)]
+    build('horn_body', [tube((a[0], 0, 214), (b[0], 0, 214), a[1], b[1]) for a, b in zip(flare, flare[1:])] + [tube((50, 0, 214), (52, 0, 214), 37, 37), tube((-10, 0, 214), (9, 0, 214), 11, 11), block((0, 0, 214), (20, 20, 34), bevel=1), limb((10, 0, 206), (12, 0, 168), 4, 4), limb((12, 0, 168), (16, 0, 156), 4, 4), tube((14, 0, 154), (26, 0, 154), 6, 11), tube((26, 0, 154), (28, 0, 154), 12, 12)] + [block((0, 0, z), (19, 19, 5), bevel=.5) for z in (176, 160)])
+    # The dark inside of its mouth, and of the ear cup.
+    build('horn_throat', [tube((50, 0, 214), (53, 0, 214), 32, 32), tube((26, 0, 154), (29, 0, 154), 9.5, 9.5)])
     # A tram of three cars that hangs from a rail. It runs along y. Original, in real size.
     cars, lit = [], []
     for y in (-2560, 0, 2560):
@@ -227,7 +232,7 @@ def main():
         # Rebuilds only the pieces from kit() and keeps everything else in Blame.blend as it is, hand edits included.
         bpy.ops.wm.open_mainfile(filepath=os.path.join(OUT, 'Blame.blend')); was = set(bpy.data.objects.keys())
         for o in list(bpy.data.objects):
-            if o.name.startswith(('mega_', 'find_', 'sentry_', 'listener_', 'moth_', 'mason_', 'porter_', 'tram_', 'bell_', 'switch_', 'vent_', 'face_plate', 'face_door', 'face_pipes', 'face_duct', 'face_ribs', 'face_conduit', 'high_', 'edge_', 'cover_', 'truss_')) or o.name in ('prop_machine', 'prop_fan', 'prop_tank', 'prop_bench', 'prop_ingots', 'prop_ears', 'prop_console'):
+            if o.name.startswith(('mega_', 'find_', 'sentry_', 'listener_', 'moth_', 'mason_', 'porter_', 'horn_', 'tram_', 'bell_', 'switch_', 'vent_', 'face_plate', 'face_door', 'face_pipes', 'face_duct', 'face_ribs', 'face_conduit', 'high_', 'edge_', 'cover_', 'truss_')) or o.name in ('prop_machine', 'prop_fan', 'prop_tank', 'prop_bench', 'prop_ingots', 'prop_ears', 'prop_console'):
                 was.discard(o.name); bpy.data.meshes.remove(o.data)
         kit(); shading([o.name for o in bpy.data.objects if o.name not in was]); export_only(was)
     else:

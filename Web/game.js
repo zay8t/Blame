@@ -73,7 +73,7 @@ function drawEffects(dt) {
   pipe.haze = [...vents.slice(0, 2).map(p => ({ p: toThree(add(p, V(0, 0, 125))), r: 95 }))]; if (hot > .02) pipe.haze.push({ p: toThree(add(gunAt(), V(0, 0, 24))), r: 95 * hot });
   FX.u.fxLamp.value.copy(pool[0].position); FX.u.fxLampPower.value = pool[0].intensity;
   const env = pipe.surroundings(here); if (env) { envNow = env; } if (envNow) for (const u of [...units.map(u => u.node), partner?.fig.root.node, P.gun]) u?.traverse(o => { const m = o.material; if (m?.isMeshPhysicalMaterial && m.envMap !== envNow) { const first = !m.envMap; m.envMap = envNow; if (first) m.needsUpdate = true; } });
-  pipe.render({ dt, player: here, hidden: [], movers: [P.fig.root.node, P.gun, ...units.map(u => u.node), partner?.fig.root.node].filter(o => o?.visible), lamps: pool, shaft: .00016 * act().look.haze });
+  pipe.render({ dt, player: here, hidden: [], movers: [P.fig.root.node, P.gun, ...units.map(u => u.node), partner?.fig.root.node].filter(o => o?.visible), lamps: pool, shaft: .00016 * act().look.haze / Math.max(1, act().look.haze) ** 3 });      // the bright acts have bright fog already
 }
 let envNow = null;
 function resize() {
@@ -533,6 +533,25 @@ class Bell {
     if (this.wound && !this.tolls) this.crank.turn(0, 0, -90 * this.t);
   }
 }
+/** A listening horn on a lamp post. For a while everything near that moves is marked, even behind walls. The numbers match Horn.h. */
+class Horn {
+  constructor(spot) { const J = this.root = new Joint(null); J.wear('horn_body', Bell.skin ||= metalMat(.3)); J.wear('horn_throat', Horn.dark ||= metalMat(.025)); this.spot = spot; this.p = add(spot, V(150, 150, 0)); this.t = 0; J.node.position.copy(toThree(this.p)); J.node.rotation.y = 135 * D2R; scene.add(J.node); }
+  gone() { this.root.node.removeFromParent(); }
+  near(p) { return this.t <= 0 && dist2(p, this.p) < 280 && Math.abs(p.z - this.p.z) < 300; }
+  listen() { this.t = 40; listenT = 9; listenAt = this.p; sound.at('scan', this.p, .35, 1500); say(heard().length ? 'You hear them through the walls.' : 'Nothing moves near here.', 3); }
+  tick(dt) { this.root.node.visible = dist2(this.p, P.p) < 7000; if (playing()) this.t = Math.max(0, this.t - dt); }
+}
+let horns = [], listenT = 0, listenAt = null, heardMarks = null;
+/** It hears what moves. Sentries and sleeping Silicon Life make no sound. */
+const heard = () => listenT > 0 ? units.filter(u => u.kind !== 'sentry' && !u.asleep && dist2(u.p, listenAt) < 5000) : [];
+function drawHeard() {
+  if (!heardMarks) {
+    const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 64; x.beginPath(); x.moveTo(32, 10); x.lineTo(54, 32); x.lineTo(32, 54); x.lineTo(10, 32); x.closePath(); x.strokeStyle = '#05070a'; x.lineWidth = 14; x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = 6; x.stroke(); const map = new THREE.CanvasTexture(c);
+    heardMarks = Array.from({ length: 16 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: 0xd9ebff, transparent: true, depthTest: false, depthWrite: false, fog: false, sizeAttenuation: false })); s.scale.setScalar(.036); s.renderOrder = 9; scene.add(s); return s; });
+  }
+  const list = playing() ? heard() : []; heardMarks.forEach((s, i) => { s.visible = i < list.length; if (s.visible) { s.position.copy(toThree(add(list[i].p, V(0, 0, 130)))); s.material.opacity = .85 * clamp(listenT, 0, 1); } });
+}
+const nearHorn = p => horns.find(h => h.near(p));
 let bells = [];
 const nearBell = p => bells.find(b => b.near(p));
 let mason = null, porter = null;
@@ -540,6 +559,7 @@ let moths = [], metMoth = false;
 /** About one lamp in five has a moth, from act 3 on. Some of the others have a bell, from act 2 on. */
 function hatch() {
   trams.forEach(t => t.gone()); trams = [6, 20].map(w => new Tram(w));
+  horns.forEach(h => h.gone()); listenT = 0; horns = !deep && !actNo ? [] : city.find('L').filter(([r, c]) => (r * 7 + c * 3) % 5 && (r * 5 + c * 11) % 6 && (r * 3 + c * 5) % 9 === 0).map(q => new Horn(city.pos(...q)));
   bells.forEach(b => b.gone()); bells = []; if (deep || actNo) for (const [r, c] of city.find('L')) if ((r * 7 + c * 3) % 5 && (r * 5 + c * 11) % 6 === 0) bells.push(new Bell(city.pos(r, c)));
   echo?.gone(); echo = null; porter?.gone(); porter = deep || actNo >= 3 ? new Porter() : null;
   moths.forEach(m => m.gone()); moths = []; metMoth = false; mason?.gone(); mason = deep || actNo ? new Mason(add(city.point('S', V()), V(3000, 0, 0))) : null; if (!deep && actNo < 2) return;
@@ -645,7 +665,7 @@ function closeAct() {
   write();
 }
 function toCheckpoint() {
-  city.restore(); units.forEach(u => u.gone()); units = []; reinforceT = 0; hunterOut = false; moths.forEach(m => m.scatter());
+  city.restore(); units.forEach(u => u.gone()); units = []; reinforceT = 0; hunterOut = false; moths.forEach(m => m.scatter()); bells.forEach(b => b.reset()); horns.forEach(h => { h.t = 0; }); listenT = 0;
   for (const [a, b] of ['12', '34', '56', '78']) city.find(a).forEach((x, i) => { const y = city.find(b)[i]; if (y) units.push(new Unit('safeguard', city.pos(...x), city.pos(...y))); });
   for (const c of city.find('w')) units.push(new Unit('sentry', city.pos(...c)));
   for (const c of city.find('e')) units.push(new Unit('listener', city.pos(...c)));
@@ -674,7 +694,7 @@ function rest() {
     city.throwOne(f); P.yaw = yawTo(P.p, f.p); P.fig.play('Throw', { from: .4, to: .9, speed: 1.1, upper: true }); sound.at('switch', f.p, 1, 4000); const left = city.switches(false), done = city.switches(true);
     if (city.switchDoors()) { say('Something opens, further on.', 4); sound.play('rumble', .8); } else { line = `${done} of ${done + left}.`; lineT = 3; } noise(P.p, 2600); return;
   }
-  if (canAct() && dist2(P.p, nearRest()) >= 350) { const b = nearBell(P.p); if (b) { note('bells'); b.wind(); P.yaw = yawTo(P.p, b.p); P.fig.play('Throw', { from: .4, to: .9, speed: 1.1, upper: true }); say('It rings soon. Be somewhere else.', 3); } }
+  if (canAct() && dist2(P.p, nearRest()) >= 350) { const b = nearBell(P.p); if (b) { note('bells'); b.wind(); P.yaw = yawTo(P.p, b.p); P.fig.play('Throw', { from: .4, to: .9, speed: 1.1, upper: true }); say('It rings soon. Be somewhere else.', 3); } else nearHorn(P.p)?.listen(); }
   if (!canAct() || dist2(P.p, nearRest()) >= 350) return;
   note('rests'); atRest = rests.indexOf(nearRest()); partnerSaved = !!partner?.with; refill(); if (!deep) Object.assign(save, { act: actNo, rest: act().fromStart || !partner || partnerSaved ? atRest : -1 }); write();
   blink = 2.5; say('You sleep. The City keeps building.', 4); sound.play('rest', .6);
@@ -707,7 +727,7 @@ function tickAct(dt) {
   else if (dist2(at, nearRest()) < 350) prompt = 'rest';
   else if (act().scan && edge < 900) prompt = TOUCH ? 'Scan' : keyName('scan') + '  scan';
   else if (!act().scan && edge < 300) { if (city.switches(false)) prompt = 'Shut. Switches left behind: ' + city.switches(false); else if (partner && !partner.dead && (!partner.joined || dist2(partner.p, at) > 1000)) prompt = 'Not alone.'; else finishAct(); }
-  if (!prompt && nearBell(at)) prompt = 'bell';
+  if (!prompt && nearBell(at)) prompt = 'bell'; if (!prompt && nearHorn(at)) prompt = 'horn'; listenT = Math.max(0, listenT - dt);
   if (echo && !metEcho && lineT <= 0) { metEcho = true; say('An echo. It still walks to where it was safe.', 4.5); }
   if (!metDrop && city.drop > .5) { metDrop = true; say('The power drops. They see less until it returns.', 4.5); }
   if (!prompt && city.hz.soon && city.hz.n < 3) prompt = { Wind: 'Wind. Get behind a wall, or sneak to hold on', Tide: 'The water is rising. Slow and loud, but sneak and it hides you', Dark: 'The lamps are failing. They will see less and hear more' }[act().hazard];
@@ -1007,15 +1027,15 @@ function drawText() {
   const roll = phase === 'ended' && phaseT > 11, C = $('credits');
   if (roll && C.hidden) { C.hidden = false; C.firstElementChild.replaceChildren(...creditLines()); } else if (!roll) C.hidden = true;
   $('card').hidden = !card || roll; $('card').style.opacity = card; if (card) { put('cardn', end ? '' : deep ? 'Endless descent' : 'Act ' + (actNo + 1)); put('cardt', end ? act().outro : act().name); put('cardr', end ? result : ''); }
-  put('line', page ? '' : line); put('prompt', photo ? photo.told + 'Move and look as usual. Jump and sneak go up and down. Click or Enter saves a picture. Esc leaves' : page ? '' : phase === 'scene' ? (TOUCH ? 'Tap to skip' : 'Any key skips') : phase === 'film' ? '' : phase === 'ended' && phaseT > 14 ? (phaseT < 52 ? '' : TOUCH ? 'Tap for the title screen' : 'Any key for the title screen') : prompt === 'rest' ? (TOUCH ? '' : keyName('rest') + '  rest and save') : prompt === 'switch' ? (TOUCH ? '' : keyName('rest') + '  throw the switch') : prompt === 'bell' ? (TOUCH ? '' : keyName('rest') + '  wind the bell') : prompt);
+  put('line', page ? '' : line); put('prompt', photo ? photo.told + 'Move and look as usual. Jump and sneak go up and down. Click or Enter saves a picture. Esc leaves' : page ? '' : phase === 'scene' ? (TOUCH ? 'Tap to skip' : 'Any key skips') : phase === 'film' ? '' : phase === 'ended' && phaseT > 14 ? (phaseT < 52 ? '' : TOUCH ? 'Tap for the title screen' : 'Any key for the title screen') : prompt === 'rest' ? (TOUCH ? '' : keyName('rest') + '  rest and save') : prompt === 'switch' ? (TOUCH ? '' : keyName('rest') + '  throw the switch') : prompt === 'bell' ? (TOUCH ? '' : keyName('rest') + '  wind the bell') : prompt === 'horn' ? (TOUCH ? '' : keyName('rest') + '  listen') : prompt);
   $('prompt').classList.toggle('lit', phase === 'playing' && !!prompt);
-  $('rest').hidden = !(playing() && ['rest', 'switch', 'bell'].includes(prompt)); put('rest', { switch: 'Switch', bell: 'Wind bell' }[prompt] || 'Rest'); $('dot').hidden = !(P.charge > 0 && playing()); $('sneak').classList.toggle('on', P.sneak); $('fire').classList.toggle('on', P.charge > 0);
+  $('rest').hidden = !(playing() && ['rest', 'switch', 'bell', 'horn'].includes(prompt)); put('rest', { switch: 'Switch', bell: 'Wind bell', horn: 'Listen' }[prompt] || 'Rest'); $('dot').hidden = !(P.charge > 0 && playing()); $('sneak').classList.toggle('on', P.sneak); $('fire').classList.toggle('on', P.charge > 0);
 }
 
 function tick(dt) {
   if (page && phase !== 'title') return;      // paused
   if (playing()) tickAsh(dt);
-  if (phase === 'playing' || phase === 'scene') { moths.forEach(m => m.tick(dt)); bells.forEach(b => b.tick(dt)); trams.forEach(t => t.tick(dt)); mason?.tick(dt); porter?.tick(dt); echo?.tick(dt); }
+  if (phase === 'playing' || phase === 'scene') { moths.forEach(m => m.tick(dt)); bells.forEach(b => b.tick(dt)); horns.forEach(h => h.tick(dt)); trams.forEach(t => t.tick(dt)); mason?.tick(dt); porter?.tick(dt); echo?.tick(dt); }
   phaseT += dt; blink -= dt; prompt = ''; if (lineT > 0 && (lineT -= dt) <= 0) line = '';
   if ((impactT -= dt) <= 0) { impactT = rand(18, 50); sound.play('impact', rand(.12, .35), rand(-.8, .8)); }
   let want = 0;
@@ -1037,7 +1057,7 @@ function tick(dt) {
 let last = 0, slow = 0, frames = 0;
 function frame(now) {
   requestAnimationFrame(frame); const real = (now - last) / 1000, dt = clamp(real, .001, .05); last = now;
-  pad(dt); tick(dt); if (phase === 'film') return; tickCamera(dt); city.cull(camUE, scene.fog.density); cullBodies(); drawPlayer(dt); drawLamps(); drawMap(); drawText();
+  pad(dt); tick(dt); if (phase === 'film') return; tickCamera(dt); city.cull(camUE, scene.fog.density); cullBodies(); drawPlayer(dt); drawLamps(); drawHeard(); drawMap(); drawText();
   sound.ear.p = midOf(); sound.ear.yaw = P.look.yaw; if (FX.level) drawEffects(dt); else gl.render(scene, cam); if (photo?.shoot) savePhoto();
   // Lower the resolution if this device cannot keep up.
   if (real < .3) { slow += real; if (++frames === 90) { const avg = slow / 90; if (avg > 1 / 32 && scaleNow > .55) { scaleNow -= .15; resize(); } else if (avg > 1 / 26 && save.detail > 0 && page === '') { save.detail--; scaleNow = 1; applySettings(); write(); say('Detail lowered to keep the game smooth. Change it in Settings.', 4); } else if (avg < 1 / 55 && scaleNow < 1) { scaleNow = Math.min(1, scaleNow + .05); resize(); } slow = frames = 0; } }
@@ -1045,5 +1065,5 @@ function frame(now) {
 title(); applySettings(); drawMenu(); requestAnimationFrame(t => { last = t; frame(t); });
 
 // For testing from the browser console.
-window.blame = { P, /** Draws one frame and says what it cost: draw calls and triangles. */ cost() { gl.info.autoReset = false; gl.info.reset(); if (FX.level) drawEffects(.016); else gl.render(scene, cam); gl.info.autoReset = true; return [FX.level, gl.info.render.calls, gl.info.render.triangles]; }, keys, save, startAct, tick, get camera() { return { at: camUE, pivot: camPos, lift: P.lift, len: P.arm }; }, draw(dt) { tickCamera(dt); city.cull(camUE, scene.fog.density); cullBodies(); drawPlayer(dt); }, lose, toss, tossAsh, get moths() { return moths; }, get bells() { return bells; }, get trams() { return trams; }, get dare() { return { dare, dareTold, second, line: dareLine() }; }, set dare(d) { dare = d; dareTold = 0; }, takeFind, get offered() { return offered; }, get mason() { return mason; }, get porter() { return porter; }, get echo() { return echo; }, pad, startPhoto, endPhoto, get photo() { return photo; }, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
+window.blame = { P, /** Draws one frame and says what it cost: draw calls and triangles. */ cost() { gl.info.autoReset = false; gl.info.reset(); if (FX.level) drawEffects(.016); else gl.render(scene, cam); gl.info.autoReset = true; return [FX.level, gl.info.render.calls, gl.info.render.triangles]; }, keys, save, startAct, tick, get camera() { return { at: camUE, pivot: camPos, lift: P.lift, len: P.arm }; }, draw(dt) { tickCamera(dt); city.cull(camUE, scene.fog.density); cullBodies(); drawPlayer(dt); }, lose, toss, tossAsh, get moths() { return moths; }, get bells() { return bells; }, get horns() { return horns; }, heard, get trams() { return trams; }, get dare() { return { dare, dareTold, second, line: dareLine() }; }, set dare(d) { dare = d; dareTold = 0; }, takeFind, get offered() { return offered; }, get mason() { return mason; }, get porter() { return porter; }, get echo() { return echo; }, pad, startPhoto, endPhoto, get photo() { return photo; }, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
 }

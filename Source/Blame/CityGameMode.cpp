@@ -27,6 +27,7 @@
 #include "MediaPlayer.h"
 #include "MediaSoundComponent.h"
 #include "MediaTexture.h"
+#include "Horn.h"
 #include "Mason.h"
 #include "Moth.h"
 #include "Misc/App.h"
@@ -184,6 +185,12 @@ void ACityGameMode::BuildAct(int32 Index)
 		Bell->Destroy();
 	}
 	Bells.Reset();
+	for (ACityHorn* Horn : Horns)
+	{
+		Horn->Destroy();
+	}
+	Horns.Reset();
+	ListenTime = 0.f;
 	if (Mason)
 	{
 		Mason->Destroy();
@@ -238,7 +245,7 @@ void ACityGameMode::BuildAct(int32 Index)
 		Porter = GetWorld()->SpawnActor<APorter>();
 		Porter->Setup();
 	}
-	// Bells hang on some of the lamps without a moth, from act 2 on.
+	// Bells hang on some of the lamps without a moth, and listening horns on some of the rest, from act 2 on.
 	if (ActIndex > 0)
 	{
 		for (const FIntPoint& Cell : City->FindMarks(TEXT('L')))
@@ -248,6 +255,12 @@ void ACityGameMode::BuildAct(int32 Index)
 				ACityBell* Bell = GetWorld()->SpawnActor<ACityBell>();
 				Bell->Setup(City->CellToWorld(Cell) + FVector(150.f, 150.f, 0.f), City->CellToWorld(Cell));
 				Bells.Add(Bell);
+			}
+			else if ((Cell.X * 7 + Cell.Y * 3) % 5 != 0 && (Cell.X * 3 + Cell.Y * 5) % 9 == 0)
+			{
+				ACityHorn* Horn = GetWorld()->SpawnActor<ACityHorn>();
+				Horn->Setup(City->CellToWorld(Cell) + FVector(150.f, 150.f, 0.f), City->CellToWorld(Cell));
+				Horns.Add(Horn);
 			}
 		}
 	}
@@ -1071,6 +1084,11 @@ void ACityGameMode::ReturnToCheckpoint()
 	{
 		Bell->MakeReady();
 	}
+	for (ACityHorn* Horn : Horns)
+	{
+		Horn->MakeReady();
+	}
+	ListenTime = 0.f;
 	ReinforceTime = 0.f;
 	bHunterRevealed = false;
 	PlacePartner();
@@ -1303,6 +1321,35 @@ void ACityGameMode::ScanFrom(const FVector& At)
 	}
 }
 
+ACityHorn* ACityGameMode::NearHorn(const FVector& At) const
+{
+	for (ACityHorn* Horn : Horns)
+	{
+		if (Horn->CanListen(At))
+		{
+			return Horn;
+		}
+	}
+	return nullptr;
+}
+
+TArray<FVector> ACityGameMode::GetHeard() const
+{
+	TArray<FVector> Heard;
+	if (ListenTime > 0.f)
+	{
+		for (ASafeguardUnit* Unit : Units)
+		{
+			// It hears what moves. Sentries and sleeping Silicon Life make no sound.
+			if (IsValid(Unit) && Unit->GetKind() != EUnitKind::Sentry && !Unit->IsAsleep() && FVector::Dist2D(Unit->GetActorLocation(), ListenSpot) < ListenRadius)
+			{
+				Heard.Add(Unit->GetActorLocation());
+			}
+		}
+	}
+	return Heard;
+}
+
 ACityBell* ACityGameMode::NearBell(const FVector& At) const
 {
 	for (ACityBell* Bell : Bells)
@@ -1361,6 +1408,15 @@ void ACityGameMode::TryRest()
 		++ActBells;
 		Player->PlayThrow(0.4f, 0.9f, 1.1f);
 		Say(TEXT("It rings soon. Be somewhere else."), 3.f);
+	}
+	else if (ACityHorn* Horn = Player ? NearHorn(Player->GetActorLocation()) : nullptr)
+	{
+		Horn->Listen();
+		ListenSpot = Horn->GetActorLocation();
+		ListenRadius = Horn->ListenDistance;
+		ListenTime = Horn->ListenSeconds;
+		CityAudio::PlayAt(GetWorld(), ECitySound::Scan, ListenSpot, 0.35f, 1500.f);
+		Say(GetHeard().Num() > 0 ? TEXT("You hear them through the walls.") : TEXT("Nothing moves near here."), 3.f);
 	}
 }
 
@@ -1608,6 +1664,11 @@ void ACityGameMode::TickPlaying(float DeltaSeconds)
 	{
 		Prompt = KeyName(CityKeys::Rest) + TEXT("  wind the bell");
 	}
+	if (Prompt.IsEmpty() && NearHorn(At))
+	{
+		Prompt = KeyName(CityKeys::Rest) + TEXT("  listen");
+	}
+	ListenTime = FMath::Max(0.f, ListenTime - DeltaSeconds);
 	if (Echo && Echo->IsOver())
 	{
 		ReleaseEcho();

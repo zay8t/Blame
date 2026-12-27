@@ -16,6 +16,7 @@ class APartner;
 class ASafeguardUnit;
 class ASurvivor;
 class ACityBell;
+class ACityHorn;
 class AMoth;
 class AEcho;
 class AMason;
@@ -127,6 +128,12 @@ public:
 	void PlayerCaught(ELoss Reason);
 	void ScanFrom(const FVector& At);
 	void TryRest();
+	/** Where the machines are that a listening horn hears now. Empty when none is in use. */
+	TArray<FVector> GetHeard() const;
+	/** 1 while a horn is in use, and falls to 0 in its last second. */
+	float GetListenAlpha() const { return FMath::Clamp(ListenTime, 0.f, 1.f); }
+	/** A horn within reach that can be used now, or null. */
+	ACityHorn* NearHorn(const FVector& At) const;
 	/** A bell within reach that can be wound now, or null. */
 	ACityBell* NearBell(const FVector& At) const;
 	/** The guardian destroys one unit that is chasing the player nearby. */
@@ -186,6 +193,10 @@ private:
 	UPROPERTY() TArray<TObjectPtr<ASurvivor>> Survivors;
 	UPROPERTY() TArray<TObjectPtr<AMoth>> Moths;
 	UPROPERTY() TArray<TObjectPtr<ACityBell>> Bells;
+	UPROPERTY() TArray<TObjectPtr<ACityHorn>> Horns;
+	FVector ListenSpot = FVector::ZeroVector;
+	float ListenRadius = 0.f;
+	float ListenTime = 0.f;
 	bool bMetMoth = false;
 	UPROPERTY() TObjectPtr<AMason> Mason;
 	UPROPERTY() TObjectPtr<AEcho> Echo;

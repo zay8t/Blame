@@ -486,7 +486,7 @@ void ASafeguardUnit::Tick(float DeltaSeconds)
 	}
 	const APartner* Partner = Mode->GetPartner();
 	const APartner* Child = Partner && Partner->IsVulnerable() ? Partner : nullptr;
-	Notice = Mode->GetLevel().Notice;
+	Notice = Mode->GetLevel().Notice * Mode->GetMercy();
 	Pace = Mode->GetLevel().Chase;
 	const FVector Start = GetActorLocation();
 	StateTime += DeltaSeconds;

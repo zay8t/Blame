@@ -36,6 +36,8 @@ const listFinds = () => Object.keys(FINDS).filter(f => has(f)).map(f => FINDS[f]
 const deeper = () => ({ ...LEVELS[save.level], charges: LEVELS[save.level].charges + has('cell'), notice: LEVELS[save.level].notice * Math.min(1 + .06 * (floor - 1), 1.6) * .85 ** has('cloth'), chase: LEVELS[save.level].chase * Math.min(1 + .01 * (floor - 1), 1.1) });
 let day = 0, metDrop = false, deep = null, floor = 1, lives = 0, over = false;      // the endless descent
 const L = () => deep ? deeper() : LEVELS[save.level];
+// Caught again and again from the same place to rest: outside Hard and the descent, they notice a little slower each time. The numbers match GetMercy in CityGameMode.cpp.
+let streak = 0; const mercy = () => deep || save.level > 1 ? 1 : 1 - .12 * clamp(streak - 1, 0, 4);
 
 // ------------------------------------------------------------ scene
 const FOG = 0x59636c;
@@ -300,7 +302,7 @@ class Unit {
   safeguard(dt) {
     const seeP = this.sees(midOf(), P.sneak, P.sneak ? 35 : 70), kid = partner?.kind === 'Child' && partner.with ? partner : null, seeC = !seeP && kid && this.sees(add(kid.p, V(0, 0, 60)), true, 30);
     const sees = seeP || seeC, prey = seeC ? kid.p : P.p, d = dist2(prey, this.p), low = seeC || P.sneak;
-    if (sees) { this.alert = Math.min(1, this.alert + mix(2.4, .4, clamp(d / (low ? 1500 : 2600), 0, 1)) * (low ? .6 : 1) * L().notice * dt); this.last = V(prey.x, prey.y); this.unseen = 0; }
+    if (sees) { this.alert = Math.min(1, this.alert + mix(2.4, .4, clamp(d / (low ? 1500 : 2600), 0, 1)) * (low ? .6 : 1) * L().notice * mercy() * dt); this.last = V(prey.x, prey.y); this.unseen = 0; }
     else { this.alert = Math.max(0, this.alert - .2 * dt); this.unseen += dt; }
     if (this.state !== 'chase' && sees && this.alert >= 1) this.set('chase');
     else if ((this.state === 'patrol' || this.state === 'search') && sees && this.alert > .35) this.set('wary');
@@ -348,7 +350,7 @@ class Unit {
     }
     if (!this.sees(midOf(), P.sneak, P.sneak ? 35 : 70)) { this.alert = Math.max(0, this.alert - .35 * dt); this.yaw = turnTo(this.yaw, this.mid + 65 * Math.sin(this.t * .45), dt * 3); return; }
     // It stops on what it sees. That pause is the time to get out of the light.
-    this.t -= dt; this.last = V(P.p.x, P.p.y); this.alert = Math.min(1, this.alert + .8 * L().notice * dt);
+    this.t -= dt; this.last = V(P.p.x, P.p.y); this.alert = Math.min(1, this.alert + .8 * L().notice * mercy() * dt);
     if (this.alert >= 1) { this.set('chase'); sound.at('shriek', this.p, 1, 6000); noise(this.last, 5000); }
   }
   hunter(dt) {
@@ -645,7 +647,7 @@ function buildAct(i) {
   if (act().partner !== 'None') partner = new Partner(act().partner);
 }
 function startAct(i, rest = -1) {
-  rest = Math.min(rest, 9); lesson = rest >= 0 ? 6 : 0; learning = null; tale = { act: i + 1, level: L().name, secs: 0, deaths: [], shots: 0, waste: 0, chases: 0, throws: 0, ash: 0, rests: 0, bells: 0, lamps: 0, done: false, whole: rest < 0 }; log.push(tale); if (log.length > 40) log.shift();
+  rest = Math.min(rest, 9); lesson = rest >= 0 ? 6 : 0; learning = null; streak = 0; tale = { act: i + 1, level: L().name, secs: 0, deaths: [], shots: 0, waste: 0, chases: 0, throws: 0, ash: 0, rests: 0, bells: 0, lamps: 0, done: false, whole: rest < 0 }; log.push(tale); if (log.length > 40) log.shift();
   buildAct(i); phase = 'playing'; phaseT = 0; cardT = 5; rest = Math.min(rest, rests.length - 1); atRest = rest; toldIntro = rest >= 0; partnerSaved = act().fromStart || (rest >= 0 && !!partner);
   if (rest >= 0) city.finds?.forEach(f => { if (f.m === 'k' && f.p.x < rests[rest].x) city.throwOne(f); });   // thrown before this save
   open(''); line = ''; toCheckpoint(); fade = 1; if (deep) return; Object.assign(save, { has: true, act: actNo, rest, high: Math.max(save.high, actNo) }); write(); if (rest < 0) playScene('intro');
@@ -682,7 +684,7 @@ let lostTo = '';
 /** Something the body does by itself. Moving, aiming or sneaking cuts it short. */
 function gesture(name, how) { P.fig.play(name, how); P.fig.act.cancel = true; }
 function lose(why) {
-  if (phase !== 'playing') return; phase = 'lost'; lostTo = why; P.fig.stop(); phaseT = 0; keys.fire = false; tale.deaths.push([why, ...city.cellAt(P.p)]); keepLog();
+  if (phase !== 'playing') return; phase = 'lost'; lostTo = why; if (why === 'caught' || why === 'child') streak++; P.fig.stop(); phaseT = 0; keys.fire = false; tale.deaths.push([why, ...city.cellAt(P.p)]); keepLog();
   say({ fell: 'There is no bottom.', child: 'They took the child.', caught: 'Unregistered human removed.', burned: 'The heat takes everything.' }[why], 3); sound.play(why === 'fell' ? 'impact' : why === 'burned' ? 'steam' : 'shriek', .8);
 }
 function scan() {
@@ -699,7 +701,7 @@ function rest() {
   }
   if (canAct() && dist2(P.p, nearRest()) >= 350) { const b = nearBell(P.p); if (b) { note('bells'); b.wind(); P.yaw = yawTo(P.p, b.p); P.fig.play('Throw', { from: .4, to: .9, speed: 1.1, upper: true }); say('It rings soon. Be somewhere else.', 3); } else nearHorn(P.p)?.listen(); }
   if (!canAct() || dist2(P.p, nearRest()) >= 350) return;
-  note('rests'); atRest = rests.indexOf(nearRest()); partnerSaved = !!partner?.with; refill(); if (!deep) Object.assign(save, { act: actNo, rest: act().fromStart || !partner || partnerSaved ? atRest : -1 }); write();
+  note('rests'); if (atRest !== rests.indexOf(nearRest())) streak = 0; atRest = rests.indexOf(nearRest()); partnerSaved = !!partner?.with; refill(); if (!deep) Object.assign(save, { act: actNo, rest: act().fromStart || !partner || partnerSaved ? atRest : -1 }); write();
   blink = 2.5; say('You sleep. The City keeps building.', 4); sound.play('rest', .6);
 }
 const NEAR = 12000, countRecords = i => ACTS[i].records.filter((_, k) => save.records[i] >> k & 1).length;

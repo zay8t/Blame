@@ -71,7 +71,7 @@ Each act has its own walls, light, fog and props. The names and order of acts 1 
 
 **GBE:** three charges shown on the weapon. It cuts walls, floors and units. It calls everything nearby, and a new unit arrives 20 seconds later. Two shots within about 20 seconds cause a blackout.
 
-**Difficulty:** Easy, Normal and Hard change how fast enemies notice and chase you, how many charges you carry, and how fast an empty emitter recovers.
+**Difficulty:** Easy, Normal and Hard change how fast enemies notice and chase you, how many charges you carry, and how fast an empty emitter recovers. On Easy and Normal, being caught more than once from the same rest place makes enemies notice you 12% more slowly each time, up to 48%. Resting somewhere new ends it.
 
 ## The film
 A new game opens with **The Last Lamp**, a short film of about 50 seconds. Any key skips it, and the title screen can play it again. If the video cannot play, the game goes straight on.

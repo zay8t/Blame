@@ -551,6 +551,15 @@ int32 ACityGameMode::NearestRest(const FVector& At) const
 	return Best;
 }
 
+float ACityGameMode::GetMercy() const
+{
+	if (IsDeep() || (Save && Save->Difficulty > 1))
+	{
+		return 1.f;
+	}
+	return 1.f - 0.12f * FMath::Clamp(CaughtHere - 1, 0, 4);
+}
+
 const FCityLevel& ACityGameMode::GetLevel() const
 {
 	if (IsDeep())
@@ -641,6 +650,7 @@ void ACityGameMode::StartAct(int32 Index, int32 AtRest)
 	LessonTime = -1.f;
 	ActShots = 0;
 	ActDeaths = 0;
+	CaughtHere = 0;
 	ActWaste = 0;
 	ActChases = 0;
 	ActRests = 0;
@@ -1306,6 +1316,10 @@ void ACityGameMode::PlayerCaught(ELoss Reason)
 	Phase = ECityPhase::Lost;
 	bLostToFall = Reason == ELoss::Fell;
 	++ActDeaths;
+	if (Reason != ELoss::Fell && Reason != ELoss::Burned)
+	{
+		++CaughtHere;
+	}
 	if (const AWanderer* Fallen = GetWanderer())
 	{
 		const FIntPoint Where = City->WorldToCell(Fallen->GetActorLocation());
@@ -1436,6 +1450,10 @@ void ACityGameMode::TryRest()
 	const int32 Nearest = Player ? NearestRest(Player->GetActorLocation()) : -1;
 	if (Nearest >= 0 && FVector::Dist2D(Player->GetActorLocation(), Rests[Nearest]) < 350.f)
 	{
+		if (RestIndex != Nearest)
+		{
+			CaughtHere = 0;
+		}
 		RestIndex = Nearest;
 		++ActRests;
 		bPartnerSaved = Partner && Partner->HasJoined();

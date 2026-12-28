@@ -90,6 +90,8 @@ public:
 	UTexture* GetFilm() const;
 
 	const FCityLevel& GetLevel() const;
+	/** Caught again and again from the same place to rest, the player is noticed a little more slowly each time. Not on Hard or in the descent. */
+	float GetMercy() const;
 	/** How many of this find the player carries. Always 0 outside the descent. */
 	int32 CountFind(EFind Find) const { return IsDeep() ? HeldFinds[static_cast<int32>(Find)] : 0; }
 	/** The names of everything carried, for the pause menu. */
@@ -281,6 +283,7 @@ private:
 	int32 ShotIndex = -1;
 	int32 ActShots = 0;
 	int32 ActDeaths = 0;
+	int32 CaughtHere = 0;    // since the last new place to rest
 	int32 ActWaste = 0;      // shots that opened no sealed wall
 	int32 ActChases = 0;
 	int32 ActRests = 0;

@@ -12,6 +12,7 @@ call "%UE%\Engine\Build\BatchFiles\Build.bat" BlameEditor Win64 Development -Pro
 if errorlevel 1 (
   type "%~dp0build-log.txt"
   echo.
+  findstr /i /c:"must be installed in order to build" "%~dp0build-log.txt" >nul && echo The C++ compiler is missing. Install Visual Studio 2022 with "Game development with C++", then run this again.
   echo The build failed. Send build-log.txt back so it can be fixed.
   exit /b 1
 )

@@ -1,4 +1,6 @@
 #include "SafeguardUnit.h"
+#include "CollisionQueryParams.h"
+#include "Engine/HitResult.h"
 #include "CityAudio.h"
 #include "CityGameMode.h"
 #include "CityGenerator.h"

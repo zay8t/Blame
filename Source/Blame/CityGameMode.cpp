@@ -1,4 +1,6 @@
 #include "CityGameMode.h"
+#include "CollisionQueryParams.h"
+#include "Engine/HitResult.h"
 #include "Bell.h"
 #include "CityAudio.h"
 #include "CityGenerator.h"
@@ -23,6 +25,11 @@
 #include "Kismet/KismetSystemLibrary.h"
 #if PLATFORM_WINDOWS
 #include "Windows/MinWindows.h"      // MediaSoundComponent.h can fail to compile without it
+// Windows gives these names a W at the end, which would break the calls of the same name in Unreal.
+#undef UpdateResource
+#undef PlaySound
+#undef GetObject
+#undef DrawText
 #endif
 #include "MediaPlayer.h"
 #include "MediaSoundComponent.h"

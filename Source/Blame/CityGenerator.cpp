@@ -1236,8 +1236,8 @@ FCityPiece ACityGenerator::AddCladding(const FString& Name, int32 Shade, const F
 	}
 	// One batch for every 8 rows by 10 columns, so that only the ones near the camera cost anything.
 	const FVector At = Where.GetLocation();
-	const int32 Row = FMath::Max(0, FMath::FloorToInt(At.X / TileSize / 8.f));
-	const int32 Col = FMath::FloorToInt((At.Y / TileSize + MidCol) / 10.f);
+	const int32 Row = FMath::Max(0, static_cast<int32>(FMath::FloorToInt(At.X / TileSize / 8.f)));
+	const int32 Col = static_cast<int32>(FMath::FloorToInt((At.Y / TileSize + MidCol) / 10.f));
 	const FString Key = FString::Printf(TEXT("%s|%d|%d|%d"), *Name, Shade, Row, Col);
 	const bool bNew = !BatchNames.Find(Key);
 	const bool bShadow = Name == TEXT("high_ledge") || Name == TEXT("high_boxes") || Name == TEXT("high_mains") || Name == TEXT("truss_piece");
@@ -1486,7 +1486,7 @@ void ACityGenerator::Destroyed()
 
 FIntPoint ACityGenerator::WorldToCell(const FVector& At) const
 {
-	return FIntPoint(FMath::RoundToInt(At.X / TileSize), FMath::RoundToInt(At.Y / TileSize) + MidCol);
+	return FIntPoint(static_cast<int32>(FMath::RoundToInt(At.X / TileSize)), static_cast<int32>(FMath::RoundToInt(At.Y / TileSize)) + MidCol);
 }
 
 FVector ACityGenerator::CellToWorld(const FIntPoint& Cell) const

@@ -26,6 +26,7 @@ What was built, what is next, and what nobody has tested. New content is origina
 - Trams: lit cars on rails high over the streets, in every act and the descent. Seen in pictures of acts 5 and 12 in the browser. In Unreal check that their lights show through the fog. The import marker is now `made-14.txt`.
 - Listening horns: 9 to 21 in each act from act 2 on, and in the descent. Same rules in both versions. In Unreal check that the marks sit on the enemies, because the stand-in test cannot check where they are drawn. The import marker is now `made-15.txt`.
 - Browser, High graphics: acts 6, 7 and 12 were too bright, and act 7 was close to white. Light shafts are now weaker where the fog is already bright. Unreal's brightness for those acts has never been seen.
+- Unreal check: the stand-in headers were too forgiving. A stricter set now copies Unreal's 64-bit rounding, whole-number and decimal `RandRange`, and its check of the values given to `Printf`. It found one line in `CityGenerator.cpp` that Unreal would have refused; that is fixed. Missing includes were added, and names that Windows redefines are cleared after `MinWindows.h`.
 
 ## Next
 1. New ways to use the City: more to find, more to do on the way.

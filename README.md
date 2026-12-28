@@ -12,8 +12,8 @@ A third-person stealth-survival game in twelve acts, made in Unreal Engine C++. 
 After changing `Source/Blame/CityActs.h`, `CityMaps.h`, a model, a voice or a sound, run `python Tools/export_web.py` to copy it in. Enemy and player numbers are separate, in `Web/game.js`.
 
 ## Run the Unreal version
-1. Install **Unreal Engine 5.8** from the Epic Games Launcher.
-2. Install **Visual Studio** with the *Game development with C++* workload. Check Epic's release notes for the version 5.8 needs.
+1. Install **Unreal Engine 5.8** from the Epic Games Launcher. The launcher may offer 5.9 first: choose 5.8 in the version list.
+2. Install **Visual Studio 2022**, version 17.14, with the *Game development with C++* workload. Epic builds 5.8 with it. Some people with only Visual Studio 2026 report that 5.8 asks for 2022.
 3. Double-click `BuildAndPlay.bat`. If Unreal is not on C:, run it with the folder: `BuildAndPlay.bat "D:\Epic\UE_5.8"`.
 4. If it fails, send back `build-log.txt`. If surfaces have no texture, send `materials-log.txt`.
 

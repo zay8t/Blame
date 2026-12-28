@@ -2,7 +2,7 @@
 	"FileVersion": 3,
 	"EngineAssociation": "5.8",
 	"Category": "",
-	"Description": "Stealth-survival game in six short acts. Non-commercial student fan adaptation.",
+	"Description": "Stealth-survival game in twelve acts. Non-commercial student fan adaptation.",
 	"Modules": [ { "Name": "Blame", "Type": "Runtime", "LoadingPhase": "Default" } ],
 	"Plugins": [
 		{ "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] },

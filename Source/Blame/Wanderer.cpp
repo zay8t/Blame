@@ -1,4 +1,6 @@
 #include "Wanderer.h"
+#include "CollisionQueryParams.h"
+#include "Engine/HitResult.h"
 #include "Camera/CameraComponent.h"
 #include "CityAudio.h"
 #include "CityGameMode.h"

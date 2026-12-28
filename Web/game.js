@@ -127,6 +127,7 @@ function tickBolt(dt) {
   P.wait -= dt; const b = P.fly; if (!b) return; b.v.z -= 980 * dt;
   for (let i = 0; i < 4 && P.fly; i++) {
     const to = add(b.p, b.v, dt / 4);
+    const lamp = !b.ash && city.breakLamp(b.p, to); if (lamp) { P.fly = null; P.bolt.visible = false; sound.at('bolt', lamp.head, 1, 4000); noise(lamp.head, 1500); lampOut(); break; }
     if (city.solid(to)) { P.fly = null; P.bolt.visible = false; city.burst(b.p, 3, 140); if (b.ash) { sound.at('steam', b.p, .6, 3000); addAsh(b.p); noise(b.p, 600); } else { sound.at('bolt', b.p, .9, 4000); noise(b.p, 1500); } } else if (to.z < -3000) { P.fly = null; P.bolt.visible = false; } else b.p = to;
   }
   P.bolt.position.copy(toThree(b.p)); P.bolt.rotation.set(b.p.x * .03, 0, b.p.z * .05);
@@ -182,6 +183,8 @@ function tickPlayer(dt) {
   } else P.charge = 0;
   if (P.p.z < -1200) lose('fell');
 }
+let metDark = false, toldLamp = false;
+function lampOut() { if (!metDark) { metDark = true; say('It is dark here now. They see less in the dark.', 4.5); } }
 function shoot() {
   note('shots');
   P.charge = 0; keys.fire = false; P.charges--; P.trickle = 0;
@@ -195,7 +198,7 @@ function shoot() {
 const tmpV = new THREE.Vector3(); let camUE = V();
 function gunAt() { P.gun.getWorldPosition(tmpV); return V(-tmpV.z, tmpV.x, tmpV.y); }
 function fireBeam(a, d) {
-  buzz(260); const b = city.carve(a, d, 9000); if (!city.cutSeal) tale.waste++; sound.play('blast', 1); puffs.push({ p: add(a, d, 140), t: 0 }, { p: V(b.x, b.y, Math.max(60, b.z)), t: 0 }); if (FX.level) pipe.splash(toThree(a), 260, 1.6);
+  buzz(260); const b = city.carve(a, d, 9000); if (city.breakLamp(a, b)) lampOut(); if (!city.cutSeal) tale.waste++; sound.play('blast', 1); puffs.push({ p: add(a, d, 140), t: 0 }, { p: V(b.x, b.y, Math.max(60, b.z)), t: 0 }); if (FX.level) pipe.splash(toThree(a), 260, 1.6);
   units = units.filter(u => {
     const c = add(u.p, V(0, 0, 140)), ab = V(b.x - a.x, b.y - a.y, b.z - a.z), t = clamp(((c.x - a.x) * ab.x + (c.y - a.y) * ab.y + (c.z - a.z) * ab.z) / (ab.x ** 2 + ab.y ** 2 + ab.z ** 2 || 1), 0, 1);
     return dist3(c, add(a, ab, t)) >= 170 || u.hit();
@@ -260,7 +263,7 @@ class Unit {
   destroy() { sound.at('down', this.p, 1, 4000); city.burst(add(this.p, V(0, 0, 150)), 30, 700); this.gone(); }
   sees(at, low, top) {
     if (city.isPocket(at)) return false;
-    const e = add(this.p, V(0, 0, 262)), d = dist3(e, at); if (d > (low ? 1500 : this.kind === 'sentry' ? 2300 : 2600) * city.sight(low)) return false;
+    const e = add(this.p, V(0, 0, 262)), d = dist3(e, at); if (d > (low ? 1500 : this.kind === 'sentry' ? 2300 : 2600) * city.sight(low) * (city.isDark(at) ? .55 : 1)) return false;
     if (d > 300 && ashBetween(e, at)) return false;
     const f = fwd(this.yaw), L = dist2(at, this.p) || 1;
     if (this.state !== 'chase' && ((at.x - this.p.x) * f.x + (at.y - this.p.y) * f.y) / L < (this.kind === 'sentry' ? .85 : .35) && d > 300) return false;
@@ -729,6 +732,7 @@ function tickAct(dt) {
   else if (!act().scan && edge < 300) { if (city.switches(false)) prompt = 'Shut. Switches left behind: ' + city.switches(false); else if (partner && !partner.dead && (!partner.joined || dist2(partner.p, at) > 1000)) prompt = 'Not alone.'; else finishAct(); }
   if (!prompt && nearBell(at)) prompt = 'bell'; if (!prompt && nearHorn(at)) prompt = 'horn'; listenT = Math.max(0, listenT - dt);
   if (echo && !metEcho && lineT <= 0) { metEcho = true; say('An echo. It still walks to where it was safe.', 4.5); }
+  if (!toldLamp && (actNo > 0 || deep) && tale.secs > 50 && !P.fly) { toldLamp = true; if (!metDark) say('A bolt can put out a lamp. They see less in the dark.', 5); }
   if (!metDrop && city.drop > .5) { metDrop = true; say('The power drops. They see less until it returns.', 4.5); }
   if (!prompt && city.hz.soon && city.hz.n < 3) prompt = { Wind: 'Wind. Get behind a wall, or sneak to hold on', Tide: 'The water is rising. Slow and loud, but sneak and it hides you', Dark: 'The lamps are failing. They will see less and hear more' }[act().hazard];
   takeFinds(); teach(dt);
@@ -983,9 +987,11 @@ function tickCamera(dt) {
 }
 const quat = new THREE.Quaternion(), hand = new THREE.Vector3(), FWD = new THREE.Vector3(0, 0, -1);
 /** Does not draw people that the fog hides completely. Enemies hide themselves, in Unit.tick. */
+/** Close to the camera, or between it and the player. */
+function inView(p) { const d = dist2(p, camUE); if (d < 130) return true; const x = P.p.x - camUE.x, y = P.p.y - camUE.y, L = Math.hypot(x, y) || 1, along = ((p.x - camUE.x) * x + (p.y - camUE.y) * y) / L; return d < 290 && along > 0 && along < L && Math.abs((p.x - camUE.x) * y - (p.y - camUE.y) * x) / L < 65; }
 function cullBodies() {
   const far = 2.4 / scene.fog.density + 300, show = (node, p) => { node.visible = dist2(p, camUE) < far; };
-  for (const q of people) show(q.fig.root.node, q.p); if (partner) { show(partner.fig.root.node, partner.p); if (phase === 'playing' && !photo && dist2(partner.p, camUE) < 130) partner.fig.root.node.visible = false; }      // never stands in front of the camera
+  for (const q of people) show(q.fig.root.node, q.p); if (partner) { show(partner.fig.root.node, partner.p); if (phase === 'playing' && !photo && inView(partner.p)) partner.fig.root.node.visible = false; }      // never stands in front of the camera
 }
 function drawPlayer(dt) {
   const aim = P.charge > 0 || P.beamT > 0 ? 1 : 0, speed = phase === 'title' || scene3 ? 0 : Math.hypot(P.v.x, P.v.y);
@@ -1004,7 +1010,7 @@ function drawPlayer(dt) {
 }
 function drawLamps() {
   const dim = city.dim; if ((act().hazard === 'Dark' || city.drops) && (dim < 1 || drawLamps.was < 1)) light(mix(.3, 1, dim)); drawLamps.was = dim;
-  const near = [...city.lamps.filter(l => l.home || dim > .05), ...(city.fires || []).slice(0, 4), ...(mason?.light.dimmed ? [mason.light] : []), ...(porter?.light.dimmed ? [porter.light] : [])].sort((a, b) => dist2(a, P.p) - dist2(b, P.p));
+  const near = [...city.lamps.filter(l => l.home || dim > .05 && !l.off), ...(city.fires || []).slice(0, 4), ...(mason?.light.dimmed ? [mason.light] : []), ...(porter?.light.dimmed ? [porter.light] : [])].sort((a, b) => dist2(a, P.p) - dist2(b, P.p));
   pool.forEach((l, i) => { const p = near[i], d = p ? dist2(p, P.p) : 1e9; l.intensity = p ? LAMP * (p.home ? p.dimmed || 1 : dim) * clamp((7500 - d) / 2500, 0, 1) : 0; if (p) l.position.copy(toThree(p)); });
 }
 function drawMap() {

@@ -128,6 +128,9 @@ A whole run of an act, from its start to its end, can earn three marks: **Unseen
 ## Bells
 From act 2 on, some lamp posts carry a bell. Wind it with the rest key (E) and leave. After six seconds it strikes three times, and everything within 42 metres comes to look. It can be wound again 20 seconds after the last stroke. Hunters and sentries ignore it.
 
+## Dark places
+A bolt thrown at the head of a street lamp puts it out, and so does a shot that passes through it. While you stand within 11 m of a broken lamp, and no working one is that near, enemies see about half as far. The bolt is heard where the lamp stood, so let them come and look before you use the dark. The lamps where people live cannot be broken. Lamps come back when you return to a rest place.
+
 ## Listening horns
 Some lamp posts, from act 2 on, carry a horn with an ear cup. Press E beside one and for nine seconds every machine that moves within 50 m of it is marked, even behind walls. Sentries and sleeping Silicon Life make no sound, so they are not marked. A horn can be used again after 40 seconds.
 

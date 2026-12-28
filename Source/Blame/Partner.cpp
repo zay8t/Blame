@@ -145,7 +145,16 @@ void APartner::Tick(float DeltaSeconds)
 	}
 	// Never stands in front of the camera.
 	const AWanderer* Seen = Cast<AWanderer>(UGameplayStatics::GetPlayerPawn(this, 0));
-	SetActorHiddenInGame(Mode->IsPlaying() && Seen && FVector::Dist2D(Seen->GetCameraSpot(), GetActorLocation()) < 130.f);
+	bool bInView = false;
+	if (Seen && Mode->IsPlaying())
+	{
+		const auto Flat = [](const FVector& At) { return FVector(At.X, At.Y, 0.0); };
+		const FVector Here = Flat(GetActorLocation());
+		const FVector Camera = Flat(Seen->GetCameraSpot());
+		const double Away = FVector::Dist(Here, Camera);
+		bInView = Away < 130.0 || (Away < 290.0 && FMath::PointDistToSegment(Here, Camera, Flat(Seen->GetActorLocation())) < 65.f);
+	}
+	SetActorHiddenInGame(bInView);
 	if (!Mode->IsPlaying())
 	{
 		LastSpeed = 0.f;

@@ -342,7 +342,16 @@ void AWanderer::TickBolt(float DeltaSeconds)
 	const FVector Next = BoltAt + BoltSpeed * DeltaSeconds;
 	FHitResult Hit;
 	FCollisionQueryParams Query(FName(TEXT("Bolt")), false, this);
-	if (GetWorld()->LineTraceSingleByChannel(Hit, BoltAt, Next, ECC_Visibility, Query))
+	FVector Head = FVector::ZeroVector;
+	if (!bAshFlying && Mode->GetCity()->BreakLamp(BoltAt, Next, Head))
+	{
+		bBoltFlying = false;
+		Bolt->SetVisibility(false);
+		CityAudio::PlayAt(GetWorld(), ECitySound::Bolt, Head, 1.f, 4000.f);
+		Mode->ReportNoise(Head, ThrowNoise);
+		Mode->LampOut();
+	}
+	else if (GetWorld()->LineTraceSingleByChannel(Hit, BoltAt, Next, ECC_Visibility, Query))
 	{
 		bBoltFlying = false;
 		Bolt->SetVisibility(false);

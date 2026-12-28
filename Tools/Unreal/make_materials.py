@@ -416,7 +416,16 @@ def import_folder(folder, ending, prefix, options=None):
         except Exception as problem:
             unreal.log_warning(str(problem))
     unreal.log("{}: imported {} of {}".format(folder, done, len(names)))
+    return done
 
+
+# These come first, so that a problem with a texture cannot leave the game without its models.
+# The older FBX importer follows the options above exactly.
+unreal.SystemLibrary.execute_console_command(None, "Interchange.FeatureFlags.Import.FBX 0")
+models = import_folder("Models", ".fbx", "", model_options)
+import_folder("Voices", ".wav", "V_")
+import_folder("Sounds", ".wav", "S_")
+import_folder("Music", ".wav", "T_")
 
 # Photoscans add the close-up detail. Without them the drawn textures do it.
 scans = {}
@@ -448,12 +457,9 @@ attempt("M_Leaf", lambda: leaf("M_Leaf"))
 attempt("M_Smoke", lambda: smoke("M_Smoke"))
 attempt("M_Haze", lambda: haze("M_Haze"))
 attempt("M_Light", lambda: light("M_Light"))
-# The older FBX importer follows the options above exactly.
-unreal.SystemLibrary.execute_console_command(None, "Interchange.FeatureFlags.Import.FBX 0")
-import_folder("Models", ".fbx", "", model_options)
-import_folder("Voices", ".wav", "V_")
-import_folder("Sounds", ".wav", "S_")
-import_folder("Music", ".wav", "T_")
-# Prepare.bat looks for this file, so it runs again when the number changes.
-with open(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "City", "made-15.txt"), "w") as mark:
-    mark.write("Made by Tools/Unreal/make_materials.py")
+# Prepare.bat looks for this file, so it runs again when the number changes, and also when nothing could be imported.
+if models:
+    with open(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "City", "made-15.txt"), "w") as mark:
+        mark.write("Made by Tools/Unreal/make_materials.py")
+else:
+    unreal.log_error("No model was imported, so this will be tried again at the next start")

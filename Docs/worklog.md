@@ -27,6 +27,9 @@ What was built, what is next, and what nobody has tested. New content is origina
 - Listening horns: 9 to 21 in each act from act 2 on, and in the descent. Same rules in both versions. In Unreal check that the marks sit on the enemies, because the stand-in test cannot check where they are drawn. The import marker is now `made-15.txt`.
 - Browser, High graphics: acts 6, 7 and 12 were too bright, and act 7 was close to white. Light shafts are now weaker where the fog is already bright. Unreal's brightness for those acts has never been seen.
 - Unreal check: the stand-in headers were too forgiving. A stricter set now copies Unreal's 64-bit rounding, whole-number and decimal `RandRange`, and its check of the values given to `Printf`. It found one line in `CityGenerator.cpp` that Unreal would have refused; that is fixed. Missing includes were added, and names that Windows redefines are cleared after `MinWindows.h`.
+- Lamps can be put out with a bolt or a shot, for a dark place where enemies see 0.55 as far. Every street lamp was broken and restored in both versions. How it feels in play, and how dark it looks in Unreal, is not tested.
+- A partner no longer fills the picture when standing between the camera and the player.
+- The Unreal import brings in the models before the textures, and tries again at the next start if no model came in. The script was run against a pretend editor, with and without missing files, never in Unreal.
 
 ## Next
 1. New ways to use the City: more to find, more to do on the way.

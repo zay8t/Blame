@@ -758,6 +758,41 @@ float ACityGenerator::GetSightScale(bool bLow) const
 	return Hazard == EHazard::Tide && bLow ? FMath::Lerp(1.f, 0.5f, HazardLevel) : 1.f;
 }
 
+bool ACityGenerator::BreakLamp(const FVector& From, const FVector& To, FVector& OutHead)
+{
+	bool bHit = false;
+	for (UPointLightComponent* Lamp : Lamps)
+	{
+		// A lamp that is out is a light that is not visible.
+		const FVector Head = Lamp->GetRelativeLocation() - FVector(0.f, 0.f, 10.f);
+		if (Lamp->IsVisible() && !IsPocket(Head) && FMath::PointDistToSegment(Head, From, To) < 85.f)
+		{
+			Lamp->SetVisibility(false);
+			BurstDebris(Head, 6, 260.f);
+			OutHead = Head;
+			bHit = true;
+		}
+	}
+	return bHit;
+}
+
+bool ACityGenerator::IsDarkAt(const FVector& At) const
+{
+	bool bDark = false;
+	for (const UPointLightComponent* Lamp : Lamps)
+	{
+		if (FVector::Dist2D(Lamp->GetRelativeLocation(), At) < 1100.f)
+		{
+			if (Lamp->IsVisible())
+			{
+				return false;
+			}
+			bDark = true;
+		}
+	}
+	return bDark;
+}
+
 float ACityGenerator::GetHearScale() const
 {
 	return Hazard == EHazard::Dark ? FMath::Lerp(1.f, 1.5f, HazardLevel) : 1.f;
@@ -1739,6 +1774,10 @@ FVector ACityGenerator::CarveBeam(const FVector& Start, const FVector& Direction
 
 void ACityGenerator::Restore()
 {
+	for (UPointLightComponent* Lamp : Lamps)
+	{
+		Lamp->SetVisibility(true);
+	}
 	Shift = EShift::Off;
 	ShiftTime = 0.f;
 	ShutGroup = TEXT('b');

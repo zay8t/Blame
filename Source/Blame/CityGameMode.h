@@ -128,6 +128,8 @@ public:
 	void PlayerCaught(ELoss Reason);
 	void ScanFrom(const FVector& At);
 	void TryRest();
+	/** Tells the player, once, what a broken lamp is good for. */
+	void LampOut();
 	/** Where the machines are that a listening horn hears now. Empty when none is in use. */
 	TArray<FVector> GetHeard() const;
 	/** 1 while a horn is in use, and falls to 0 in its last second. */
@@ -249,6 +251,8 @@ private:
 	int32 Floor = 1;
 	int32 DescentDay = 0;      // 0 in the ordinary endless descent
 	bool bMetDrop = false;
+	bool bMetDark = false;
+	bool bToldLamp = false;
 	bool bMetEcho = false;
 	void ReleaseEcho();
 	void StartEcho(const FVector& From);

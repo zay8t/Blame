@@ -426,9 +426,20 @@ class City {
   }
   flood(p) { return this.act.hazard === 'Tide' && (p.z || 0) < 260 && this.floodable(this.at(p)) ? this.hz.level : 0; }
   sight(low) { return this.act.hazard === 'Dark' ? mix(1, .42, this.hz.level) : this.act.hazard === 'Tide' && low ? mix(1, .5, this.hz.level) : mix(1, .6, this.drop); }
+  /** A bolt or a blast that passes through the head of a lamp puts it out. The lamps where people live are out of reach. Returns the lamp. */
+  breakLamp(a, b) {
+    const d = V(b.x - a.x, b.y - a.y, b.z - a.z), L = d.x ** 2 + d.y ** 2 + d.z ** 2 || 1; let hit = null;
+    for (const l of this.lamps) {
+      if (l.home || l.off || !l.head) continue; const t = clamp(((l.head.x - a.x) * d.x + (l.head.y - a.y) * d.y + (l.head.z - a.z) * d.z) / L, 0, 1);
+      if (dist3(l.head, add(a, d, t)) < 85) { hit = l; l.off = true; l.shine.forEach(o => { o.visible = false; o.userData.broken = true; }); this.burst(l.head, 6, 260); }
+    }
+    return hit;
+  }
+  /** True under a broken lamp, where no other lamp reaches. */
+  isDark(p) { let dark = false; for (const l of this.lamps) if (l.head && dist2(l.head, p) < 1100) { if (!l.off) return false; dark = true; } return dark; }
   hearing() { return this.act.hazard === 'Dark' ? mix(1, 1.5, this.hz.level) : 1; }
   scaleLamps(want) {
-    if (Math.abs(want - this.dim) <= .02) return; this.dim = want; this.halos.forEach(s => { if (!s.userData.home) s.material.opacity = .55 * want; }); this.bulbs.forEach(b => { b.visible = want > .4; });
+    if (Math.abs(want - this.dim) <= .02) return; this.dim = want; this.halos.forEach(s => { if (!s.userData.home) s.material.opacity = .55 * want; }); this.bulbs.forEach(b => { b.visible = want > .4 && !b.userData.broken; });
   }
   /** In acts without another hazard the power drops now and then: the lamps fade and nothing sees as far. */
   tickPower(dt) {
@@ -465,11 +476,11 @@ class City {
   static soot() { return City.sootMap ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); for (let i = 0; i < 40; i++) { const a = i * 2.4, d = 30 * Math.sqrt(i / 40), r = 30 - 12 * i / 40, u = 64 + Math.cos(a) * d, v = 64 + Math.sin(a) * d, g = x.createRadialGradient(u, v, 0, u, v, r), l = 150 + (i * 37 % 100); g.addColorStop(0, `rgba(${l},${l},${l},.3)`); g.addColorStop(1, `rgba(${l},${l},${l},0)`); x.fillStyle = g; x.fillRect(0, 0, 128, 128); } return new THREE.CanvasTexture(c); })(); }
   static glow() { return City.halo ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 2, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(.12, 'rgba(225,238,248,.38)'); g.addColorStop(.45, 'rgba(200,220,235,.1)'); g.addColorStop(1, 'rgba(200,220,235,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })(); }
   lamp(p, home) {
-    this.box(add(p, V(0, 0, 260)), V(14, 14, 520), .17, true); this.lamps.push(Object.assign(add(p, V(-150, -150, 470)), { home }));
+    this.box(add(p, V(0, 0, 260)), V(14, 14, 520), .17, true); const o = Object.assign(add(p, V(-150, -150, 470)), { home, head: add(p, V(0, 0, 535)) }); this.lamps.push(o);
     const m = new THREE.Mesh(SHAPES.cube, glowMat); m.scale.set(34, 10, 34); m.position.copy(toThree(add(p, V(0, 0, 528)))); this.group.add(m); if (!home) (this.bulbs ||= []).push(m);
 City.glow();
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: City.halo, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: .55 }));
-    s.scale.setScalar(900); s.position.copy(toThree(add(p, V(0, 0, 528)))); s.userData.home = home; this.group.add(s); (this.halos ||= []).push(s);
+    s.scale.setScalar(900); s.position.copy(toThree(add(p, V(0, 0, 528)))); s.userData.home = home; this.group.add(s); (this.halos ||= []).push(s); o.shine = [m, s];
   }
   /** For the Blender pieces that hang on the walls. */
   skinMaterial() { const w = this.act.look.walls === 'panel' ? 'concrete' : this.act.look.walls; return (City.mats ||= {})['skin' + w + (FX.level ? 1 : 0)] ||= worldMaterial(w, true); }      // no windows on pipes
@@ -570,6 +581,7 @@ City.glow();
     return add(start, dir, length);
   }
   restore() {
+    for (const l of this.lamps) if (l.off) { l.off = false; l.shine.forEach(o => { o.visible = true; o.userData.broken = false; }); }
     this.shift = 'off'; this.time = 0; this.shut = 'b'; Object.assign(this.hz, { t: 0, n: 0 });   // a new try starts in the calm
     for (const f of this.finds || []) if (f.m === 'g') f.taken = !(f.body.visible = f.s.visible = true);
     for (const c of this.cells) {

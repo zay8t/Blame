@@ -168,6 +168,10 @@ public:
 	float GetFlood(const FVector& At) const;
 	/** How far eyes and ears reach just now, against their normal reach. */
 	float GetSightScale(bool bLow) const;
+	/** A bolt or a blast that passes through the head of a lamp puts it out. The lamps where people live are out of reach. */
+	bool BreakLamp(const FVector& From, const FVector& To, FVector& OutHead);
+	/** True under a broken lamp, where no other lamp reaches. */
+	bool IsDarkAt(const FVector& At) const;
 	float GetHearScale() const;
 	/** 0 while the vent on this tile is firing. A large number if there is no vent. */
 	float SecondsToFire(const FIntPoint& Cell) const;

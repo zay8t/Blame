@@ -1178,6 +1178,11 @@ FVector ACityGameMode::FireBeam(const FVector& Start, const FVector& Direction, 
 {
 	const FVector End = City->CarveBeam(Start, Direction, Length);
 	ActWaste += City->DidCutSeal() ? 0 : 1;
+	FVector Head = FVector::ZeroVector;
+	if (City->BreakLamp(Start, End, Head))
+	{
+		LampOut();
+	}
 	CityAudio::Play2D(GetWorld(), ECitySound::BeamBlast, 1.f);
 	City->Splash(Start, 2.f);
 	City->Puff(Start + Direction * 140.f);
@@ -1325,6 +1330,15 @@ void ACityGameMode::ScanFrom(const FVector& At)
 	if (GetAct().bScanToFinish && FVector::Dist2D(Best->GetActorLocation(), EdgeSpot) < 1500.f)
 	{
 		FinishAct();
+	}
+}
+
+void ACityGameMode::LampOut()
+{
+	if (!bMetDark)
+	{
+		bMetDark = true;
+		Say(TEXT("It is dark here now. They see less in the dark."), 4.5f);
 	}
 }
 
@@ -1684,6 +1698,14 @@ void ACityGameMode::TickPlaying(float DeltaSeconds)
 	{
 		bMetEcho = true;
 		Say(TEXT("An echo. It still walks to where it was safe."), 4.5f);
+	}
+	if (!bToldLamp && ActIndex > 0 && ActSeconds > 50.f)
+	{
+		bToldLamp = true;
+		if (!bMetDark)
+		{
+			Say(TEXT("A bolt can put out a lamp. They see less in the dark."), 5.f);
+		}
 	}
 	if (!bMetDrop && City->IsPowerLow())
 	{

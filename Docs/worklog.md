@@ -34,6 +34,7 @@ What was built, what is next, and what nobody has tested. New content is origina
 - The phone version draws each frame with about half as many draw calls on Low and Medium (139 to 234 in the views measured, 297 to 519 before). All lamp heads and halos are two calls, and enemies of one kind share theirs. High and Ultra only gain from the lamps. The pictures were compared with the old ones. Real phone speed is not measured.
 - A bot walked the browser version through its own controls, with enemies away: all twelve acts from start to end, and 40 random floors of the descent, without a fall or a dead end. With enemies on, a simple bot that never waits or throws was caught often and finished few acts, so balance still needs people.
 - Caught more than once from the same rest place, on Easy and Normal, the player is noticed more slowly, in both versions.
+- Rehearsed the handover: a fresh clone had every file, the C++ there passed the stand-in compile, and a bot finished all twelve acts of its browser version. `Prepare.bat` now asks the Windows registry where Unreal 5.8 is. That line has not been run on Windows.
 
 ## Next
 1. New ways to use the City: more to find, more to do on the way.

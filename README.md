@@ -14,8 +14,9 @@ After changing `Source/Blame/CityActs.h`, `CityMaps.h`, a model, a voice or a so
 ## Run the Unreal version
 1. Install **Unreal Engine 5.8** from the Epic Games Launcher. The launcher may offer 5.9 first: choose 5.8 in the version list.
 2. Install **Visual Studio 2022**, version 17.14, with the *Game development with C++* workload. Epic builds 5.8 with it. Some people with only Visual Studio 2026 report that 5.8 asks for 2022.
-3. Double-click `BuildAndPlay.bat`. If Unreal is not on C:, run it with the folder: `BuildAndPlay.bat "D:\Epic\UE_5.8"`.
-4. If it fails, send back `build-log.txt`. If surfaces have no texture, send `materials-log.txt`.
+3. Get the files: on GitHub pick this branch, then **Code**, **Download ZIP**. Unzip it into a short folder such as `C:\Blame`. Do not run it from inside the ZIP.
+4. Double-click `BuildAndPlay.bat`. If Windows warns about a downloaded file, choose **More info**, **Run anyway**. It finds Unreal by itself. If it cannot, open a command prompt in the folder and give it the path: `BuildAndPlay.bat "D:\Epic\UE_5.8"`.
+5. If it fails, send back `build-log.txt`. If surfaces have no texture, send `materials-log.txt`.
 
 `MakeExe.bat` makes a standalone game in `Packaged`, which runs without Unreal installed.
 

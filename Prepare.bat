@@ -1,6 +1,8 @@
 @echo off
 rem Finds Unreal, compiles the game, and imports the art once. The other scripts call this.
 set "UE=%~1"
+rem The Epic installer writes down where it put Unreal.
+if "%UE%"=="" for /f "tokens=2,*" %%A in ('reg query "HKLM\SOFTWARE\EpicGames\Unreal Engine\5.8" /v InstalledDirectory 2^>nul ^| findstr /i InstalledDirectory') do set "UE=%%B"
 if "%UE%"=="" set "UE=C:\Program Files\Epic Games\UE_5.8"
 if not exist "%UE%\Engine\Build\BatchFiles\Build.bat" (
   echo Unreal was not found at "%UE%".

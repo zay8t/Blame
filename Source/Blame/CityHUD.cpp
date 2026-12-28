@@ -72,6 +72,31 @@ void ACityHUD::DrawSketchMap(const ACityGenerator* City)
 		}
 	}
 
+	// Bells, listening horns and broken lamps, where the player has been.
+	const auto Signs = [&](const TArray<FVector>& Spots, const TArray<FVector2D>& Shape, bool bShut)
+	{
+		for (const FVector& Spot : Spots)
+		{
+			const FIntPoint Where = City->WorldToCell(Spot);
+			const FCityCell* Cell = City->Find(Where);
+			if (!Cell || !Cell->bExplored || Where.X < From || Where.X >= From + Shown)
+			{
+				continue;
+			}
+			const FVector2D Middle(Left + (Where.Y + 0.5f) * Size, Bottom - (Where.X - From + 0.5f) * Size);
+			for (int32 i = 0; i < Shape.Num() - (bShut ? 0 : 1); ++i)
+			{
+				Stroke(Middle + Shape[i], Middle + Shape[(i + 1) % Shape.Num()], Where.X * 100 + Where.Y + 5 + i);
+			}
+		}
+	};
+	if (const ACityGameMode* Mode = GetWorld()->GetAuthGameMode<ACityGameMode>())
+	{
+		Signs(Mode->ListBells(), { FVector2D(-7.f, 5.f), FVector2D(7.f, 5.f), FVector2D(0.f, -8.f) }, true);
+		Signs(Mode->ListHorns(), { FVector2D(8.f, -8.f), FVector2D(-7.f, 0.f), FVector2D(8.f, 8.f) }, false);
+		Signs(City->ListBrokenLamps(), { FVector2D(-7.f, 0.f), FVector2D(0.f, -7.f), FVector2D(7.f, 0.f), FVector2D(0.f, 7.f) }, true);
+	}
+
 	if (const APawn* Pawn = GetOwningPawn())
 	{
 		const FIntPoint At = City->WorldToCell(Pawn->GetActorLocation());

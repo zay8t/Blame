@@ -20,15 +20,15 @@ const write = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } c
 const LEVELS = [{ name: 'Easy', notice: .6, chase: .88, charges: 4, trickle: 30 }, { name: 'Normal', notice: 1, chase: 1, charges: 3, trickle: 45 }, { name: 'Hard', notice: 1.35, chase: 1.06, charges: 2, trickle: 60 }];
 // What the player can carry down the endless descent: name, text and the most of each. One is chosen after each floor. Matches EFind in CityGameMode.h.
 const FINDS = { boots: ['Wrapped boots', 'Your steps carry less far', 2], satchel: ['Deep satchel', 'One more ash flask after every rest', 2], cell: ['Spare cell', 'The emitter holds one more charge', 1], coil: ['Quick coil', 'The emitter charges a third faster', 1],
-  sink: ['Heat sink', 'Each shot strains you less', 1], braces: ['Knee braces', 'You run an eighth faster', 1], cloth: ['Grey cloth', 'They take longer to notice you', 2], heart: ['Spare heart', 'Two more lives', 99] };
+  sink: ['Heat sink', 'Each shot strains you less', 1], braces: ['Knee braces', 'You run an eighth faster', 1], cloth: ['Grey cloth', 'They take longer to notice you', 2], heart: ['Spare heart', 'Two more lives', 99], ear: ['Long ear', 'A listening horn lasts twice as long', 1], soot: ['Soot coat', 'Broken lamps hide you better', 1] };
 let held = {}, offered = []; const has = f => deep ? held[f] || 0 : 0, stepNoise = () => .75 ** has('boots'), chargeTime = () => has('coil') ? 1.05 : 1.4;
 // From the second floor of the descent on, each floor sets a dare. Keep it and choose two finds. Text, and whether it still holds. The order and numbers match DareInfo in CityGameMode.cpp.
-const DARES = [['Let nothing chase you', () => !tale.chases], ['Fire only to open the way', () => !tale.waste], ['Do not be caught, and do not fall', () => !tale.deaths.length], ['Do not stop to rest', () => !tale.rests], ['Ring two bells', () => tale.bells > 1]];
+const DARES = [['Let nothing chase you', () => !tale.chases], ['Fire only to open the way', () => !tale.waste], ['Do not be caught, and do not fall', () => !tale.deaths.length], ['Do not stop to rest', () => !tale.rests], ['Ring two bells', () => tale.bells > 1], ['Put out three lamps', () => tale.lamps > 2]];
 let dare = -1, dareTold = 0, second = false;      // dareTold: 0 not yet, 1 told, 2 lost and told
-const RING = 4, dareLine = () => dare < 0 ? '' : `Dare: ${DARES[dare][0].toLowerCase()}. ` + (DARES[dare][1]() ? 'Kept so far.' : dare === RING ? `${tale.bells} of 2.` : 'Lost.');
+const RING = 4, countDare = () => dare === RING ? `${tale.bells} of 2.` : `${tale.lamps} of 3.`, dareLine = () => dare < 0 ? '' : `Dare: ${DARES[dare][0].toLowerCase()}. ` + (DARES[dare][1]() ? 'Kept so far.' : dare >= RING ? countDare() : 'Lost.');
 function tickDare() {
   if (dare < 0 || !toldIntro || lineT > 0) return;
-  if (!dareTold) { dareTold = 1; say(`A dare: ${DARES[dare][0].toLowerCase()}. Keep it and take two things down.`, 6); } else if (dareTold === 1 && dare !== RING && !DARES[dare][1]()) { dareTold = 2; say('The dare is lost.', 3); }
+  if (!dareTold) { dareTold = 1; say(`A dare: ${DARES[dare][0].toLowerCase()}. Keep it and take two things down.`, 6); } else if (dareTold === 1 && dare < RING && !DARES[dare][1]()) { dareTold = 2; say('The dare is lost.', 3); }
 }
 function offerFinds(salt = 1) { const roll = dice(salt); offered = Object.keys(FINDS).filter(f => (held[f] || 0) < FINDS[f][2]); while (offered.length > 3) offered.splice(roll() * offered.length | 0, 1); open('finds'); document.exitPointerLock?.(); clearKeys(); }
 function takeFind(f) { held[f] = (held[f] || 0) + 1; if (f === 'heart') lives += 2; sound.play('rest', .7); if (second) { second = false; offerFinds(3); } else descend(); }
@@ -184,7 +184,7 @@ function tickPlayer(dt) {
   if (P.p.z < -1200) lose('fell');
 }
 let metDark = false, toldLamp = false;
-function lampOut() { if (!metDark) { metDark = true; say('It is dark here now. They see less in the dark.', 4.5); } }
+function lampOut() { tale.lamps++; if (!metDark) { metDark = true; say('It is dark here now. They see less in the dark.', 4.5); } }
 function shoot() {
   note('shots');
   P.charge = 0; keys.fire = false; P.charges--; P.trickle = 0;
@@ -263,7 +263,7 @@ class Unit {
   destroy() { sound.at('down', this.p, 1, 4000); city.burst(add(this.p, V(0, 0, 150)), 30, 700); this.gone(); }
   sees(at, low, top) {
     if (city.isPocket(at)) return false;
-    const e = add(this.p, V(0, 0, 262)), d = dist3(e, at); if (d > (low ? 1500 : this.kind === 'sentry' ? 2300 : 2600) * city.sight(low) * (city.isDark(at) ? .55 : 1)) return false;
+    const e = add(this.p, V(0, 0, 262)), d = dist3(e, at); if (d > (low ? 1500 : this.kind === 'sentry' ? 2300 : 2600) * city.sight(low) * (city.isDark(at) ? has('soot') ? .4 : .55 : 1)) return false;
     if (d > 300 && ashBetween(e, at)) return false;
     const f = fwd(this.yaw), L = dist2(at, this.p) || 1;
     if (this.state !== 'chase' && ((at.x - this.p.x) * f.x + (at.y - this.p.y) * f.y) / L < (this.kind === 'sentry' ? .85 : .35) && d > 300) return false;
@@ -541,7 +541,7 @@ class Horn {
   constructor(spot) { const J = this.root = new Joint(null); J.wear('horn_body', Bell.skin ||= metalMat(.3)); J.wear('horn_throat', Horn.dark ||= metalMat(.025)); this.spot = spot; this.p = add(spot, V(150, 150, 0)); this.t = 0; J.node.position.copy(toThree(this.p)); J.node.rotation.y = 135 * D2R; scene.add(J.node); }
   gone() { this.root.node.removeFromParent(); }
   near(p) { return this.t <= 0 && dist2(p, this.p) < 280 && Math.abs(p.z - this.p.z) < 300; }
-  listen() { this.t = 40; listenT = 9; listenAt = this.p; sound.at('scan', this.p, .35, 1500); say(heard().length ? 'You hear them through the walls.' : 'Nothing moves near here.', 3); }
+  listen() { this.t = 40; listenT = 9 * (has('ear') ? 2 : 1); listenAt = this.p; sound.at('scan', this.p, .35, 1500); say(heard().length ? 'You hear them through the walls.' : 'Nothing moves near here.', 3); }
   tick(dt) { this.root.node.visible = dist2(this.p, P.p) < 7000; if (playing()) this.t = Math.max(0, this.t - dt); }
 }
 let horns = [], listenT = 0, listenAt = null, heardMarks = null;
@@ -645,7 +645,7 @@ function buildAct(i) {
   if (act().partner !== 'None') partner = new Partner(act().partner);
 }
 function startAct(i, rest = -1) {
-  rest = Math.min(rest, 9); lesson = rest >= 0 ? 6 : 0; learning = null; tale = { act: i + 1, level: L().name, secs: 0, deaths: [], shots: 0, waste: 0, chases: 0, throws: 0, ash: 0, rests: 0, bells: 0, done: false, whole: rest < 0 }; log.push(tale); if (log.length > 40) log.shift();
+  rest = Math.min(rest, 9); lesson = rest >= 0 ? 6 : 0; learning = null; tale = { act: i + 1, level: L().name, secs: 0, deaths: [], shots: 0, waste: 0, chases: 0, throws: 0, ash: 0, rests: 0, bells: 0, lamps: 0, done: false, whole: rest < 0 }; log.push(tale); if (log.length > 40) log.shift();
   buildAct(i); phase = 'playing'; phaseT = 0; cardT = 5; rest = Math.min(rest, rests.length - 1); atRest = rest; toldIntro = rest >= 0; partnerSaved = act().fromStart || (rest >= 0 && !!partner);
   if (rest >= 0) city.finds?.forEach(f => { if (f.m === 'k' && f.p.x < rests[rest].x) city.throwOne(f); });   // thrown before this save
   open(''); line = ''; toCheckpoint(); fade = 1; if (deep) return; Object.assign(save, { has: true, act: actNo, rest, high: Math.max(save.high, actNo) }); write(); if (rest < 0) playScene('intro');
@@ -1025,6 +1025,10 @@ function drawMap() {
     if (!openAt(d.r + 1, d.c)) line(X, Y, X + s, Y, z); if (!openAt(d.r - 1, d.c)) line(X, Y + s, X + s, Y + s, z + 1); if (!openAt(d.r, d.c - 1)) line(X, Y, X, Y + s, z + 2); if (!openAt(d.r, d.c + 1)) line(X + s, Y, X + s, Y + s, z + 3);
     if (d.m === 'H') line(X + 2, Y + s / 2, X + s - 2, Y + s / 2, z + 4);
   }
+  // Bells, listening horns and broken lamps, where the player has been.
+  const sign = (p, draw) => { const [r, q] = city.cellAt(p), d = city.get(r, q); if (d?.seen && r >= from && r < from + shown) draw(24 + (q + .5) * s, H - 20 - (r - from + .5) * s, r * 100 + q); };
+  const shape = (list, at, dots, shut) => list.forEach(o => sign(at(o), (X, Y, z) => dots.forEach(([a, b], i) => { const n = dots[(i + 1) % dots.length]; if (shut || i < dots.length - 1) line(X + a, Y + b, X + n[0], Y + n[1], z + 5 + i); })));
+  shape(bells, b => b.spot, [[-7, 5], [7, 5], [0, -8]], true); shape(horns, b => b.spot, [[8, -8], [-7, 0], [8, 8]], false); shape(city.lamps.filter(l => l.off), l => l, [[-7, 0], [0, -7], [7, 0], [0, 7]], true);
   x.stroke(); const mx = 24 + (P.p.y / TILE + MID + .5) * s, my = H - 20 - (P.p.x / TILE - from + .5) * s; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); line(mx - 5, my - 5, mx + 5, my + 5, 7); line(mx - 5, my + 5, mx + 5, my - 5, 8); x.stroke();
 }
 const put = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };

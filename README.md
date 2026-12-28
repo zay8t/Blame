@@ -117,7 +117,7 @@ Reading a record wakes an echo: the pale shape of whoever left it. It walks to a
 From act 3 on, in acts and floors without wind, water or darkness, the power fails about every two minutes. The lamps fade for 16 seconds and enemies see only 60% as far. It is the moment to cross open ground.
 
 ## Dares
-From the second floor of the endless descent on, each floor sets a dare: let nothing chase you, fire only to open the way, do not be caught or fall, do not stop to rest, or ring two bells. Keep it and you choose two finds instead of one. The pause menu shows the dare and how it stands.
+From the second floor of the endless descent on, each floor sets a dare: let nothing chase you, fire only to open the way, do not be caught or fall, do not stop to rest, ring two bells, or put out three lamps. Keep it and you choose two finds instead of one. The pause menu shows the dare and how it stands.
 
 ## Descent of the day
 On the title screen, under the endless descent. Everybody who plays on the same day (UTC) in the same version of the game gets the same floors and finds, always with three lives. The Unreal and browser versions make different floors.
@@ -130,6 +130,8 @@ From act 2 on, some lamp posts carry a bell. Wind it with the rest key (E) and l
 
 ## Dark places
 A bolt thrown at the head of a street lamp puts it out, and so does a shot that passes through it. While you stand within 11 m of a broken lamp, and no working one is that near, enemies see about half as far. The bolt is heard where the lamp stood, so let them come and look before you use the dark. The lamps where people live cannot be broken. Lamps come back when you return to a rest place.
+
+The sketch map marks what you have passed: a triangle for a bell, an open V on its side for a listening horn, and a diamond for a broken lamp.
 
 ## Listening horns
 Some lamp posts, from act 2 on, carry a horn with an ear cup. Press E beside one and for nine seconds every machine that moves within 50 m of it is marked, even behind walls. Sentries and sleeping Silicon Life make no sound, so they are not marked. A horn can be used again after 40 seconds.

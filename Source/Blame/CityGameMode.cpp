@@ -70,12 +70,16 @@ namespace
 		{ TEXT("Knee braces"), TEXT("You run an eighth faster"), 1 },
 		{ TEXT("Grey cloth"), TEXT("They take longer to notice you"), 2 },
 		{ TEXT("Spare heart"), TEXT("Two more lives"), 99 },
+		{ TEXT("Long ear"), TEXT("A listening horn lasts twice as long"), 1 },
+		{ TEXT("Soot coat"), TEXT("Broken lamps hide you better"), 1 },
 	};
 	static_assert(UE_ARRAY_COUNT(FindInfo) == static_cast<int32>(EFind::Count), "Every find needs its text");
 	// What a floor of the descent can dare the player to do. The order and numbers match DARES in Web/game.js.
-	const TCHAR* const DareInfo[] = { TEXT("let nothing chase you"), TEXT("fire only to open the way"), TEXT("do not be caught, and do not fall"), TEXT("do not stop to rest"), TEXT("ring two bells") };
+	const TCHAR* const DareInfo[] = { TEXT("let nothing chase you"), TEXT("fire only to open the way"), TEXT("do not be caught, and do not fall"), TEXT("do not stop to rest"), TEXT("ring two bells"), TEXT("put out three lamps") };
 	constexpr int32 RingDare = 4;
+	constexpr int32 LampDare = 5;            // this and the bells are things to do, so they cannot be lost
 	constexpr int32 BellsToRing = 2;
+	constexpr int32 LampsToBreak = 3;
 	const TCHAR* const SaveSlot = TEXT("BlameSave");
 
 	const FCityLevel Levels[] =
@@ -226,6 +230,7 @@ void ACityGameMode::BuildAct(int32 Index)
 	}
 
 	City = GetWorld()->SpawnActor<ACityGenerator>();
+	City->DarkSight = CountFind(EFind::Soot) > 0 ? 0.4f : 0.55f;
 	City->Build(Act);
 	City->SetPowerDrops(ActIndex >= 2);
 	StartSpot = FindPoint(TEXT('S'), FVector::ZeroVector);
@@ -434,6 +439,7 @@ bool ACityGameMode::IsDareKept() const
 	case 2:        return ActDeaths == 0;
 	case 3:        return ActRests == 0;
 	case RingDare: return ActBells >= BellsToRing;
+	case LampDare: return ActLamps >= LampsToBreak;
 	default:       return false;
 	}
 }
@@ -444,7 +450,8 @@ FString ACityGameMode::DescribeDare() const
 	{
 		return FString();
 	}
-	const FString State = IsDareKept() ? FString(TEXT("Kept so far.")) : Dare == RingDare ? FString::Printf(TEXT("%d of %d."), ActBells, BellsToRing) : FString(TEXT("Lost."));
+	const FString State = IsDareKept() ? FString(TEXT("Kept so far.")) : Dare == RingDare ? FString::Printf(TEXT("%d of %d."), ActBells, BellsToRing)
+		: Dare == LampDare ? FString::Printf(TEXT("%d of %d."), ActLamps, LampsToBreak) : FString(TEXT("Lost."));
 	return FString::Printf(TEXT("Dare: %s. %s"), DareInfo[Dare], *State);
 }
 
@@ -459,7 +466,7 @@ void ACityGameMode::TickDare()
 		bDareTold = true;
 		Say(FString::Printf(TEXT("A dare: %s. Keep it and take two things down."), DareInfo[Dare]), 6.f);
 	}
-	else if (!bDareLostTold && Dare != RingDare && !IsDareKept())
+	else if (!bDareLostTold && Dare < RingDare && !IsDareKept())
 	{
 		bDareLostTold = true;
 		Say(TEXT("The dare is lost."), 3.f);
@@ -638,6 +645,7 @@ void ACityGameMode::StartAct(int32 Index, int32 AtRest)
 	ActChases = 0;
 	ActRests = 0;
 	ActBells = 0;
+	ActLamps = 0;
 	ActThrows = 0;
 	ActAsh = 0;
 	bWholeAct = RestIndex < 0;
@@ -1333,8 +1341,29 @@ void ACityGameMode::ScanFrom(const FVector& At)
 	}
 }
 
+TArray<FVector> ACityGameMode::ListBells() const
+{
+	TArray<FVector> Spots;
+	for (const ACityBell* Bell : Bells)
+	{
+		Spots.Add(Bell->GetActorLocation());
+	}
+	return Spots;
+}
+
+TArray<FVector> ACityGameMode::ListHorns() const
+{
+	TArray<FVector> Spots;
+	for (const ACityHorn* Horn : Horns)
+	{
+		Spots.Add(Horn->GetActorLocation());
+	}
+	return Spots;
+}
+
 void ACityGameMode::LampOut()
 {
+	++ActLamps;
 	if (!bMetDark)
 	{
 		bMetDark = true;
@@ -1435,7 +1464,7 @@ void ACityGameMode::TryRest()
 		Horn->Listen();
 		ListenSpot = Horn->GetActorLocation();
 		ListenRadius = Horn->ListenDistance;
-		ListenTime = Horn->ListenSeconds;
+		ListenTime = Horn->ListenSeconds * (CountFind(EFind::Ear) > 0 ? 2.f : 1.f);
 		CityAudio::PlayAt(GetWorld(), ECitySound::Scan, ListenSpot, 0.35f, 1500.f);
 		Say(GetHeard().Num() > 0 ? TEXT("You hear them through the walls.") : TEXT("Nothing moves near here."), 3.f);
 	}

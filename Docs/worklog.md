@@ -30,6 +30,7 @@ What was built, what is next, and what nobody has tested. New content is origina
 - Lamps can be put out with a bolt or a shot, for a dark place where enemies see 0.55 as far. Every street lamp was broken and restored in both versions. How it feels in play, and how dark it looks in Unreal, is not tested.
 - A partner no longer fills the picture when standing between the camera and the player.
 - The Unreal import brings in the models before the textures, and tries again at the next start if no model came in. The script was run against a pretend editor, with and without missing files, never in Unreal.
+- The sketch map marks bells, listening horns and broken lamps in places already seen. The descent has two more finds, Long ear and Soot coat, and a sixth dare, to put out three lamps.
 
 ## Next
 1. New ways to use the City: more to find, more to do on the way.

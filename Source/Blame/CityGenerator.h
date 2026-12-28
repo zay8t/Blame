@@ -172,6 +172,10 @@ public:
 	bool BreakLamp(const FVector& From, const FVector& To, FVector& OutHead);
 	/** True under a broken lamp, where no other lamp reaches. */
 	bool IsDarkAt(const FVector& At) const;
+	/** How far eyes reach into such a dark place, against their normal reach. */
+	float DarkSight = 0.55f;
+	/** Where the broken lamps are. */
+	TArray<FVector> ListBrokenLamps() const;
 	float GetHearScale() const;
 	/** 0 while the vent on this tile is firing. A large number if there is no vent. */
 	float SecondsToFire(const FIntPoint& Cell) const;

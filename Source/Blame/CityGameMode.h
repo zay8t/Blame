@@ -40,7 +40,7 @@ enum class EMenuItem : uint8
 };
 
 /** What the player can carry down the endless descent. One is chosen after each floor. The order and numbers match FINDS in Web/game.js. */
-enum class EFind : uint8 { Boots, Satchel, Cell, Coil, Sink, Braces, Cloth, Heart, Count };
+enum class EFind : uint8 { Boots, Satchel, Cell, Coil, Sink, Braces, Cloth, Heart, Ear, Soot, Count };
 
 /** What the difficulty setting changes. */
 struct FCityLevel
@@ -128,7 +128,10 @@ public:
 	void PlayerCaught(ELoss Reason);
 	void ScanFrom(const FVector& At);
 	void TryRest();
-	/** Tells the player, once, what a broken lamp is good for. */
+	/** Where the bells and the listening horns are, for the sketch map. */
+	TArray<FVector> ListBells() const;
+	TArray<FVector> ListHorns() const;
+	/** Counts a lamp the player put out, and tells them once what it is good for. */
 	void LampOut();
 	/** Where the machines are that a listening horn hears now. Empty when none is in use. */
 	TArray<FVector> GetHeard() const;
@@ -282,6 +285,7 @@ private:
 	int32 ActChases = 0;
 	int32 ActRests = 0;
 	int32 ActBells = 0;
+	int32 ActLamps = 0;
 	int32 ActThrows = 0;
 	int32 ActAsh = 0;
 	bool bWholeAct = false;      // played from the start, so its time counts

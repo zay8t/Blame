@@ -360,7 +360,7 @@ bool ASafeguardUnit::SeesPoint(const FVector& Body, bool bLow, float TopHeight, 
 	}
 	const FVector Eye = GetActorLocation() + FVector(0.f, 0.f, EyeHeight);
 	const float Distance = FVector::Dist(Eye, Body);
-	if (Distance > (bLow ? SightRangeCrouched : SightRange) * City->GetSightScale(bLow) * (City->IsDarkAt(Body) ? 0.55f : 1.f))
+	if (Distance > (bLow ? SightRangeCrouched : SightRange) * City->GetSightScale(bLow) * (City->IsDarkAt(Body) ? City->DarkSight : 1.f))
 	{
 		return false;
 	}

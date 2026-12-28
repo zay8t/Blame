@@ -776,6 +776,19 @@ bool ACityGenerator::BreakLamp(const FVector& From, const FVector& To, FVector& 
 	return bHit;
 }
 
+TArray<FVector> ACityGenerator::ListBrokenLamps() const
+{
+	TArray<FVector> Spots;
+	for (const UPointLightComponent* Lamp : Lamps)
+	{
+		if (!Lamp->IsVisible())
+		{
+			Spots.Add(Lamp->GetRelativeLocation());
+		}
+	}
+	return Spots;
+}
+
 bool ACityGenerator::IsDarkAt(const FVector& At) const
 {
 	bool bDark = false;

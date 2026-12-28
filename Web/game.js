@@ -989,6 +989,25 @@ const quat = new THREE.Quaternion(), hand = new THREE.Vector3(), FWD = new THREE
 /** Does not draw people that the fog hides completely. Enemies hide themselves, in Unit.tick. */
 /** Close to the camera, or between it and the player. */
 function inView(p) { const d = dist2(p, camUE); if (d < 130) return true; const x = P.p.x - camUE.x, y = P.p.y - camUE.y, L = Math.hypot(x, y) || 1, along = ((p.x - camUE.x) * x + (p.y - camUE.y) * y) / L; return d < 290 && along > 0 && along < L && Math.abs((p.x - camUE.x) * y - (p.y - camUE.y) * x) / L < 65; }
+// On Low and Medium, all enemies of a kind share their draw calls: one for each part, however many there are.
+const crowd = new Map(), sight = new THREE.Frustum(), reach = new THREE.Sphere();
+function drawCrowd() {
+  const on = !FX.level, far = 2.4 / scene.fog.density + 600; for (const g of crowd.values()) g.list.length = 0;
+  if (on) { cam.updateMatrixWorld(); sight.setFromProjectionMatrix(reachM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); }
+  for (const u of units) {
+    if (u.fig) continue; const N = u.node; if (!u.parts) { u.parts = []; N.traverse(o => { if (o.isMesh && o !== u.cone) u.parts.push(o); }); }
+    if (u.pooled !== on) { u.pooled = on; u.parts.forEach(o => { o.layers.mask = on ? 0 : 1; }); N.matrixWorldAutoUpdate = !on; }
+    if (!on || !N.visible) continue; const ray = u.kind === 'sentry'; reach.center.copy(N.position); reach.radius = ray ? 1900 : 500;
+    if (!sight.intersectsSphere(reach) || (!ray && dist2(u.p, camUE) > far)) continue; N.updateMatrixWorld();
+    for (const o of u.parts) { const key = o.geometry.id + '|' + o.material.id; let g = crowd.get(key); if (!g) crowd.set(key, g = { list: [] }); g.list.push(o); }
+  }
+  for (const [key, g] of crowd) {
+    const n = g.list.length; if (!on) { g.mesh?.removeFromParent(); g.mesh?.dispose(); crowd.delete(key); continue; }
+    if (n > (g.room || 0)) { g.mesh?.removeFromParent(); g.mesh?.dispose(); g.room = n + 24; g.mesh = new THREE.InstancedMesh(g.list[0].geometry, g.list[0].material, g.room); g.mesh.frustumCulled = false; scene.add(g.mesh); }
+    if (!g.mesh) continue; g.mesh.visible = n > 0; g.mesh.count = n; g.list.forEach((o, i) => g.mesh.setMatrixAt(i, o.matrixWorld)); g.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+const reachM = new THREE.Matrix4();
 function cullBodies() {
   const far = 2.4 / scene.fog.density + 300, show = (node, p) => { node.visible = dist2(p, camUE) < far; };
   for (const q of people) show(q.fig.root.node, q.p); if (partner) { show(partner.fig.root.node, partner.p); if (phase === 'playing' && !photo && inView(partner.p)) partner.fig.root.node.visible = false; }      // never stands in front of the camera
@@ -1067,7 +1086,7 @@ function tick(dt) {
 let last = 0, slow = 0, frames = 0;
 function frame(now) {
   requestAnimationFrame(frame); const real = (now - last) / 1000, dt = clamp(real, .001, .05); last = now;
-  pad(dt); tick(dt); if (phase === 'film') return; tickCamera(dt); city.cull(camUE, scene.fog.density); cullBodies(); drawPlayer(dt); drawLamps(); drawHeard(); drawMap(); drawText();
+  pad(dt); tick(dt); if (phase === 'film') return; tickCamera(dt); city.cull(camUE, scene.fog.density); cullBodies(); drawCrowd(); drawPlayer(dt); drawLamps(); drawHeard(); drawMap(); drawText();
   sound.ear.p = midOf(); sound.ear.yaw = P.look.yaw; if (FX.level) drawEffects(dt); else gl.render(scene, cam); if (photo?.shoot) savePhoto();
   // Lower the resolution if this device cannot keep up.
   if (real < .3) { slow += real; if (++frames === 90) { const avg = slow / 90; if (avg > 1 / 32 && scaleNow > .55) { scaleNow -= .15; resize(); } else if (avg > 1 / 26 && save.detail > 0 && page === '') { save.detail--; scaleNow = 1; applySettings(); write(); say('Detail lowered to keep the game smooth. Change it in Settings.', 4); } else if (avg < 1 / 55 && scaleNow < 1) { scaleNow = Math.min(1, scaleNow + .05); resize(); } slow = frames = 0; } }
@@ -1075,5 +1094,5 @@ function frame(now) {
 title(); applySettings(); drawMenu(); requestAnimationFrame(t => { last = t; frame(t); });
 
 // For testing from the browser console.
-window.blame = { P, /** Draws one frame and says what it cost: draw calls and triangles. */ cost() { gl.info.autoReset = false; gl.info.reset(); if (FX.level) drawEffects(.016); else gl.render(scene, cam); gl.info.autoReset = true; return [FX.level, gl.info.render.calls, gl.info.render.triangles]; }, keys, save, startAct, tick, get camera() { return { at: camUE, pivot: camPos, lift: P.lift, len: P.arm }; }, draw(dt) { tickCamera(dt); city.cull(camUE, scene.fog.density); cullBodies(); drawPlayer(dt); }, lose, toss, tossAsh, get moths() { return moths; }, get bells() { return bells; }, get horns() { return horns; }, heard, get trams() { return trams; }, get dare() { return { dare, dareTold, second, line: dareLine() }; }, set dare(d) { dare = d; dareTold = 0; }, takeFind, get offered() { return offered; }, get mason() { return mason; }, get porter() { return porter; }, get echo() { return echo; }, pad, startPhoto, endPhoto, get photo() { return photo; }, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
+window.blame = { P, /** Draws one frame and says what it cost: draw calls and triangles. */ cost() { gl.info.autoReset = false; gl.info.reset(); if (FX.level) drawEffects(.016); else gl.render(scene, cam); gl.info.autoReset = true; return [FX.level, gl.info.render.calls, gl.info.render.triangles]; }, keys, save, startAct, tick, get camera() { return { at: camUE, pivot: camPos, lift: P.lift, len: P.arm }; }, draw(dt) { tickCamera(dt); city.cull(camUE, scene.fog.density); cullBodies(); drawCrowd(); drawPlayer(dt); }, lose, toss, tossAsh, get moths() { return moths; }, get bells() { return bells; }, get horns() { return horns; }, heard, get trams() { return trams; }, get dare() { return { dare, dareTold, second, line: dareLine() }; }, set dare(d) { dare = d; dareTold = 0; }, takeFind, get offered() { return offered; }, get mason() { return mason; }, get porter() { return porter; }, get echo() { return echo; }, pad, startPhoto, endPhoto, get photo() { return photo; }, descend, get deep() { return { deep, floor, lives, over }; }, fireBeam, scan, rest, open, playScene, report, get scene() { return scene3; }, get s() { return { phase, page, actNo, units, partner, city, line, hunterOut, atRest, fade, startSpot, rests, edgeSpot, people }; } };
 }

@@ -245,7 +245,7 @@ class City {
       }
     }
     for (const e of this.find('E')) this.box(add(this.pos(...e), V(0, 0, -20600)), V(900, 900, 41000), G[0]);
-    this.distance(G); this.flush(); this.kitUp(); this.dress(); this.clothe(G);
+    this.distance(G); this.flush(); this.lightUp(); this.kitUp(); this.dress(); this.clothe(G);
 
     const N = 140; this.bits = new THREE.InstancedMesh(SHAPES.cube, new THREE.MeshLambertMaterial({ color: 0x8b9095 }), N);
     this.bits.frustumCulled = false; this.debris = Array.from({ length: N }, () => ({ life: 0, p: V(), v: V(), s: rand(5, 26) })); this.next = 0;
@@ -431,7 +431,7 @@ class City {
     const d = V(b.x - a.x, b.y - a.y, b.z - a.z), L = d.x ** 2 + d.y ** 2 + d.z ** 2 || 1; let hit = null;
     for (const l of this.lamps) {
       if (l.home || l.off || !l.head) continue; const t = clamp(((l.head.x - a.x) * d.x + (l.head.y - a.y) * d.y + (l.head.z - a.z) * d.z) / L, 0, 1);
-      if (dist3(l.head, add(a, d, t)) < 85) { hit = l; l.off = true; l.shine.forEach(o => { o.visible = false; o.userData.broken = true; }); this.burst(l.head, 6, 260); }
+      if (dist3(l.head, add(a, d, t)) < 85) { hit = l; l.off = true; this.shine(); this.burst(l.head, 6, 260); }
     }
     return hit;
   }
@@ -439,7 +439,7 @@ class City {
   isDark(p) { let dark = false; for (const l of this.lamps) if (l.head && dist2(l.head, p) < 1100) { if (!l.off) return false; dark = true; } return dark; }
   hearing() { return this.act.hazard === 'Dark' ? mix(1, 1.5, this.hz.level) : 1; }
   scaleLamps(want) {
-    if (Math.abs(want - this.dim) <= .02) return; this.dim = want; this.halos.forEach(s => { if (!s.userData.home) s.material.opacity = .55 * want; }); this.bulbs.forEach(b => { b.visible = want > .4 && !b.userData.broken; });
+    if (Math.abs(want - this.dim) <= .02) return; this.dim = want; this.shine();
   }
   /** In acts without another hazard the power drops now and then: the lamps fade and nothing sees as far. */
   tickPower(dt) {
@@ -477,10 +477,19 @@ class City {
   static glow() { return City.halo ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 2, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(.12, 'rgba(225,238,248,.38)'); g.addColorStop(.45, 'rgba(200,220,235,.1)'); g.addColorStop(1, 'rgba(200,220,235,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })(); }
   lamp(p, home) {
     this.box(add(p, V(0, 0, 260)), V(14, 14, 520), .17, true); const o = Object.assign(add(p, V(-150, -150, 470)), { home, head: add(p, V(0, 0, 535)) }); this.lamps.push(o);
-    const m = new THREE.Mesh(SHAPES.cube, glowMat); m.scale.set(34, 10, 34); m.position.copy(toThree(add(p, V(0, 0, 528)))); this.group.add(m); if (!home) (this.bulbs ||= []).push(m);
-City.glow();
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: City.halo, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: .55 }));
-    s.scale.setScalar(900); s.position.copy(toThree(add(p, V(0, 0, 528)))); s.userData.home = home; this.group.add(s); (this.halos ||= []).push(s); o.shine = [m, s];
+  }
+  /** All lamp heads are one draw call, and all their halos another. A halo always faces the camera, as a sprite does. */
+  lightUp() {
+    const list = this.shining = this.lamps.filter(l => l.head), k = new THREE.Matrix4(); if (!list.length) return;
+    const mat = City.haloMat ||= (() => { const m = new THREE.MeshBasicMaterial({ map: City.glow(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: .55 }); m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <project_vertex>', 'vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(0., 0., 0., 1.); mvPosition.xy += position.xy; gl_Position = projectionMatrix * mvPosition;'); }; return m; })();
+    this.bulbs = new THREE.InstancedMesh(SHAPES.cube, glowMat, list.length); this.halos = new THREE.InstancedMesh(City.card ||= new THREE.PlaneGeometry(900, 900), mat, list.length);
+    list.forEach((l, i) => this.halos.setMatrixAt(i, k.makeTranslation(...toThree(add(l.head, V(0, 0, -7))).toArray()))); for (const m of [this.bulbs, this.halos]) { m.frustumCulled = false; this.group.add(m); } this.shine();
+  }
+  /** Shows how bright each lamp is now. */
+  shine() {
+    const k = new THREE.Matrix4(), c = new THREE.Color(); if (!this.halos) return;
+    this.shining.forEach((l, i) => { const on = l.off ? 0 : l.home ? 1 : this.dim, s = l.off || on <= .4 ? 0 : 1, at = toThree(l.head); k.makeScale(34 * s, 10 * s, 34 * s).setPosition(at.x, at.y - 7, at.z); this.bulbs.setMatrixAt(i, k); this.halos.setColorAt(i, c.setScalar(on)); });
+    this.bulbs.instanceMatrix.needsUpdate = true; this.halos.instanceColor.needsUpdate = true;
   }
   /** For the Blender pieces that hang on the walls. */
   skinMaterial() { const w = this.act.look.walls === 'panel' ? 'concrete' : this.act.look.walls; return (City.mats ||= {})['skin' + w + (FX.level ? 1 : 0)] ||= worldMaterial(w, true); }      // no windows on pipes
@@ -581,7 +590,7 @@ City.glow();
     return add(start, dir, length);
   }
   restore() {
-    for (const l of this.lamps) if (l.off) { l.off = false; l.shine.forEach(o => { o.visible = true; o.userData.broken = false; }); }
+    for (const l of this.lamps) l.off = false; this.shine();
     this.shift = 'off'; this.time = 0; this.shut = 'b'; Object.assign(this.hz, { t: 0, n: 0 });   // a new try starts in the calm
     for (const f of this.finds || []) if (f.m === 'g') f.taken = !(f.body.visible = f.s.visible = true);
     for (const c of this.cells) {

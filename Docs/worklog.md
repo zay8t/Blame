@@ -31,6 +31,7 @@ What was built, what is next, and what nobody has tested. New content is origina
 - A partner no longer fills the picture when standing between the camera and the player.
 - The Unreal import brings in the models before the textures, and tries again at the next start if no model came in. The script was run against a pretend editor, with and without missing files, never in Unreal.
 - The sketch map marks bells, listening horns and broken lamps in places already seen. The descent has two more finds, Long ear and Soot coat, and a sixth dare, to put out three lamps.
+- The phone version draws each frame with about half as many draw calls on Low and Medium (139 to 234 in the views measured, 297 to 519 before). All lamp heads and halos are two calls, and enemies of one kind share theirs. High and Ultra only gain from the lamps. The pictures were compared with the old ones. Real phone speed is not measured.
 
 ## Next
 1. New ways to use the City: more to find, more to do on the way.

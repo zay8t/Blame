@@ -37,7 +37,7 @@ What was built, what is next, and what nobody has tested. New content is origina
 1. New ways to use the City: more to find, more to do on the way.
 2. More for the endless descent.
 3. Living scenery: machines, moving lights, distant movement.
-4. Fewer draw calls for the browser version on Low: still 300 to 520 a frame.
+4. Measure the speed on a real phone. Low now takes 139 to 234 draw calls a frame, about half of them pieces of the City.
 
 ## Not tested
 - Real Unreal has never compiled this. It is checked against stand-in headers and a simulated player.
